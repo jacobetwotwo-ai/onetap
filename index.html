@@ -171,6 +171,11 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
 .toast.xp{border:1px solid rgba(244,183,58,.4);font-weight:700}
 .toast.xp b{color:var(--accent)}
 .card.vibe{background:linear-gradient(135deg,#1a2230,#131a24);border:1px dashed rgba(244,183,58,.28);text-align:center;color:var(--ink2);font-weight:600}
+.rec{border-left:4px solid var(--muted)}.rec.act{border-left-color:var(--bad)}.rec.tighten{border-left-color:var(--warn)}.rec.hold{border-left-color:var(--good)}
+.rec .tag{font:700 11px var(--body);letter-spacing:.3px;color:var(--muted);background:var(--panel2);padding:3px 8px;border-radius:7px;white-space:nowrap}
+.rec details{margin-top:2px}.rec summary{color:var(--accent);font-size:14px;font-weight:600;cursor:pointer;list-style:none}.rec summary::-webkit-details-marker{display:none}
+.rec .ev{font-size:14px;color:var(--ink2);margin-top:8px;line-height:1.4}.rec .ev small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.quicks.one{grid-template-columns:1fr}
 
 </style>
 </head>
@@ -2742,6 +2747,17 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     if (res.status !== "dry" && st.error) throw fail(`rejected: ${st.error}`, []);
     return [{ label: price ? `one third (${units}) limit at ${price}` : `one third (${units}) at market`, res }];
   }
+  async function reduceBy(hl, { coin, units, snap }, opts = {}) {
+    const pos = position(snap, coin);
+    const isBuy = pos.szi < 0;
+    const u = roundSize(Math.min(units, Math.abs(pos.szi)), hl.asset(coin).szDecimals);
+    if (!(u > 0)) throw fail("that cut rounds to zero.", []);
+    const w = orderWire({ assetId: hl.asset(coin).id, isBuy, px: px(hl, coin, snap.mids[coin] * (isBuy ? 1 + MKT_SLIP : 1 - MKT_SLIP)), sz: sz(hl, coin, u), reduceOnly: true, type: { limit: { tif: "Ioc" } }, cloid: newCloid() });
+    const res = await hl.send(orderAction([w], "na"), opts);
+    const st = statusAt(res, 0);
+    if (res.status !== "dry" && st.error) throw fail(`rejected: ${st.error}`, []);
+    return [{ label: res.status === "dry" ? `cut ${u} at market` : st.filled ? `cut ${sz(hl, coin, st.filled.totalSz)} at ${st.filled.avgPx}` : `cut did not fill (IOC). Nothing changed.`, res, warn: res.status !== "dry" && !st.filled }];
+  }
   async function closeAll(hl, { coin, snap }, opts = {}) {
     const pos = position(snap, coin);
     const isBuy = pos.szi < 0;
@@ -2841,12 +2857,12 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     if (Math.abs(b2.C - S2) < 1.5 * a4) S2 = side === "LONG" ? b2.C - 1.5 * a4 : b2.C + 1.5 * a4;
     return S2;
   }
-  function scanBreak(mkt, c4, d, px2, now) {
+  function scanBreak(mkt2, c4, d, px2, now) {
     const { hi, lo } = swings(c4), a4 = atr(c4, 14), dt = dtrend(d), out = [];
     for (const side of ["LONG", "SHORT"]) {
       const b2 = brk(c4, hi, lo, side);
       if (!b2 || !a4) continue;
-      const S2 = breakStop(b2, side, a4), item = { sys: "BREAK", mkt, side, C: b2.C, L3: b2.L3, S: S2, px: px2 };
+      const S2 = breakStop(b2, side, a4), item = { sys: "BREAK", mkt: mkt2, side, C: b2.C, L3: b2.L3, S: S2, px: px2 };
       if (b2.state === "WATCH") {
         const beyond = side === "LONG" ? px2 > b2.C : px2 < b2.C;
         if (beyond) out.push({ ...item, kind: "ready", at: Math.ceil(now / H4) * H4 });
@@ -2858,7 +2874,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
         out.push({ ...item, kind: "old", bT: b2.bT });
         continue;
       }
-      const why = (side === "LONG" ? dt.cdLong : dt.cdShort) ? "against the daily trend" : mkt === "GOLD" && goldHours(new Date(now)) !== "open" ? "gold closed" : Math.abs(px2 - S2) < 0.5 * a4 || (side === "LONG" ? px2 <= S2 : px2 >= S2) ? "stop too close" : null;
+      const why = (side === "LONG" ? dt.cdLong : dt.cdShort) ? "against the daily trend" : mkt2 === "GOLD" && goldHours(new Date(now)) !== "open" ? "gold closed" : Math.abs(px2 - S2) < 0.5 * a4 || (side === "LONG" ? px2 <= S2 : px2 >= S2) ? "stop too close" : null;
       out.push({ ...item, kind: why ? "skip" : "ticket", why, bT: b2.bT, late: b2.closedAfter > 0 });
     }
     return out;
@@ -2870,15 +2886,15 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     return s / 20;
   };
   var exitAt = (cl, i, side) => i >= 10 && (side === "LONG" ? cl[i] < Math.min(...cl.slice(i - 10, i)) : cl[i] > Math.max(...cl.slice(i - 10, i)));
-  function scanD20(mkt, cd, px2, now) {
-    if (cd.length < 42) return { sys: "D20", mkt, kind: "err", why: "too few daily candles" };
+  function scanD20(mkt2, cd, px2, now) {
+    if (cd.length < 42) return { sys: "D20", mkt: mkt2, kind: "err", why: "too few daily candles" };
     const cl = cd.map((x) => x.c), i = cl.length - 1, a = atr20(cd, i), prev = cl.slice(i - 20, i);
     const hi20 = Math.max(...prev), lo20 = Math.min(...prev), close = cl[i], closeAt = cd[i].T + 1;
     const sig = close > hi20 ? "LONG" : close < lo20 ? "SHORT" : null;
     const nextUp = Math.max(...cl.slice(-20)), nextDown = Math.min(...cl.slice(-20));
     const base = {
       sys: "D20",
-      mkt,
+      mkt: mkt2,
       px: px2,
       close,
       closeAt,
@@ -2895,7 +2911,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     if (!sig) return { ...base, kind: "watch" };
     const P2 = sig === "LONG" ? Math.min(close, px2 || close) : Math.max(close, px2 || close), S2 = sig === "LONG" ? P2 - 2 * a : P2 + 2 * a;
     const live = now < closeAt + D && (sig === "LONG" ? !(px2 <= S2) : !(px2 >= S2));
-    const started = CORE20.has(mkt) || closeAt >= D20_NEW_FROM;
+    const started = CORE20.has(mkt2) || closeAt >= D20_NEW_FROM;
     return { ...base, side: sig, P: P2, S: S2, kind: !live ? "watch" : !started ? "before" : "ticket", exp: closeAt + D };
   }
   async function liveScan(hl, now = Date.now()) {
@@ -3020,6 +3036,92 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const score = (r) => (!r.rate.ok ? 9 : { good: 0, ok: 1, weak: 2 }[r.rate.grade]) * 1e3 + (r.rate.ok ? r.rate.late : 0);
     rows.sort((a, b2) => score(a) - score(b2) || b2.pv - a.pv);
     return { at: now, people: people.map(({ name, tag, error, acct, positions }) => ({ name, tag, error: error || null, acct: acct || null, n: positions ? positions.length : 0 })), rows };
+  }
+
+  // src/coach.js
+  var CAP_SYSTEM = 6.5;
+  var CAP_OTHER = 5;
+  var HEAT = 24;
+  var EVIDENCE = {
+    stop: { t: "A resting stop caps the loss at what you sized for. Without one, a single move can run the position to liquidation, and nothing in your tests allows that.", s: "Your sizing rule (risk = units \xD7 distance to the stop)" },
+    sizing: { t: "Professionals fix the share of the account they lose if a trade fails. Betting more than about twice the growth-best fraction lowers long-run growth even when the edge is real.", s: "Kelly (1956); Vince, The Mathematics of Money Management (1992)" },
+    ourRisk: { t: "Your 20,000-run test: at 5% a trade, about a 5% chance of a 40% drawdown in 200 days; at 10%, 58%. With no edge, 10% risk halved the account 39% of the time.", s: "risk-level-test, Nov 25, 2026" },
+    heat: { t: "Crypto positions tend to move together, so several open at once behave like one bigger bet. The 24% cap keeps one bad day survivable.", s: "Your heat-cap rule" },
+    liq: { t: "Liquidation closes you at the exchange's price, not yours. If it sits before your stop, the stop never gets to fire and you lose more than you planned.", s: "Hyperliquid margining" },
+    breakPlan: { t: "Your BREAK exit (breakeven at +1R, a third at +2R, trail the rest) made +0.35R a signal over 203 signals, as good as any exit tested and clearly best in the account replay. BREAK on BTC and gold: +0.23R a trade over six years.", s: "scanner-backtest-200d, Nov 25; six-year-test, Dec 13, 2026" },
+    disposition: { t: "Traders sell winners too early and hold losers too long, and it costs them. Deciding the exit before the trade takes that choice away.", s: "Shefrin and Statman (1985); Odean (1998), Journal of Finance" },
+    d20: { t: "D20 is the classic 20-day breakout: 2\xD7ATR stop, exit on a 10-day closing extreme, no target. Six years on BTC, ETH, SOL and gold: +0.38R a trade; on 14 more coins +0.38R over 1,122 trades. It earns by letting a few winners run, so it never moves the stop or takes partials.", s: "six-year-test, Dec 13; more-markets-test, Dec 17, 2026; Faith, Way of the Turtle (2007)" },
+    trend: { t: "Trend following has paid across stocks, bonds, currencies and commodities for over a century, mostly from a few large winners held a long time.", s: "Moskowitz, Ooi and Pedersen (2012); Hurst, Ooi and Pedersen (2017)" },
+    copy: { t: "Copying worldof100x's positions opened after Nov 1 came out about flat; his profit was one ETH short opened earlier. A copy is a bet on the mentor, so it gets a 5% cap and you leave when he leaves.", s: "copy-100x-latency-test, Dec 14, 2026" },
+    offplan: { t: "Setups outside your two systems tested flat or negative: zones, 4H order blocks and gaps, and opening-range breaks after fees. A position with no tested rule has no measured edge.", s: "supply-demand-zone-test, ict-trend-aligned-test, orb-backtest" },
+    overtrade: { t: "The most active traders earn the least. Of people who day-traded futures in Brazil for 300 days or more, 97% lost money.", s: "Barber and Odean (2000); Chague, De-Losso and Giovannetti (2019)" }
+  };
+  var mkt = (coin) => Object.keys(MARKETS).find((k) => MARKETS[k] === coin) || null;
+  function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set()) {
+    const side = p.szi > 0 ? "LONG" : "SHORT";
+    const m = (mentorRows || []).find((r) => r.coin === p.coin && r.side === side);
+    const k = mkt(p.coin);
+    if (m && !systemTickets.has(p.coin + ":" + side)) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
+    if (k && BREAK_MKTS.includes(k)) return { kind: "BREAK", m: k };
+    if (k && D20_MKTS.includes(k)) return { kind: "D20", m: k, mentor: m ? m.who : null };
+    if (m) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
+    return { kind: "OFF-PLAN", m: k };
+  }
+  function recommend({ positions, orders, mids, equity, stopFor: stopFor2, mentorRows = [], scanItems = [], systemTickets = /* @__PURE__ */ new Set(), swing = () => null }) {
+    const out = [];
+    let heat = 0;
+    for (const p of positions) {
+      const side = p.szi > 0 ? "LONG" : "SHORT", size = Math.abs(p.szi), mid = mids[p.coin] ?? p.entry;
+      const K = kindOf(p, mentorRows, systemTickets), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : CAP_OTHER;
+      const st = stopFor2(p.coin);
+      const risk = st === null ? p.liq ? Math.abs(p.entry - p.liq) * size : Math.abs(p.pv) : Math.max(0, (side === "LONG" ? p.entry - st : st - p.entry) * size);
+      heat += risk;
+      const rp = risk / equity * 100, base = { coin: p.coin, kind: K.kind, mentor: K.mentor || null };
+      if (st === null) {
+        const lvl = K.mentorSl || (side === "LONG" ? mid - cap / 100 * equity / size : mid + cap / 100 * equity / size);
+        out.push({ ...base, level: "act", title: "Set a stop now", detail: `No stop is resting. ${K.mentorSl ? "Use " + K.mentor + "'s stop" : "A stop here risks " + cap + "% from the current price"}.`, ev: ["stop", "liq"], btn: { q: "setstop", price: lvl, label: "Set stop" } });
+        continue;
+      }
+      const liqFirst = p.liq && (side === "LONG" ? p.liq > st : p.liq < st);
+      if (rp > cap + 0.25) {
+        const cut = size * (1 - cap / rp);
+        out.push({ ...base, level: "act", title: `Risk ${rp.toFixed(1)}%, cap is ${cap}%`, detail: `Cut ${fmtU(cut)} of ${fmtU(size)} to bring the loss at the stop to ${cap}% of the account.${liqFirst ? " Liquidation also sits before your stop now." : ""}`, ev: liqFirst ? ["sizing", "ourRisk", "liq"] : ["sizing", "ourRisk"], btn: { q: "cut", units: cut, label: `Cut ${fmtU(cut)}` } });
+      } else if (liqFirst) {
+        out.push({ ...base, level: "act", title: "Liquidation comes before your stop", detail: `Liquidation about ${fmtP(p.liq)}, stop ${fmtP(st)}. Cut a third or add margin so the stop can do its job.`, ev: ["liq", "stop"], btn: { q: "cut", units: size / 3, label: "Cut a third" } });
+      }
+      const beDone = side === "LONG" ? st >= p.entry : st <= p.entry;
+      if (K.kind === "BREAK") {
+        const R = beDone ? null : Math.abs(p.entry - st), r = R ? (side === "LONG" ? mid - p.entry : p.entry - mid) / R : null;
+        const r2 = R ? side === "LONG" ? p.entry + 2 * R : p.entry - 2 * R : null;
+        const thirdOn = orders.some((o) => o.coin === p.coin && o.ro && !o.trig);
+        if (r !== null && r >= 2 && !thirdOn) out.push({ ...base, level: "act", title: "Take a third at +2R", detail: `Price is ${r.toFixed(1)}R in profit. Pay yourself a third, then breakeven on the rest.`, ev: ["breakPlan", "disposition"], btn: { q: "third", price: r2, label: "Take a third" } });
+        else if (r !== null && r >= 1) out.push({ ...base, level: "tighten", title: "Move the stop to breakeven", detail: `Price is ${r.toFixed(1)}R in profit. From here this trade should not turn into a loss.`, ev: ["breakPlan", "disposition"], btn: { q: "be", price: p.entry, label: "Breakeven" } });
+        else if (beDone) {
+          const sw = swing(p.coin);
+          const better = sw && (side === "LONG" ? sw.stop > st : sw.stop < st);
+          out.push({ ...base, level: better ? "tighten" : "hold", title: better ? "Trail the stop" : "Hold. Stop is safe", detail: better ? `New 4H swing: trail to ${sw.stop}.` : "Trail only behind new 4H swings. Let it run.", ev: ["breakPlan", "trend"], btn: better ? { q: "trail", price: sw.stop, label: "Trail" } : null });
+        } else out.push({ ...base, level: "hold", title: "Hold. Plan is working", detail: `Next step: breakeven at +1R (${fmtP(side === "LONG" ? p.entry + R : p.entry - R)}). Don't touch the stop before then.`, ev: ["breakPlan", "disposition"] });
+      } else if (K.kind === "D20") {
+        const it = scanItems.find((x) => x.sys === "D20" && x.mkt === K.m);
+        const exit = it && (side === "LONG" && it.exitLong || side === "SHORT" && it.exitShort);
+        if (exit) out.push({ ...base, level: "act", title: "D20 exit: close it", detail: "The daily close crossed the 10-day extreme. The system is out.", ev: ["d20", "disposition"], btn: { q: "close", label: "Close all" } });
+        else out.push({ ...base, level: "hold", title: "Hold. No stop move, no partial", detail: "D20 is out only on a daily close beyond the 10-day extreme, or the stop.", ev: ["d20", "trend"] });
+      } else if (K.kind === "COPY") {
+        out.push({ ...base, level: "hold", title: `Hold while ${K.mentor} holds`, detail: `Close when ${K.mentor} closes; the scan tells you. Keep risk at 5% or less.`, ev: ["copy"] });
+      } else {
+        out.push({ ...base, level: "tighten", title: "Off-plan: no tested edge", detail: "Keep the stop, don't add. Closing it frees risk for the next system ticket.", ev: ["offplan", "overtrade"], btn: { q: "close", label: "Close all" } });
+      }
+    }
+    const hp = heat / equity * 100;
+    if (hp > HEAT) out.unshift({ coin: null, level: "act", title: `Total risk ${hp.toFixed(0)}%, cap is ${HEAT}%`, detail: "Cut the positions flagged below first. No new trades until it's under the cap.", ev: ["heat", "ourRisk"] });
+    const rank = { act: 0, tighten: 1, hold: 2 };
+    return out.sort((a, b2) => rank[a.level] - rank[b2.level]);
+  }
+  function fmtU(x) {
+    return Number(x.toPrecision(3)).toLocaleString("en-US", { maximumFractionDigits: 6 });
+  }
+  function fmtP(x) {
+    return Number(x.toPrecision(6)).toLocaleString("en-US", { maximumFractionDigits: 8 });
   }
 
   // src/ui.js
@@ -3308,7 +3410,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const recent = S.log.slice(0, 3).map((l) => `<div><span class="row2">${h(l.t.replace("T", " ").slice(5, 16))}Z</span> ${h(l.kind)}</div>`).join("");
     return {
       top: `${levelCard()}${equityBar()}${roadCard()}${s ? `<div class="meta">${s.ordersRead ? "Orders read" : "Orders not read"}${s.errors.length ? " \xB7 " + h(s.errors.join("; ")) : ""}</div>` : ""}`,
-      a: `<h3>Positions</h3>${pos}`,
+      a: `${coachBlock()}<h3>Positions</h3>${pos}`,
       b: `${ords}${recent ? `<h3>Recent</h3><div class="group">${recent}</div>` : ""}`,
       stack: true
     };
@@ -3518,7 +3620,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     } catch (e) {
       SW[coin].error = NET_FAIL.test(String(e.message || e)) ? "no connection" : String(e.message || e);
     }
-    if (route() === "manage" && !S.busy && !S.result) render();
+    if (["manage", "status"].includes(route()) && !S.busy && !S.result) render();
   }
   function vSetup() {
     const c = S.cfg;
@@ -3630,9 +3732,55 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const a = `${top}<h3>Tickets</h3>${tickets || `<div class="card thin">No ticket right now.</div>`}${ready ? `<h3>Get ready</h3>${ready}` : ""}${exits ? `<h3>Exits</h3>${exits}` : ""}${skips ? `<h3>Skipped</h3><div class="group">${skips}</div>` : ""}`;
     return { a, b: `${scanWatch(sc)}${scanNote()}`, stack: true };
   }
+  function coachRecs() {
+    if (!S.snap || !S.hl || !S.meta) return null;
+    const s = S.snap;
+    const tick = new Set((S.scan ? S.scan.items : []).filter((x) => x.kind === "ticket").map((x) => MARKETS[x.mkt] + ":" + x.side));
+    return recommend({
+      positions: s.positions,
+      orders: s.orders,
+      mids: s.mids,
+      equity: s.equity,
+      stopFor,
+      mentorRows: S.mentors ? S.mentors.rows : [],
+      scanItems: S.scan ? S.scan.items : [],
+      systemTickets: tick,
+      swing: (c) => {
+        const sw = SW[c];
+        if (!sw) {
+          const p = s.positions.find((x) => x.coin === c);
+          if (p) loadSwing(c, p.szi > 0 ? "LONG" : "SHORT");
+          return null;
+        }
+        return sw.data ? { stop: Number(roundPrice(sw.data.stop, S.hl.asset(c).szDecimals)) } : null;
+      }
+    });
+  }
+  function recCard(r) {
+    const A = r.coin && S.hl.assets[r.coin], rp = (v) => Number(roundPrice(v, A ? A.szDecimals : 2));
+    let btn = "";
+    if (r.btn && !keyProblem()) {
+      const b2 = r.btn, dry = S.cfg.dry ? "Dry run: " : "";
+      if (b2.q === "close") btn = `<button class="quick danger" data-act="close" data-coin="${h(r.coin)}">${dry}${h(b2.label)}<small>tap twice</small></button>`;
+      else if (b2.q === "cut") btn = `<button class="quick" data-quick="cut" data-coin="${h(r.coin)}" data-units="${b2.units}" data-price="0">${dry}${h(b2.label)}<small>at market, reduce only</small></button>`;
+      else btn = `<button class="quick" data-quick="${b2.q}" data-coin="${h(r.coin)}" data-price="${rp(b2.price)}">${dry}${h(b2.label)}<small>${b2.q === "third" ? "limit " : "stop "}${fmtN(rp(b2.price))}</small></button>`;
+    }
+    const why = r.ev.map((id) => `<div class="ev">${h(EVIDENCE[id].t)}<small>${h(EVIDENCE[id].s)}</small></div>`).join("");
+    return `<div class="card rec ${r.level}"><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
+    <div class="row2">${h(r.detail)}</div>${btn ? `<div class="quicks one">${btn}</div>` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details></div>`;
+  }
+  function coachBlock() {
+    const recs = coachRecs();
+    if (!recs) return "";
+    if (!S.snap.positions.length) return `<h3>\u{1F9E0} Coach</h3><div class="card vibe">Flat. Nothing to manage. Clean setups show up on Trade. \u{1F34A}</div>`;
+    const act = recs.filter((r) => r.level !== "hold").length;
+    return `<h3>\u{1F9E0} Coach \xB7 ${act ? act + " to do" : "all on plan"}</h3>${recs.map(recCard).join("")}`;
+  }
   var LEVELS = [["Rookie", 0], ["Hustler", 100], ["Closer", 300], ["Boss", 700], ["Owner", 1500], ["Mogul", 3e3]];
   var G2 = Object.assign({ xp: 0, keys: {}, streak: 0, lastDay: null }, store.get("game", {}));
   var VIBE = {
+    cut: "Cut to the cap. Risk under control. \u{1F9E0}",
+    setstop: "Stop is set. Protect the bag. \u{1F512}",
     break: "Order in. The plan did the work. \u{1F4B0}",
     d20: "Order in. The plan did the work. \u{1F4B0}",
     copy: "Copy's on. Stop is set, let it ride.",
@@ -3643,7 +3791,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     stop: "Stop moved. Protect the bag.",
     close: "Closed per plan. On to the next one."
   };
-  var XP_FOR = { break: 50, d20: 50, copy: 15, manual: 10, breakeven: 20, trail: 20, third: 20, stop: 10, close: 10 };
+  var XP_FOR = { cut: 15, setstop: 10, break: 50, d20: 50, copy: 15, manual: 10, breakeven: 20, trail: 20, third: 20, stop: 10, close: 10 };
   function lvlOf(xp) {
     let i = 0;
     LEVELS.forEach(([, at], k) => {
@@ -3739,7 +3887,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       S.scan = r;
       store.set("scan", r);
       S.mentors = mt;
-      if (!r.items.some((x) => x.kind === "ticket")) award("wait:" + nextScanAt(), 5, "No setup, no trade. Patience is a position.");
+      if (route() === "ticket" && !r.items.some((x) => x.kind === "ticket")) award("wait:" + nextScanAt(), 5, "No setup, no trade. Patience is a position.");
       const t = r.items.filter((x) => x.kind === "ticket").length, good = mt.rows.filter((x) => x.rate.ok && x.rate.grade === "good").length;
       log("trade", `${t} ticket${t === 1 ? "" : "s"}, ${mt.rows.length} mentor position${mt.rows.length === 1 ? "" : "s"} (${good} good copies)`);
     } catch (e) {
@@ -3824,6 +3972,10 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     S.busy = false;
     S.result = r;
     log(label, (r.ok ? "ok: " : "FAILED: ") + r.steps.map((s) => s.label).join(" / ") + (r.error ? " / " + r.error : ""));
+    if (route() === "status") {
+      S.result = null;
+      alertNote((r.ok ? "Done: " : "Not done: ") + (r.steps.map((x) => x.label).join(" / ") || r.error || ""));
+    }
     if (r.ok && !/\(dry\)/.test(label)) {
       let k = label.split(" ")[0];
       if (k === "manual" && S.ticket && S.ticket.copy) k = "copy";
@@ -3916,7 +4068,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
         alertNote(keyProblem());
         return;
       }
-      if (!(price > 0)) return;
+      if (q !== "cut" && !(price > 0)) return;
       const pos = S.snap.positions.find((p) => p.coin === coin);
       if (!pos) return;
       const side = pos.szi > 0 ? "LONG" : "SHORT";
@@ -3931,6 +4083,17 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
           return;
         }
         await runSteps(`${q === "be" ? "breakeven" : "trail"} ${disp(coin)} ${price}${opts.dryRun ? " (dry)" : ""}`, () => moveStop(S.hl, { coin, newStop: price, snap: S.snap }, opts));
+      }
+      if (q === "setstop") {
+        if (!stopOnLosingSide(side, S.snap.mids[coin], price)) {
+          alertNote("That stop is on the wrong side of the price now. Refresh.");
+          return;
+        }
+        await runSteps(`setstop ${disp(coin)} ${price}${opts.dryRun ? " (dry)" : ""}`, () => moveStop(S.hl, { coin, newStop: price, snap: S.snap }, opts));
+      }
+      if (q === "cut") {
+        const u = Number(b2.dataset.units);
+        await runSteps(`cut ${disp(coin)} ${u}${opts.dryRun ? " (dry)" : ""}`, () => reduceBy(S.hl, { coin, units: u, snap: S.snap }, opts));
       }
       if (q === "third") await runSteps(`third ${disp(coin)} at ${price}${opts.dryRun ? " (dry)" : ""}`, () => closeThird(S.hl, { coin, price, snap: S.snap }, opts));
     }));
@@ -4033,7 +4196,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     pending = null;
     render();
     if (route() === "confirm" && !S.busy && !S.result) refresh();
-    if (route() === "ticket" && tradeStale()) refreshTrade();
+    if (["ticket", "status"].includes(route()) && tradeStale()) refreshTrade();
   });
   window.claude?.hot?.snapshot?.(() => ({ ticket: S.ticket }));
   var start = (d) => {
@@ -4041,7 +4204,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     makeHL();
     render();
     refresh();
-    if (route() === "ticket") refreshTrade();
+    if (["ticket", "status"].includes(route())) refreshTrade();
     setInterval(() => {
       if (!S.busy && !S.result && !typing() && ["status", "manage"].includes(route())) refresh();
     }, 3e4);
