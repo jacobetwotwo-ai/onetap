@@ -3893,7 +3893,7 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
     if (!stopOnLosingSide(p.side, p.entry, p.stop)) block(`The stop ${fmtN(p.stop)} is on the wrong side of the entry ${fmtN(p.entry)}.`);
     if (p.tooSmall) block("Too small to place at this account size.");
     const cool = coolOffUntil(S.fills);
-    if (S.ticket && S.ticket.copy && cool) block(`Cooling off after a loss until ${calHM(cool)} Calgary. Copies wait 24 hours after a loss.`);
+    if (S.ticket && S.ticket.copy && cool) warn(`Heads up: you took a loss in the last 24 hours. Cool-off runs until ${calTime(new Date(cool))} Calgary. Your call.`);
     if (p.kind === "d20" && !S.snap.positions.some((x) => x.coin === p.coin) && d20Count(S.snap.positions, p.side) >= D20_SAME_DIR) block(`You already hold ${D20_SAME_DIR} D20 ${p.side.toLowerCase()}s. The tested cap is ${D20_SAME_DIR} in one direction.`);
     const held = S.snap.positions.find((x) => x.coin === p.coin);
     if (held) {
@@ -4393,7 +4393,7 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.14.0";
+  var APP_V = "0.14.1";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -4651,7 +4651,7 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
     } catch {
     }
     const cool = coolOffUntil(S.fills);
-    const go2 = keyProblem() ? "" : cool ? `<div class="note warn"><div>Cooling off after a loss until ${h(calHM(cool))} Calgary. No copies until then.</div></div>` : `<button class="primary ${r.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}Copy ${r.side.toLowerCase()} now</button><button class="link" data-hash="${h(hash)}">Check it first</button>`;
+    const go2 = keyProblem() ? "" : `${cool ? `<div class="note warn"><div>Heads up: you took a loss in the last 24 hours. Cool-off runs until ${h(calTime(new Date(cool)))} Calgary. Your call.</div></div>` : ""}<button class="primary ${r.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}Copy ${r.side.toLowerCase()} now</button><button class="link" data-hash="${h(hash)}">Check it first</button>`;
     return `<div class="card">${head}${his}${lines}${sized}${clash}${go2}</div>`;
   }
   function vTrade() {
