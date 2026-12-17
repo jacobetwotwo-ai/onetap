@@ -192,6 +192,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
 .why-no{margin-top:8px}.why-no textarea{width:100%;margin:8px 0;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:15px var(--body);resize:vertical}
 .rec{transition:transform .15s ease,box-shadow .15s ease;touch-action:pan-y}.rec.go-yes{box-shadow:inset 0 0 0 2px var(--good)}.rec.go-no{box-shadow:inset 0 0 0 2px var(--warn)}
 .rec .hint{font-size:12px;color:var(--muted);text-align:center;margin-top:2px}
+.ver{opacity:.55;font-size:12px}.ovr-msg{font:600 14px var(--body);color:var(--warn);margin:-2px 0 8px}
 
 </style>
 </head>
@@ -3530,7 +3531,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const dry = S.cfg.dry ? `<span class="pill dry">Dry run</span>` : "";
     const re = S.err ? readError() : null;
     $("app").innerHTML = `
-    <header class="top"><div><div class="brand">One tap</div><div class="sub"><span class="chip">${h(LEVELS[lvlOf(G2.xp)][0])}${G2.streak ? " \xB7 \u{1F525}" + G2.streak : ""}</span>${net}${dry}<span>${h(calTime())} Calgary</span></div></div>
+    <header class="top"><div><div class="brand">One tap</div><div class="sub"><span class="chip">${h(LEVELS[lvlOf(G2.xp)][0])}${G2.streak ? " \xB7 \u{1F525}" + G2.streak : ""}</span>${net}${dry}<span>${h(calTime())} Calgary</span><span class="ver">v${APP_V}</span></div></div>
       <button class="icon-btn" id="refresh" aria-label="Refresh">${ICONS.refresh}</button></header>
     <main class="${animate ? "in" : ""}">${prob && r !== "setup" ? `<div class="note warn"><div>${h(prob)}</div></div>` : ""}${re ? `<div class="note bad"><div><b>${h(re[0])}</b>${h(re[1])}</div></div>` : ""}
     ${cols({ status: vStatus, scan: vScan, ticket: vTicket, confirm: vConfirm, manage: vManage, setup: vSetup, log: vLog }[r]())}</main>
@@ -4037,8 +4038,9 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     }
     const safety = /^Set a stop now|^Liquidation|cap is 5%/.test(r.title) || r.coin === null;
     const no = yes && !safety && r.kind !== "DISCRETION" ? `<button class="quick no" data-decide="no" data-target="${id}">\u2717 My call<small>say why</small></button>` : "";
-    const box = no ? `<div class="why-no" id="${id}" hidden><div class="row2">Why are you passing on this? The trade becomes <b>your call</b>: no more plan suggestions, the manager leaves it alone except the stop and a 5% risk cap, and Stats scores how your calls do.</div>
-    <textarea rows="2" maxlength="200" placeholder="e.g. daily higher low held, reclaimed the range"></textarea><button class="ghost" data-override="${h(r.coin)}" data-rec="${h(r.title)}">${dry}Save my reason</button></div>` : "";
+    const ov = OV[id] || {};
+    const box = no ? `<div class="why-no" id="${id}" ${ov.open ? "" : "hidden"}><div class="row2">Why are you passing on this? The trade becomes <b>your call</b>: no more plan suggestions, the manager leaves it alone except the stop and a 5% risk cap, and Stats scores how your calls do.</div>
+    <textarea rows="2" maxlength="200" data-ovtext="${id}" placeholder="e.g. daily higher low held, reclaimed the range">${h(ov.text || "")}</textarea>${ov.msg ? `<div class="ovr-msg">${h(ov.msg)}</div>` : ""}<button class="ghost" data-override="${h(r.coin)}" data-rec="${h(r.title)}" ${ov.busy ? "disabled" : ""}>${ov.busy ? "Saving\u2026" : dry + "Save my reason"}</button></div>` : "";
     const why = r.ev.map((e) => `<div class="ev">${h(EVIDENCE[e].t)}<small>${h(EVIDENCE[e].s)}</small></div>`).join("");
     const reason = r.kind === "DISCRETION" ? (() => {
       const g = store.get("tags", []).find((x) => x.kind === "DISCRETION" && x.coin === r.coin);
@@ -4047,6 +4049,8 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
+  var APP_V = "0.11.1";
+  var OV = {};
   function hashStr(x) {
     let v = 0;
     for (const c of x) v = v * 31 + c.charCodeAt(0) | 0;
@@ -4302,10 +4306,15 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     if (tn) tn.addEventListener("click", () => refreshTrade());
     document.querySelectorAll('[data-decide="no"]').forEach((b2) => b2.addEventListener("click", () => {
       const box = $(b2.dataset.target);
-      if (box) {
-        box.hidden = !box.hidden;
-        if (!box.hidden) box.querySelector("textarea").focus();
-      }
+      if (!box) return;
+      const k = box.id;
+      OV[k] = { ...OV[k] || {}, open: box.hidden, msg: null };
+      box.hidden = !box.hidden;
+      if (!box.hidden) box.querySelector("textarea").focus();
+    }));
+    document.querySelectorAll("[data-ovtext]").forEach((t) => t.addEventListener("input", () => {
+      const c = t.dataset.ovtext;
+      OV[c] = { ...OV[c] || {}, open: true, text: t.value };
     }));
     document.querySelectorAll('[data-decide="yes"]').forEach((b2) => b2.addEventListener("click", () => {
       if (!S.cfg.dry && b2.dataset.act !== "close") logDecision(b2.dataset.coin, b2.dataset.rec, "yes");
@@ -4345,29 +4354,30 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       });
     });
     document.querySelectorAll("[data-override]").forEach((b2) => b2.addEventListener("click", async () => {
-      const box = b2.closest(".why-no"), coin = b2.dataset.override, reason = (box && box.querySelector("textarea").value || "").trim(), p = S.snap && S.snap.positions.find((x) => x.coin === coin);
-      if (!p) return;
-      if (reason.length < 4) {
-        alertNote("Write your reason first. That's what gets scored.");
-        return;
-      }
+      const box = b2.closest(".why-no"), key = box ? box.id : "", coin = b2.dataset.override, reason = (box && box.querySelector("textarea").value || "").trim(), p = S.snap && S.snap.positions.find((x) => x.coin === coin);
+      const say = (msg, extra = {}) => {
+        OV[key] = { ...OV[key] || {}, open: true, text: reason, msg, busy: false, ...extra };
+        render();
+      };
+      if (document.activeElement) document.activeElement.blur();
+      if (!p) return say("That position is closed.");
+      if (reason.length < 4) return say("Write your reason first. That's what gets scored.");
       const st = stopFor(coin);
-      if (st === null) {
-        alertNote("Set a stop first. A discretion trade still needs one.");
-        return;
-      }
+      if (st === null) return say("Set a stop first. A discretion trade still needs one.");
       const opts = { dryRun: !!S.cfg.dry };
-      await runSteps(`disc ${disp(coin)}${opts.dryRun ? " (dry)" : ""}`, () => moveStop(S.hl, { coin, newStop: st, snap: S.snap, tag: "DISC" }, opts));
-      if (opts.dryRun) {
-        alertNote("Dry run: nothing saved. Turn dry run off in Setup to make it your call.");
-        return;
-      }
+      if (opts.dryRun) return say("Dry run is on, so nothing was saved. Turn dry run off in Setup, then Save again.");
+      if (S.busy) return say("Another order is still going through. Try again in a few seconds.");
+      say("Saving\u2026", { busy: true });
+      await runSteps(`disc ${disp(coin)}`, () => moveStop(S.hl, { coin, newStop: st, snap: S.snap, tag: "DISC" }, opts));
+      const last = S.log[0] && S.log[0].text || "";
+      const failed = /^FAILED/.test(last);
       const tags = store.get("tags", []);
       tags.unshift({ coin, side: p.szi > 0 ? "LONG" : "SHORT", kind: "DISCRETION", reason, t: Date.now(), entry: p.entry, stop: st });
       store.set("tags", tags.slice(0, 300));
       logDecision(coin, b2.dataset.rec || "", "no", reason);
       const tagged = S.snap && S.snap.orders.some((o) => o.coin === coin && o.trig && cloidTag(o.cloid) === "DISC");
-      alertNote(tagged ? `Your call on ${disp(coin)}. Saved, and the server manager sees it too.` : `Your call on ${disp(coin)}, saved on this phone. Hyperliquid didn't keep the tag on the stop, so the server manager can't see it yet.`);
+      OV[key] = { open: false };
+      alertNote(tagged ? `Your call on ${disp(coin)}. Saved, and the server manager sees it too.` : failed ? `Your call on ${disp(coin)} is saved on this phone. Hyperliquid refused the tagged stop (${last.replace(/^FAILED: ?/, "").slice(0, 120)}), so the server can't see it yet.` : `Your call on ${disp(coin)}, saved on this phone. The server can't see the tag yet.`);
       render();
     }));
     const cv = $("csv");
