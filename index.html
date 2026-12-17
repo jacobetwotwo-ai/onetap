@@ -272,6 +272,8 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
 .pords{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}.pords .row1{padding:5px 0;font-size:14.5px;align-items:center}.pords .link{padding:2px 0;font-size:14.5px}
 .mcall .row1>span:first-child{min-width:0}.mcall .tag{flex:none;font-size:11px}
 
+.scale{margin:8px 0 0;padding:10px 13px;border-radius:12px;background:var(--panel2);font-size:13.5px;color:var(--muted);line-height:1.35}.scale b{color:var(--ink2)}
+
 </style>
 </head>
 <body>
@@ -2797,6 +2799,34 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
     if (pos && (p.side === "LONG" && pos.szi > 0 || p.side === "SHORT" && pos.szi < 0)) await ensureStop(hl, p.coin, p.side, p.stop, Math.abs(pos.szi), out, opts, `stop child rejected and the entry had filled (${cs.error})`);
     else out.push({ label: `stop child rejected (${why}) and the entry could NOT be cancelled (${cs.error}). CHECK STATUS AND SET THE STOP BY HAND if it filled.`, error: cs.error });
   }
+  async function placeAdd(hl, { coin, price, units, stop, snap }, opts = {}) {
+    const pos = position(snap, coin);
+    const side = pos.szi > 0 ? "LONG" : "SHORT";
+    const out = [], mid = snap.mids[coin];
+    if (!(mid > 0)) throw fail(`no price for ${coin}. Nothing was placed.`, out);
+    if (side === "LONG" ? price >= mid : price <= mid) throw fail(`price is already at ${px(hl, coin, mid)}, past the add level ${px(hl, coin, price)}: it would fill at once. Nothing was placed.`, out);
+    if (side === "LONG" ? stop >= price : stop <= price) throw fail("the stop is on the wrong side of the add. Nothing was placed.", out);
+    const r = await sendKeep(hl, orderAction([
+      orderWire({ assetId: hl.asset(coin).id, isBuy: side === "LONG", px: px(hl, coin, price), sz: sz(hl, coin, units), reduceOnly: false, type: { limit: { tif: "Gtc" } }, cloid: newCloid("MANUAL") }),
+      stopChild(hl, coin, side, stop, units)
+    ], "normalTpsl"), opts, out);
+    if (r.status === "dry") {
+      out.push({ label: `add ${sz(hl, coin, units)} waiting at ${px(hl, coin, price)} with its stop at ${px(hl, coin, stop)}`, res: r });
+      return out;
+    }
+    const e = statusAt(r, 0), st = statusAt(r, 1);
+    if (e.error) throw fail(`add rejected: ${e.error}. Nothing was placed.`, out);
+    out.push({ label: `add ${sz(hl, coin, units)} waiting at ${px(hl, coin, price)}`, res: r });
+    if (st.error) {
+      try {
+        if (e.resting) await hl.send(cancelAction(hl.asset(coin).id, [e.resting.oid]), opts);
+        out.push({ label: `its stop was rejected (${st.error}): the add was cancelled`, warn: true });
+      } catch (err) {
+        out.push({ label: "its stop was rejected and the add could NOT be cancelled. Cancel it by hand.", error: String(err.message || err) });
+      }
+    } else out.push({ label: `stop ${px(hl, coin, stop)} goes on with it when it fills`, ok: true });
+    return out;
+  }
   function tpOrders(snap, coin) {
     return snap.orders.filter((o) => o.coin === coin && o.trig && o.ro && /take profit/i.test(o.type || ""));
   }
@@ -3314,6 +3344,56 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
   }
   function d20Count(positions, side) {
     return positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === side && kindOf(p).kind === "D20").length;
+  }
+
+  // src/scalein.js
+  function pivots(c, n = 2) {
+    const highs = [], lows = [];
+    for (let i = n; i < c.length - n; i++) {
+      let hi = true, lo = true;
+      for (let k = i - n; k <= i + n; k++) {
+        if (k === i) continue;
+        if (c[k].h >= c[i].h) hi = false;
+        if (c[k].l <= c[i].l) lo = false;
+      }
+      if (hi) highs.push({ i, px: c[i].h });
+      if (lo) lows.push({ i, px: c[i].l });
+    }
+    return { highs, lows };
+  }
+  function confirm5({ side, c5, entry, mark, stop, within = 18 }) {
+    const long = side === "LONG", dir = long ? 1 : -1;
+    if (!c5 || c5.length < 30) return { ok: false, why: "not enough 5-minute history yet" };
+    if ((mark - entry) * dir <= 0) return { ok: false, why: "the trade isn't in profit. No adding to a loser" };
+    const { highs, lows } = pivots(c5), pull = long ? lows : highs, lead = long ? highs : lows;
+    if (pull.length < 2 || !lead.length) return { ok: false, why: "no clear 5-minute swings yet" };
+    const a = pull[pull.length - 2], b2 = pull[pull.length - 1];
+    if ((b2.px - a.px) * dir <= 0) return { ok: false, why: long ? "no higher low on the 5-minute yet" : "no lower high on the 5-minute yet" };
+    for (let k = lead.length - 1; k >= 0; k--) {
+      const p = lead[k];
+      let at = -1;
+      for (let j = p.i + 1; j < c5.length; j++) if ((c5[j].c - p.px) * dir > 0) {
+        at = j;
+        break;
+      }
+      if (at < 0) continue;
+      const ago2 = c5.length - 1 - at;
+      if (ago2 > within) return { ok: false, why: `the last 5-minute break was ${Math.round(ago2 * 5 / 60 * 10) / 10} hours ago. Too old to add on` };
+      if ((mark - p.px) * dir <= 0) return { ok: false, why: "price has slipped back through the level it broke" };
+      if ((p.px - entry) * dir < 0) return { ok: false, why: "the level it broke is on the wrong side of your entry" };
+      if (stop !== null && stop !== void 0 && (p.px - stop) * dir <= 0) return { ok: false, why: "the level it broke is past your stop" };
+      return { ok: true, level: p.px, swing: b2.px, agoMin: ago2 * 5 };
+    }
+    return { ok: false, why: long ? "no 5-minute close above the last swing high yet" : "no 5-minute close below the last swing low yet" };
+  }
+  function addSize({ side, equity, capPct, size, entry, stop, level, szDecimals = 2, maxFrac = 0.5, minUsd = 10 }) {
+    const dir = side === "LONG" ? 1 : -1, dist = (level - stop) * dir;
+    if (!(dist > 0)) return { units: 0, why: "the add would sit past your stop" };
+    const cur = Math.max(0, (entry - stop) * dir) * size, room = capPct / 100 * equity - cur;
+    if (room <= 0) return { units: 0, why: `the trade is already at its ${capPct}% risk cap. Tighten the stop to make room` };
+    const f = 10 ** szDecimals, units = Math.floor(Math.min(size * maxFrac, room / dist) * f + 1e-9) / f;
+    if (!(units > 0) || units * level < minUsd) return { units: 0, why: `only ${units > 0 ? "a few dollars" : "no room"} left under the ${capPct}% risk cap. Tighten the stop to make room` };
+    return { units, riskAfterPct: (cur + units * dist) / equity * 100, capped: room / dist < size * maxFrac };
   }
 
   // src/health.js
@@ -4131,10 +4211,43 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
     return `<div class="mcall tighten"><div class="row1"><span><b>The server can't see this is your call.</b></span></div><div class="row2">The stop was moved outside this app, which dropped the mark. One tap puts the same stop back with the mark on it.</div>
     <div class="decide solo"><button class="quick yes" data-act="remark" data-coin="${h(p.coin)}">\u2713 ${S.cfg.dry ? "Dry run: " : ""}Mark as my call again<small>same stop ${fmtN(st)}, nothing else changes</small></button></div></div>`;
   }
+  var M5 = {};
+  async function loadM5(coin) {
+    if (M5[coin] && Date.now() - M5[coin].t < 12e4) return;
+    M5[coin] = { ...M5[coin] || {}, t: Date.now(), loading: true };
+    try {
+      const now = Date.now();
+      M5[coin] = { t: now, c5: closed(await S.hl.info({ type: "candleSnapshot", req: { coin, interval: "5m", startTime: now - 10 * 36e5, endTime: now } }), now) };
+    } catch (e) {
+      M5[coin] = { t: Date.now(), error: NET_FAIL.test(String(e.message || e)) ? "no connection" : "could not read the 5-minute chart" };
+    }
+    if (route() === "manage" && !S.busy && !S.result && !typing()) render();
+  }
+  function scaleBlock(p) {
+    const side = p.szi > 0 ? "LONG" : "SHORT", st = stopFor(p.coin), mark = S.snap.mids[p.coin], dec = S.hl.asset(p.coin).szDecimals;
+    const waiting = S.snap.orders.find((o) => o.coin === p.coin && !o.ro && !o.trig && o.side === "B" === (side === "LONG"));
+    if (waiting) return `<div class="mcall hold"><div class="row1"><span><b>Add waiting:</b> ${fmtN(waiting.sz)} at ${fmtN(waiting.px)}</span></div><div class="row2">It fills only if price comes back to it. Cancel it below if the picture changes.</div></div>`;
+    const quiet = (why) => `<div class="scale"><b>Scale in:</b> not now. ${h(why.charAt(0).toUpperCase() + why.slice(1))}.</div>`;
+    if (st === null) return quiet("set a stop first");
+    const m = M5[p.coin];
+    if (!m || Date.now() - m.t > 12e4) loadM5(p.coin);
+    if (!m || m.loading && !m.c5) return `<div class="scale"><b>Scale in:</b> reading the 5-minute chart\u2026</div>`;
+    if (m.error) return quiet(m.error);
+    const c = confirm5({ side, c5: m.c5, entry: p.entry, mark, stop: st });
+    if (!c.ok) return quiet(c.why);
+    const kind = kindOf(p, S.mentors ? S.mentors.rows : [], /* @__PURE__ */ new Set(), S.snap.orders, localDisc(), fillTags()).kind;
+    const cap = kind === "BREAK" || kind === "D20" ? CAP_SYSTEM : kind === "COPY" ? CAP_COPY : kind === "DISCRETION" ? CAP_DISC : CAP_OFF;
+    const level = Number(roundPrice(c.level, dec)), a = addSize({ side, equity: S.snap.equity, capPct: cap, size: Math.abs(p.szi), entry: p.entry, stop: st, level, szDecimals: dec });
+    const seen = `5-minute ${side === "LONG" ? "higher low " + fmtN(c.swing) + ", then a close above " : "lower high " + fmtN(c.swing) + ", then a close below "}${fmtN(level)} ${c.agoMin ? c.agoMin + " min ago" : "just now"}`;
+    if (!a.units) return `<div class="scale"><b>Scale in:</b> confirmed (${h(seen)}), but ${h(a.why)}.</div>`;
+    return `<div class="mcall hold"><div class="row1"><span><b>Scale in: confirmed.</b></span><span class="tag">5M</span></div><div class="row2">${h(seen.charAt(0).toUpperCase() + seen.slice(1))}. The add waits at ${fmtN(level)} for a retest, so it can't fill at ${fmtN(mark)}. Same stop ${fmtN(st)}. Whole trade then risks ${a.riskAfterPct.toFixed(1)}% (cap ${cap}%).</div>
+    ${keyProblem() ? "" : `<div class="decide solo"><button class="quick yes" data-act="add" data-coin="${h(p.coin)}" data-price="${level}" data-units="${a.units}" data-stop="${st}">\u2713 ${S.cfg.dry ? "Dry run: " : ""}Add ${fmtN(a.units)} at ${fmtN(level)} \xB7 one tap<small>limit order, stop ${fmtN(st)} attached${a.capped ? ", sized to the risk cap" : ", half your position"}</small></button></div>`}
+    <div class="row2" style="margin-top:6px">Your call, not a tested edge: in our D20 test, adding lowered results.</div></div>`;
+  }
   function posOrders(p) {
     const os = S.snap.orders.filter((o) => o.coin === p.coin);
     if (!os.length) return "";
-    const seen = {}, name = (o) => o.trig ? /take profit/i.test(o.type || "") ? "Target" : "Stop" : o.ro ? "Take some off" : o.side === "B" ? "Buy" : "Sell";
+    const seen = {}, name = (o) => o.trig ? /take profit/i.test(o.type || "") ? "Target" : "Stop" : o.ro ? "Take some off" : o.side === "B" === p.szi > 0 ? "Add" : o.side === "B" ? "Buy" : "Sell";
     return `<div class="pords">${os.map((o) => {
       const key = name(o) + (o.trig ? o.tpx : o.px) + ":" + o.sz, dup = seen[key];
       seen[key] = true;
@@ -4170,7 +4283,7 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
     if (!S.fills) loadFills();
     const recs = coachRecs();
     const cards = s.positions.map((p) => posCard(p, `
-      ${ladder(p)}${mcall(p, recs)}${remark(p)}${healthBlock(p)}${quickRow(p)}
+      ${ladder(p)}${mcall(p, recs)}${remark(p)}${healthBlock(p)}${quickRow(p)}${scaleBlock(p)}
       ${fold("more-" + p.coin, "More \xB7 move stop, target, close", `
         <div class="acts"><input id="ms-${h(p.coin)}" inputmode="decimal" placeholder="New stop"><button data-act="stop" data-coin="${h(p.coin)}">Move stop</button></div>
         <div class="acts"><input id="tg-${h(p.coin)}" inputmode="decimal" placeholder="Target price"><button data-act="target" data-coin="${h(p.coin)}">Set target</button></div>
@@ -4547,7 +4660,7 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.15.0";
+  var APP_V = "0.16.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -5143,6 +5256,12 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
         }
         if (!confirmBox(`Move ${disp(coin)} stop to ${fmtN(v)}?`)) return;
         await runSteps(`stop ${disp(coin)} ${v}${opts.dryRun ? " (dry)" : ""}`, () => moveStop(S.hl, { coin, newStop: v, snap: S.snap }, opts));
+      }
+      if (act === "add") {
+        const price = Number(b2.dataset.price), units = Number(b2.dataset.units), stop = Number(b2.dataset.stop);
+        if (!(price > 0 && units > 0 && stop > 0)) return;
+        await runSteps(`add ${disp(coin)} ${units} at ${price}${opts.dryRun ? " (dry)" : ""}`, () => placeAdd(S.hl, { coin, price, units, stop, snap: S.snap }, opts));
+        delete M5[coin];
       }
       if (act === "remark") {
         const st = stopFor(coin);
