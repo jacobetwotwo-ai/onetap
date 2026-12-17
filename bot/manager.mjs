@@ -1,0 +1,2809 @@
+// bot/manager.js
+import { readFileSync, writeFileSync, appendFileSync, existsSync } from "node:fs";
+
+// node_modules/@noble/hashes/utils.js
+function isBytes(a) {
+  return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array" && "BYTES_PER_ELEMENT" in a && a.BYTES_PER_ELEMENT === 1;
+}
+var atitle = (title) => title ? `"${title}" ` : "";
+function anumber(n, title = "") {
+  if (typeof n !== "number")
+    throw new TypeError(atitle(title) + "expected number, got " + typeof n);
+  if (!Number.isSafeInteger(n) || n < 0)
+    throw new RangeError(atitle(title) + "expected integer >= 0, got " + n);
+  return n;
+}
+function _checkOutputLength(length, title = "outputLen") {
+  anumber(length, title);
+  if (length >= 2 ** 29)
+    throw new RangeError(atitle(title) + "expected fewer than 2^29 bytes");
+  return length;
+}
+function abool(value, title = "") {
+  if (typeof value !== "boolean")
+    throw new TypeError(atitle(title) + "expected boolean, got type=" + typeof value);
+  return value;
+}
+function abytes(value, length, title = "") {
+  if (isBytes(value) && (length === void 0 || value.length === length))
+    return value;
+  if (length !== void 0)
+    anumber(length, "length");
+  const bytes = isBytes(value);
+  const ofLen = length !== void 0 ? ` of length ${length}` : "";
+  const got = bytes ? `length=${value.length}` : `type=${typeof value}`;
+  const message = atitle(title) + "expected Uint8Array" + ofLen + ", got " + got;
+  if (!bytes)
+    throw new TypeError(message);
+  throw new RangeError(message);
+}
+function ahash(h) {
+  if (typeof h !== "function" || typeof h.create !== "function")
+    throw new TypeError("expected hash wrapped by utils.createHasher");
+  if (Object.prototype.hasOwnProperty.call(h, "tupleMode") && h.tupleMode)
+    throw new TypeError("expected a byte-stream hash");
+  anumber(h.outputLen);
+  anumber(h.blockLen);
+  if (h.outputLen < 1 || h.blockLen < 1)
+    throw new Error("hash blockLen / outputLen must be >= 1");
+}
+function aexists(instance, checkFinished = true) {
+  if (checkFinished !== true && checkFinished !== false)
+    throw new TypeError('"checkFinished" expected boolean, got type=' + typeof checkFinished);
+  if (instance.destroyed)
+    throw new Error("hash was destroyed");
+  if (checkFinished && instance.finished)
+    throw new Error("digest() was already called");
+}
+function aoutput(out, instance) {
+  abytes(out, void 0, "output");
+  const min = instance.outputLen;
+  if (!(out.length >= min)) {
+    throw new RangeError('"output" expected length >= ' + min);
+  }
+}
+function _i32(arr) {
+  return new Int32Array(arr.buffer, arr.byteOffset, Math.floor(arr.byteLength / 4));
+}
+function clean(...arrays) {
+  for (let i = 0; i < arrays.length; i++) {
+    arrays[i].fill(0);
+  }
+}
+function createView(arr) {
+  return new DataView(arr.buffer, arr.byteOffset, arr.byteLength);
+}
+var isLE = /* @__PURE__ */ (() => new Uint8Array(new Uint32Array([287454020]).buffer)[0] === 68)();
+function byteSwap(word) {
+  return word << 24 & 4278190080 | word << 8 & 16711680 | word >>> 8 & 65280 | word >>> 24 & 255;
+}
+function byteSwap32(arr) {
+  for (let i = 0; i < arr.length; i++) {
+    arr[i] = byteSwap(arr[i]);
+  }
+  return arr;
+}
+var swap32IfBE = isLE ? (u) => u : byteSwap32;
+function _hashOnce(hash, message) {
+  try {
+    _checkOutputLength(hash.outputLen);
+    return hash.update(message).digest();
+  } catch (error) {
+    hash.destroy();
+    throw error;
+  }
+}
+function _digestOutput(hash) {
+  let out;
+  try {
+    out = new Uint8Array(_checkOutputLength(hash.outputLen));
+    hash.digestInto(out);
+    return out;
+  } catch (error) {
+    if (out)
+      clean(out);
+    hash.destroy();
+    throw error;
+  }
+}
+function _wrapShortHash(stateful, maxLen, direct, onlyDefaultOpts = false) {
+  const U8_PROTOTYPE = Uint8Array.prototype;
+  const GET_PROTOTYPE = Object.getPrototypeOf;
+  const IS_VIEW = ArrayBuffer.isView;
+  const HAS_OWN = Object.prototype.hasOwnProperty;
+  const GET_TAG = Object.getOwnPropertyDescriptor(GET_PROTOTYPE(U8_PROTOTYPE), Symbol.toStringTag).get;
+  const oneShot = (msg, opts) => (
+    // These intrinsic checks cannot invoke input-controlled code: Proxies fail isView before
+    // getPrototypeOf, while subclasses, Buffer, cross-realm views, and forged metadata stay on the
+    // stateful path. Passing all checks guarantees a plain Uint8Array, so abytes(msg) is skipped.
+    onlyDefaultOpts && opts !== void 0 || !IS_VIEW(msg) || GET_PROTOTYPE(msg) !== U8_PROTOTYPE || GET_TAG.call(msg) !== "Uint8Array" || HAS_OWN.call(msg, "length") || HAS_OWN.call(msg, "buffer") || HAS_OWN.call(msg, "byteOffset") || HAS_OWN.call(msg, "byteLength") || msg.length > maxLen ? stateful(msg, opts) : direct(msg, msg.length)
+  );
+  return Object.freeze(Object.assign(oneShot, stateful));
+}
+function _initHasher(hashC, hashCons, info) {
+  const tmp = hashCons(void 0);
+  hashC.outputLen = tmp.outputLen;
+  hashC.blockLen = tmp.blockLen;
+  hashC.canXOF = tmp.canXOF;
+  hashC.create = (opts) => hashCons(opts);
+  if (info)
+    Object.assign(hashC, info);
+  return Object.freeze(hashC);
+}
+function _createHasher(hashCons, info) {
+  const hashC = (msg, opts) => {
+    const h = hashCons(opts);
+    try {
+      return h.update(msg).digest();
+    } catch (error) {
+      h.destroy();
+      throw error;
+    }
+  };
+  return _initHasher(hashC, hashCons, info);
+}
+var oidNist = (suffix) => ({
+  // Current NIST hashAlgs suffixes used here fit in one DER subidentifier octet.
+  // Larger suffix values would need base-128 OID encoding and a different length byte.
+  oid: Uint8Array.from([6, 9, 96, 134, 72, 1, 101, 3, 4, 2, suffix])
+});
+
+// node_modules/@noble/hashes/sha3.js
+var SHA3_IOTA = /* @__PURE__ */ (() => {
+  const t = new Int32Array(48);
+  for (let round = 0, R = 1; round < 24; round++) {
+    for (let j = 0; j < 7; j++) {
+      R = (R << 1 ^ (R >> 7) * 113) & 255;
+      if (R & 2) {
+        if (j === 0)
+          t[round] ^= 1;
+        else
+          t[round + 24] ^= 1 << (1 << j - 1) - 1;
+      }
+    }
+  }
+  return t;
+})();
+var SHA3_SCRATCH = /* @__PURE__ */ new Int32Array(50);
+var rotl = (x, s) => x << s | x >>> 32 - s;
+function keccakP1600BI(s, rounds) {
+  const t = SHA3_SCRATCH;
+  let v;
+  let c0, c1, c2, c3, c4;
+  let c5, c6, c7, c8, c9;
+  let d0, d1, d2, d3, d4;
+  let d5, d6, d7, d8, d9;
+  let e0, e1, e2, e3, e4;
+  c0 = s[0] ^ s[10] ^ s[20] ^ s[30] ^ s[40];
+  c1 = s[1] ^ s[11] ^ s[21] ^ s[31] ^ s[41];
+  c2 = s[2] ^ s[12] ^ s[22] ^ s[32] ^ s[42];
+  c3 = s[3] ^ s[13] ^ s[23] ^ s[33] ^ s[43];
+  c4 = s[4] ^ s[14] ^ s[24] ^ s[34] ^ s[44];
+  c5 = s[5] ^ s[15] ^ s[25] ^ s[35] ^ s[45];
+  c6 = s[6] ^ s[16] ^ s[26] ^ s[36] ^ s[46];
+  c7 = s[7] ^ s[17] ^ s[27] ^ s[37] ^ s[47];
+  c8 = s[8] ^ s[18] ^ s[28] ^ s[38] ^ s[48];
+  c9 = s[9] ^ s[19] ^ s[29] ^ s[39] ^ s[49];
+  const start = 24 - rounds;
+  for (let round = start & ~1; round < 24; round++) {
+    if (round < start)
+      t.set(s);
+    else {
+      const a = s, b2 = t;
+      d0 = rotl(c3, 1) ^ c8;
+      d1 = c2 ^ c9;
+      d2 = rotl(c5, 1) ^ c0;
+      d3 = c4 ^ c1;
+      d4 = rotl(c7, 1) ^ c2;
+      d5 = c6 ^ c3;
+      d6 = rotl(c9, 1) ^ c4;
+      d7 = c8 ^ c5;
+      d8 = rotl(c1, 1) ^ c6;
+      d9 = c0 ^ c7;
+      e0 = a[0] ^ d0;
+      e1 = rotl(a[12] ^ d2, 22);
+      e2 = rotl(a[25] ^ d5, 22);
+      e3 = rotl(a[37] ^ d7, 11);
+      e4 = rotl(a[48] ^ d8, 7);
+      v = e0 ^ e1 & e2 ^ SHA3_IOTA[round];
+      b2[0] = v;
+      c0 = v;
+      v = e1 ^ ~e2 & e3;
+      b2[2] = v;
+      c2 = v;
+      v = ~e2 ^ (e3 | e4);
+      b2[4] = v;
+      c4 = v;
+      v = e3 ^ e4 & e0;
+      b2[6] = v;
+      c6 = v;
+      v = e4 ^ (e0 | e1);
+      b2[8] = v;
+      c8 = v;
+      e0 = rotl(a[6] ^ d6, 14);
+      e1 = rotl(a[18] ^ d8, 10);
+      e2 = rotl(a[21] ^ d1, 2);
+      e3 = rotl(a[33] ^ d3, 23);
+      e4 = rotl(a[45] ^ d5, 31);
+      v = e0 ^ e1 & e2;
+      b2[10] = v;
+      c0 ^= v;
+      v = e1 ^ (e2 | e3);
+      b2[12] = v;
+      c2 ^= v;
+      v = e2 ^ (~e3 | e4);
+      b2[14] = v;
+      c4 ^= v;
+      v = e3 ^ e4 & e0;
+      b2[16] = v;
+      c6 ^= v;
+      v = e4 ^ (e0 | e1);
+      b2[18] = v;
+      c8 ^= v;
+      e0 = rotl(a[3] ^ d3, 1);
+      e1 = rotl(a[14] ^ d4, 3);
+      e2 = rotl(a[27] ^ d7, 13);
+      e3 = rotl(a[38] ^ d8, 4);
+      e4 = rotl(a[40] ^ d0, 9);
+      v = e0 ^ e1 & e2;
+      b2[20] = v;
+      c0 ^= v;
+      v = e1 ^ (e2 | e3);
+      b2[22] = v;
+      c2 ^= v;
+      v = e2 ^ e3 & e4;
+      b2[24] = v;
+      c4 ^= v;
+      v = e3 ^ (e4 | ~e0);
+      b2[26] = v;
+      c6 ^= v;
+      v = e4 ^ (e0 | e1);
+      b2[28] = v;
+      c8 ^= v;
+      e0 = rotl(a[9] ^ d9, 14);
+      e1 = rotl(a[10] ^ d0, 18);
+      e2 = rotl(a[22] ^ d2, 5);
+      e3 = rotl(a[35] ^ d5, 8);
+      e4 = rotl(a[46] ^ d6, 28);
+      v = e0 ^ (e1 | e2);
+      b2[30] = v;
+      c0 ^= v;
+      v = e1 ^ e2 & ~e3;
+      b2[32] = v;
+      c2 ^= v;
+      v = e2 ^ e3 & e4;
+      b2[34] = v;
+      c4 ^= v;
+      v = e3 ^ (e4 | e0);
+      b2[36] = v;
+      c6 ^= v;
+      v = e4 ^ e0 & e1;
+      b2[38] = v;
+      c8 ^= v;
+      e0 = rotl(a[4] ^ d4, 31);
+      e1 = rotl(a[17] ^ d7, 28);
+      e2 = rotl(a[29] ^ d9, 20);
+      e3 = rotl(a[31] ^ d1, 21);
+      e4 = rotl(a[42] ^ d2, 1);
+      v = e0 ^ e1 & e2;
+      b2[40] = v;
+      c0 ^= v;
+      v = e1 ^ (e2 | ~e3);
+      b2[42] = v;
+      c2 ^= v;
+      v = e2 ^ (e3 | e4);
+      b2[44] = v;
+      c4 ^= v;
+      v = e3 ^ e4 & e0;
+      b2[46] = v;
+      c6 ^= v;
+      v = e4 ^ (e0 | e1);
+      b2[48] = v;
+      c8 ^= v;
+      e0 = a[1] ^ d1;
+      e1 = rotl(a[13] ^ d3, 22);
+      e2 = rotl(a[24] ^ d4, 21);
+      e3 = rotl(a[36] ^ d6, 10);
+      e4 = rotl(a[49] ^ d9, 7);
+      v = e0 ^ e1 & e2 ^ SHA3_IOTA[round + 24];
+      b2[1] = v;
+      c1 = v;
+      v = e1 ^ ~e2 & e3;
+      b2[3] = v;
+      c3 = v;
+      v = ~e2 ^ (e3 | e4);
+      b2[5] = v;
+      c5 = v;
+      v = e3 ^ e4 & e0;
+      b2[7] = v;
+      c7 = v;
+      v = e4 ^ (e0 | e1);
+      b2[9] = v;
+      c9 = v;
+      e0 = rotl(a[7] ^ d7, 14);
+      e1 = rotl(a[19] ^ d9, 10);
+      e2 = rotl(a[20] ^ d0, 1);
+      e3 = rotl(a[32] ^ d2, 22);
+      e4 = rotl(a[44] ^ d4, 30);
+      v = e0 ^ e1 & e2;
+      b2[11] = v;
+      c1 ^= v;
+      v = e1 ^ (e2 | e3);
+      b2[13] = v;
+      c3 ^= v;
+      v = e2 ^ (~e3 | e4);
+      b2[15] = v;
+      c5 ^= v;
+      v = e3 ^ e4 & e0;
+      b2[17] = v;
+      c7 ^= v;
+      v = e4 ^ (e0 | e1);
+      b2[19] = v;
+      c9 ^= v;
+      e0 = a[2] ^ d2;
+      e1 = rotl(a[15] ^ d5, 3);
+      e2 = rotl(a[26] ^ d6, 12);
+      e3 = rotl(a[39] ^ d9, 4);
+      e4 = rotl(a[41] ^ d1, 9);
+      v = e0 ^ e1 & e2;
+      b2[21] = v;
+      c1 ^= v;
+      v = e1 ^ (e2 | e3);
+      b2[23] = v;
+      c3 ^= v;
+      v = e2 ^ e3 & e4;
+      b2[25] = v;
+      c5 ^= v;
+      v = e3 ^ (e4 | ~e0);
+      b2[27] = v;
+      c7 ^= v;
+      v = e4 ^ (e0 | e1);
+      b2[29] = v;
+      c9 ^= v;
+      e0 = rotl(a[8] ^ d8, 13);
+      e1 = rotl(a[11] ^ d1, 18);
+      e2 = rotl(a[23] ^ d3, 5);
+      e3 = rotl(a[34] ^ d4, 7);
+      e4 = rotl(a[47] ^ d7, 28);
+      v = e0 ^ (e1 | e2);
+      b2[31] = v;
+      c1 ^= v;
+      v = e1 ^ e2 & ~e3;
+      b2[33] = v;
+      c3 ^= v;
+      v = e2 ^ e3 & e4;
+      b2[35] = v;
+      c5 ^= v;
+      v = e3 ^ (e4 | e0);
+      b2[37] = v;
+      c7 ^= v;
+      v = e4 ^ e0 & e1;
+      b2[39] = v;
+      c9 ^= v;
+      e0 = rotl(a[5] ^ d5, 31);
+      e1 = rotl(a[16] ^ d6, 27);
+      e2 = rotl(a[28] ^ d8, 19);
+      e3 = rotl(a[30] ^ d0, 20);
+      e4 = rotl(a[43] ^ d3, 1);
+      v = e0 ^ e1 & e2;
+      b2[41] = v;
+      c1 ^= v;
+      v = e1 ^ (e2 | ~e3);
+      b2[43] = v;
+      c3 ^= v;
+      v = e2 ^ (e3 | e4);
+      b2[45] = v;
+      c5 ^= v;
+      v = e3 ^ e4 & e0;
+      b2[47] = v;
+      c7 ^= v;
+      v = e4 ^ (e0 | e1);
+      b2[49] = v;
+      c9 ^= v;
+    }
+    round++;
+    {
+      const a = t, b2 = s;
+      d0 = rotl(c3, 1) ^ c8;
+      d1 = c2 ^ c9;
+      d2 = rotl(c5, 1) ^ c0;
+      d3 = c4 ^ c1;
+      d4 = rotl(c7, 1) ^ c2;
+      d5 = c6 ^ c3;
+      d6 = rotl(c9, 1) ^ c4;
+      d7 = c8 ^ c5;
+      d8 = rotl(c1, 1) ^ c6;
+      d9 = c0 ^ c7;
+      e0 = a[0] ^ d0;
+      e1 = rotl(a[12] ^ d2, 22);
+      e2 = rotl(a[25] ^ d5, 22);
+      e3 = rotl(a[37] ^ d7, 11);
+      e4 = rotl(a[48] ^ d8, 7);
+      v = e0 ^ e1 & e2 ^ SHA3_IOTA[round];
+      b2[0] = v;
+      c0 = v;
+      v = e1 ^ ~e2 & e3;
+      b2[2] = v;
+      c2 = v;
+      v = ~e2 ^ (e3 | e4);
+      b2[4] = v;
+      c4 = v;
+      v = e3 ^ e4 & e0;
+      b2[6] = v;
+      c6 = v;
+      v = e4 ^ (e0 | e1);
+      b2[8] = v;
+      c8 = v;
+      e0 = rotl(a[6] ^ d6, 14);
+      e1 = rotl(a[18] ^ d8, 10);
+      e2 = rotl(a[21] ^ d1, 2);
+      e3 = rotl(a[33] ^ d3, 23);
+      e4 = rotl(a[45] ^ d5, 31);
+      v = e0 ^ e1 & e2;
+      b2[10] = v;
+      c0 ^= v;
+      v = e1 ^ (e2 | e3);
+      b2[12] = v;
+      c2 ^= v;
+      v = e2 ^ (~e3 | e4);
+      b2[14] = v;
+      c4 ^= v;
+      v = e3 ^ e4 & e0;
+      b2[16] = v;
+      c6 ^= v;
+      v = e4 ^ (e0 | e1);
+      b2[18] = v;
+      c8 ^= v;
+      e0 = rotl(a[3] ^ d3, 1);
+      e1 = rotl(a[14] ^ d4, 3);
+      e2 = rotl(a[27] ^ d7, 13);
+      e3 = rotl(a[38] ^ d8, 4);
+      e4 = rotl(a[40] ^ d0, 9);
+      v = e0 ^ e1 & e2;
+      b2[20] = v;
+      c0 ^= v;
+      v = e1 ^ (e2 | e3);
+      b2[22] = v;
+      c2 ^= v;
+      v = e2 ^ e3 & e4;
+      b2[24] = v;
+      c4 ^= v;
+      v = e3 ^ (e4 | ~e0);
+      b2[26] = v;
+      c6 ^= v;
+      v = e4 ^ (e0 | e1);
+      b2[28] = v;
+      c8 ^= v;
+      e0 = rotl(a[9] ^ d9, 14);
+      e1 = rotl(a[10] ^ d0, 18);
+      e2 = rotl(a[22] ^ d2, 5);
+      e3 = rotl(a[35] ^ d5, 8);
+      e4 = rotl(a[46] ^ d6, 28);
+      v = e0 ^ (e1 | e2);
+      b2[30] = v;
+      c0 ^= v;
+      v = e1 ^ e2 & ~e3;
+      b2[32] = v;
+      c2 ^= v;
+      v = e2 ^ e3 & e4;
+      b2[34] = v;
+      c4 ^= v;
+      v = e3 ^ (e4 | e0);
+      b2[36] = v;
+      c6 ^= v;
+      v = e4 ^ e0 & e1;
+      b2[38] = v;
+      c8 ^= v;
+      e0 = rotl(a[4] ^ d4, 31);
+      e1 = rotl(a[17] ^ d7, 28);
+      e2 = rotl(a[29] ^ d9, 20);
+      e3 = rotl(a[31] ^ d1, 21);
+      e4 = rotl(a[42] ^ d2, 1);
+      v = e0 ^ e1 & e2;
+      b2[40] = v;
+      c0 ^= v;
+      v = e1 ^ (e2 | ~e3);
+      b2[42] = v;
+      c2 ^= v;
+      v = e2 ^ (e3 | e4);
+      b2[44] = v;
+      c4 ^= v;
+      v = e3 ^ e4 & e0;
+      b2[46] = v;
+      c6 ^= v;
+      v = e4 ^ (e0 | e1);
+      b2[48] = v;
+      c8 ^= v;
+      e0 = a[1] ^ d1;
+      e1 = rotl(a[13] ^ d3, 22);
+      e2 = rotl(a[24] ^ d4, 21);
+      e3 = rotl(a[36] ^ d6, 10);
+      e4 = rotl(a[49] ^ d9, 7);
+      v = e0 ^ e1 & e2 ^ SHA3_IOTA[round + 24];
+      b2[1] = v;
+      c1 = v;
+      v = e1 ^ ~e2 & e3;
+      b2[3] = v;
+      c3 = v;
+      v = ~e2 ^ (e3 | e4);
+      b2[5] = v;
+      c5 = v;
+      v = e3 ^ e4 & e0;
+      b2[7] = v;
+      c7 = v;
+      v = e4 ^ (e0 | e1);
+      b2[9] = v;
+      c9 = v;
+      e0 = rotl(a[7] ^ d7, 14);
+      e1 = rotl(a[19] ^ d9, 10);
+      e2 = rotl(a[20] ^ d0, 1);
+      e3 = rotl(a[32] ^ d2, 22);
+      e4 = rotl(a[44] ^ d4, 30);
+      v = e0 ^ e1 & e2;
+      b2[11] = v;
+      c1 ^= v;
+      v = e1 ^ (e2 | e3);
+      b2[13] = v;
+      c3 ^= v;
+      v = e2 ^ (~e3 | e4);
+      b2[15] = v;
+      c5 ^= v;
+      v = e3 ^ e4 & e0;
+      b2[17] = v;
+      c7 ^= v;
+      v = e4 ^ (e0 | e1);
+      b2[19] = v;
+      c9 ^= v;
+      e0 = a[2] ^ d2;
+      e1 = rotl(a[15] ^ d5, 3);
+      e2 = rotl(a[26] ^ d6, 12);
+      e3 = rotl(a[39] ^ d9, 4);
+      e4 = rotl(a[41] ^ d1, 9);
+      v = e0 ^ e1 & e2;
+      b2[21] = v;
+      c1 ^= v;
+      v = e1 ^ (e2 | e3);
+      b2[23] = v;
+      c3 ^= v;
+      v = e2 ^ e3 & e4;
+      b2[25] = v;
+      c5 ^= v;
+      v = e3 ^ (e4 | ~e0);
+      b2[27] = v;
+      c7 ^= v;
+      v = e4 ^ (e0 | e1);
+      b2[29] = v;
+      c9 ^= v;
+      e0 = rotl(a[8] ^ d8, 13);
+      e1 = rotl(a[11] ^ d1, 18);
+      e2 = rotl(a[23] ^ d3, 5);
+      e3 = rotl(a[34] ^ d4, 7);
+      e4 = rotl(a[47] ^ d7, 28);
+      v = e0 ^ (e1 | e2);
+      b2[31] = v;
+      c1 ^= v;
+      v = e1 ^ e2 & ~e3;
+      b2[33] = v;
+      c3 ^= v;
+      v = e2 ^ e3 & e4;
+      b2[35] = v;
+      c5 ^= v;
+      v = e3 ^ (e4 | e0);
+      b2[37] = v;
+      c7 ^= v;
+      v = e4 ^ e0 & e1;
+      b2[39] = v;
+      c9 ^= v;
+      e0 = rotl(a[5] ^ d5, 31);
+      e1 = rotl(a[16] ^ d6, 27);
+      e2 = rotl(a[28] ^ d8, 19);
+      e3 = rotl(a[30] ^ d0, 20);
+      e4 = rotl(a[43] ^ d3, 1);
+      v = e0 ^ e1 & e2;
+      b2[41] = v;
+      c1 ^= v;
+      v = e1 ^ (e2 | ~e3);
+      b2[43] = v;
+      c3 ^= v;
+      v = e2 ^ (e3 | e4);
+      b2[45] = v;
+      c5 ^= v;
+      v = e3 ^ e4 & e0;
+      b2[47] = v;
+      c7 ^= v;
+      v = e4 ^ (e0 | e1);
+      b2[49] = v;
+      c9 ^= v;
+    }
+  }
+}
+function unshuffle32(x) {
+  let t = (x ^ x >>> 1) & 572662306;
+  x ^= t ^ t << 1;
+  t = (x ^ x >>> 2) & 202116108;
+  x ^= t ^ t << 2;
+  t = (x ^ x >>> 4) & 15728880;
+  x ^= t ^ t << 4;
+  t = (x ^ x >>> 8) & 65280;
+  return x ^ t ^ t << 8;
+}
+function shuffle32(x) {
+  let t = (x ^ x >>> 8) & 65280;
+  x ^= t ^ t << 8;
+  t = (x ^ x >>> 4) & 15728880;
+  x ^= t ^ t << 4;
+  t = (x ^ x >>> 2) & 202116108;
+  x ^= t ^ t << 2;
+  t = (x ^ x >>> 1) & 572662306;
+  return x ^ t ^ t << 1;
+}
+function toBI(s, words) {
+  for (let i = 0; i < words; i += 2) {
+    const lo = unshuffle32(s[i]);
+    const hi = unshuffle32(s[i + 1]);
+    s[i] = lo & 65535 | hi << 16;
+    s[i + 1] = lo >>> 16 | hi & 4294901760;
+  }
+}
+function fromBI(s, words) {
+  for (let i = 0; i < words; i += 2) {
+    const ev = s[i];
+    const od = s[i + 1];
+    s[i] = shuffle32(ev & 65535 | od << 16);
+    s[i + 1] = shuffle32(ev >>> 16 | od & 4294901760);
+  }
+}
+function flipLC(s) {
+  s[2] = ~s[2];
+  s[3] = ~s[3];
+  s[14] = ~s[14];
+  s[15] = ~s[15];
+  s[16] = ~s[16];
+  s[17] = ~s[17];
+  s[28] = ~s[28];
+  s[29] = ~s[29];
+  s[34] = ~s[34];
+  s[35] = ~s[35];
+  s[44] = ~s[44];
+  s[45] = ~s[45];
+}
+function wipeScratch() {
+  for (let i = 0; i < 50; i++)
+    SHA3_SCRATCH[i] = 0;
+}
+function keccakP1600(s, rounds) {
+  toBI(s, 50);
+  flipLC(s);
+  keccakP1600BI(s, rounds);
+  flipLC(s);
+  fromBI(s, 50);
+  wipeScratch();
+}
+function absorbBlocksBI(s, data, offset, blocks, rateWords, rounds) {
+  toBI(s, 50);
+  flipLC(s);
+  for (let b2 = 0; b2 < blocks; b2++, offset += rateWords) {
+    for (let i = 0; i < rateWords; i += 2) {
+      const lo = unshuffle32(data[offset + i]);
+      const hi = unshuffle32(data[offset + i + 1]);
+      s[i] ^= lo & 65535 | hi << 16;
+      s[i + 1] ^= lo >>> 16 | hi & 4294901760;
+    }
+    keccakP1600BI(s, rounds);
+  }
+  flipLC(s);
+  fromBI(s, 50);
+  wipeScratch();
+}
+var setBytes = Uint8Array.prototype.set;
+function keccakOneShotCore(input, len, suffix, blockLen, outputLen, state, state32, stateI32) {
+  for (let i = 0; i < len; i++)
+    state[i] = input[i];
+  state[len] ^= suffix;
+  const inWords = (len >>> 3) + 1 << 1;
+  const lastInTail = len >= blockLen - 8;
+  if (lastInTail)
+    state[blockLen - 1] ^= 128;
+  swap32IfBE(state32);
+  toBI(stateI32, inWords);
+  if (!lastInTail)
+    stateI32[(blockLen >>> 2) - 1] = -2147483648;
+  flipLC(stateI32);
+  keccakP1600BI(stateI32, 24);
+  flipLC(stateI32);
+  fromBI(stateI32, outputLen + 7 >>> 3 << 1);
+  swap32IfBE(state32);
+  wipeScratch();
+  const out = new Uint8Array(outputLen);
+  for (let i = 0; i < outputLen; i++)
+    out[i] = state[i];
+  return out;
+}
+var KeccakFixed = class _KeccakFixed {
+  state;
+  pos = 0;
+  posOut = 0;
+  finished = false;
+  state32;
+  stateI32;
+  destroyed = false;
+  blockLen;
+  suffix;
+  outputLen;
+  canXOF = false;
+  constructor(blockLen, suffix, outputLen) {
+    this.blockLen = blockLen;
+    this.suffix = suffix;
+    this.outputLen = outputLen;
+    const buffer = new ArrayBuffer(200);
+    this.state = new Uint8Array(buffer);
+    this.state32 = new Uint32Array(buffer);
+    this.stateI32 = new Int32Array(buffer);
+  }
+  clone() {
+    return this._cloneInto();
+  }
+  keccak() {
+    const { state32 } = this;
+    swap32IfBE(state32);
+    keccakP1600(this.stateI32, 24);
+    swap32IfBE(state32);
+    this.posOut = 0;
+    this.pos = 0;
+  }
+  update(data) {
+    aexists(this);
+    abytes(data);
+    const { blockLen, state, stateI32 } = this;
+    const len = data.length;
+    const blockLen32 = blockLen >>> 2;
+    const dataI32 = data.byteOffset % 4 === 0 && len >= blockLen ? _i32(data) : void 0;
+    for (let pos = 0; pos < len; ) {
+      if (dataI32 !== void 0 && this.pos === 0 && pos % 4 === 0 && len - pos >= blockLen) {
+        const blocks = Math.floor((len - pos) / blockLen);
+        if (isLE && blocks >= 2) {
+          absorbBlocksBI(stateI32, dataI32, pos / 4, blocks, blockLen32, 24);
+          pos += blocks * blockLen;
+          this.posOut = 0;
+          continue;
+        }
+        for (let i = 0, o = pos / 4; i < blockLen32; i++)
+          stateI32[i] ^= dataI32[o + i];
+        pos += blockLen;
+        this.keccak();
+        continue;
+      }
+      const take = Math.min(blockLen - this.pos, len - pos);
+      for (let i = 0; i < take; i++)
+        state[this.pos++] ^= data[pos++];
+      if (this.pos === blockLen)
+        this.keccak();
+    }
+    return this;
+  }
+  digestInto(out) {
+    aexists(this);
+    aoutput(out, this);
+    this.finished = true;
+    const { state, suffix, pos, blockLen, outputLen } = this;
+    state[pos] ^= suffix;
+    state[blockLen - 1] ^= 128;
+    this.keccak();
+    for (let i = 0; i < outputLen; i++)
+      out[i] = state[i];
+    this.destroy();
+  }
+  digest() {
+    aexists(this);
+    const out = new Uint8Array(this.outputLen);
+    this.digestInto(out);
+    return out;
+  }
+  destroy() {
+    this.destroyed = true;
+    this.state.fill(0);
+  }
+  _cloneInto(to) {
+    const { blockLen, suffix, outputLen } = this;
+    to ||= new _KeccakFixed(blockLen, suffix, outputLen);
+    to.blockLen = blockLen;
+    to.state32.set(this.state32);
+    to.pos = this.pos;
+    to.posOut = this.posOut;
+    to.finished = this.finished;
+    to.suffix = suffix;
+    to.outputLen = outputLen;
+    to.destroyed = this.destroyed;
+    return to;
+  }
+};
+var genKeccak = (suffix, blockLen, outputLen, info) => {
+  const stateful = _createHasher(() => new KeccakFixed(blockLen, suffix, outputLen), info);
+  const buf = new ArrayBuffer(200);
+  const sharedState = new Uint8Array(buf);
+  const sharedState32 = new Uint32Array(buf);
+  const sharedStateI32 = new Int32Array(buf);
+  let busy = false;
+  const hashOneShot = (input, len) => {
+    const shared = !busy;
+    const b2 = shared ? buf : new ArrayBuffer(200);
+    const state = shared ? sharedState : new Uint8Array(b2);
+    const state32 = shared ? sharedState32 : new Uint32Array(b2);
+    const stateI32 = shared ? sharedStateI32 : new Int32Array(b2);
+    if (shared)
+      busy = true;
+    try {
+      return keccakOneShotCore(input, len, suffix, blockLen, outputLen, state, state32, stateI32);
+    } finally {
+      for (let i = 0; i < 50; i++)
+        stateI32[i] = 0;
+      if (shared)
+        busy = false;
+    }
+  };
+  return _wrapShortHash(stateful, blockLen - 1, hashOneShot);
+};
+var keccak_256 = /* @__PURE__ */ genKeccak(1, 136, 32);
+
+// node_modules/@noble/secp256k1/index.js
+var freeze = Object.freeze;
+var P = 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2fn;
+var N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+var Gx = 0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n;
+var Gy = 0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n;
+var secp256k1_CURVE = freeze({
+  p: P,
+  n: N,
+  h: 1n,
+  a: 0n,
+  b: 7n,
+  Gx,
+  Gy
+});
+var L = 32;
+var isBytes2 = (a) => {
+  return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array" && a.BYTES_PER_ELEMENT === 1;
+};
+var abytes2 = (value, length, title = "") => {
+  if (isBytes2(value) && (length === void 0 || value.length === length))
+    return value;
+  const bytes = isBytes2(value);
+  const ofLen = length !== void 0 ? ` of length ${length}` : "";
+  const got = bytes ? `length=${value.length}` : `type=${typeof value}`;
+  const message = (title ? `"${title}" ` : "") + "expected Uint8Array" + ofLen + ", got " + got;
+  if (!bytes)
+    throw new TypeError(message);
+  throw new RangeError(message);
+};
+var abool2 = (value, title) => {
+  if (typeof value !== "boolean")
+    throw new TypeError(`"${title}" expected boolean, got type=${typeof value}`);
+  return value;
+};
+var cloneBytes = (value) => Uint8Array.from(value);
+var snapshotBytes = (value, title, length) => cloneBytes(abytes2(value, length, title));
+var padh = (n, pad) => n.toString(16).padStart(pad, "0");
+var hexes = /* @__PURE__ */ Array.from({ length: 256 }, (_, i) => padh(i, 2));
+var bytesToHex = (bytes) => {
+  const batch = [];
+  let hex = "";
+  for (const byte of abytes2(bytes)) {
+    batch.push(hexes[byte]);
+    if (batch.length === 4096) {
+      hex += batch.join("");
+      batch.length = 0;
+    }
+  }
+  return hex + batch.join("");
+};
+var hexToBytes = (hex) => {
+  const e = "hex invalid";
+  if (typeof hex !== "string")
+    throw new TypeError(e);
+  if (hex.length % 2 || !/^[\da-f]*$/i.test(hex))
+    throw new RangeError(e);
+  const array = new Uint8Array(hex.length / 2);
+  for (let ai = 0, hi = 0; ai < array.length; ai++, hi += 2) {
+    const n1 = hex.charCodeAt(hi);
+    const n2 = hex.charCodeAt(hi + 1);
+    array[ai] = ((n1 & 15) + (n1 >> 6) * 9) * 16 + (n2 & 15) + (n2 >> 6) * 9;
+  }
+  return array;
+};
+var subtle = () => {
+  const s = globalThis?.crypto?.subtle;
+  if (s)
+    return s;
+  throw new Error("crypto.subtle must be defined, consider polyfill");
+};
+var concatBytes = (...arrays) => {
+  let sum = 0;
+  for (const a of arrays)
+    sum += abytes2(a).length;
+  const res = new Uint8Array(sum);
+  let pad = 0;
+  for (const a of arrays) {
+    res.set(a, pad);
+    pad += a.length;
+  }
+  return res;
+};
+var randomBytes = (len = L) => {
+  if (typeof len !== "number")
+    throw new TypeError('"len" expected number, got ' + typeof len);
+  if (!Number.isSafeInteger(len) || len < 0)
+    throw new RangeError('"len" expected non-negative safe integer, got ' + len);
+  const c = globalThis?.crypto;
+  if (typeof c?.getRandomValues !== "function")
+    throw new Error("crypto.getRandomValues must be defined, consider polyfill");
+  return c.getRandomValues(new Uint8Array(len));
+};
+var big = BigInt;
+var arange = (n, min, max, msg = "bad number: out of range") => {
+  if (typeof n !== "bigint")
+    throw new TypeError("bad number: expected bigint, got " + typeof n);
+  if (min <= n && n < max)
+    return n;
+  throw new RangeError(msg);
+};
+var M = (a, b2 = P) => (a %= b2) >= 0n ? a : b2 + a;
+var modN = (a) => M(a, N);
+var invert = (number, modulo) => {
+  if (number === 0n)
+    throw new Error("invert: expected non-zero number");
+  if (modulo <= 1n)
+    throw new Error("invert: expected modulus > 1, got " + modulo);
+  let a = M(number, modulo);
+  let b2 = modulo;
+  let x = 0n, u = 1n;
+  while (a !== 0n) {
+    const q = b2 / a;
+    const r = b2 - a * q;
+    const m = x - u * q;
+    b2 = a, a = r, x = u, u = m;
+  }
+  const gcd = b2;
+  if (gcd !== 1n)
+    throw new Error("invert: does not exist");
+  return M(x, modulo);
+};
+var _hash = (name) => {
+  const fn = hashes[name];
+  if (typeof fn !== "function")
+    throw new Error("hashes." + name + " not set");
+  return fn;
+};
+var callHash = (name, a, b2) => abytes2(_hash(name)(a, b2), L, "digest");
+var callHashAsync = async (name, a, b2) => abytes2(await _hash(name)(a, b2), L, "digest");
+var apoint = (p) => {
+  if (p instanceof Point)
+    return p;
+  throw new TypeError("Point expected");
+};
+var E_BADPOINT = "bad point: not on curve";
+var koblitz = (x) => M(M(x * x) * x + 7n);
+var FpIsValid = (n) => arange(n, 0n, P);
+var FpIsValidNot0 = (n) => arange(n, 1n, P);
+var FnIsValidNot0 = (n) => arange(n, 1n, N);
+var isEven = (y) => !(y & 1n);
+var getPrefix = (y) => Uint8Array.of(isEven(y) ? 2 : 3);
+var lift_x = (x) => {
+  const c = koblitz(FpIsValidNot0(x));
+  let r = 1n;
+  for (let num = c, e = (P + 1n) / 4n; e > 0n; e >>= 1n) {
+    if (e & 1n)
+      r = r * num % P;
+    num = num * num % P;
+  }
+  if (M(r * r) !== c)
+    throw new Error("sqrt invalid");
+  return new Point(x, isEven(r) ? r : M(-r), 1n);
+};
+var Point = class _Point {
+  static BASE;
+  static ZERO;
+  X;
+  Y;
+  Z;
+  constructor(X, Y, Z) {
+    this.X = FpIsValid(X);
+    this.Y = FpIsValidNot0(Y);
+    this.Z = FpIsValid(Z);
+    freeze(this);
+  }
+  /** Returns the shared curve metadata object by reference.
+   * It is readonly only at type level, and mutating it won't retarget arithmetic,
+   * which already uses module-load snapshots. */
+  static CURVE() {
+    return secp256k1_CURVE;
+  }
+  /** Create 3d xyz point from 2d xy. (0, 0) => (0, 1, 0), not (0, 0, 1) */
+  static fromAffine(ap) {
+    const { x, y } = ap;
+    return x === 0n && y === 0n ? I : new _Point(x, y, 1n);
+  }
+  /** Convert Uint8Array or hex string to Point. */
+  static fromBytes(bytes) {
+    abytes2(bytes);
+    const length = bytes.length;
+    const head = bytes[0];
+    const x = sliceBytesNumBE(bytes, 1, 33);
+    try {
+      if (length === 33 && (head === 2 || head === 3)) {
+        const p = lift_x(x);
+        return head === 3 ? p.negate() : p;
+      }
+      if (length === 65 && head === 4)
+        return new _Point(x, sliceBytesNumBE(bytes, 33, 65), 1n).assertValidity();
+    } catch (error) {
+      throw new Error(E_BADPOINT);
+    }
+    throw new Error(E_BADPOINT);
+  }
+  static fromHex(hex) {
+    return _Point.fromBytes(hexToBytes(hex));
+  }
+  get x() {
+    return this.toAffine().x;
+  }
+  get y() {
+    return this.toAffine().y;
+  }
+  /** Equality check: compare points P&Q. */
+  equals(other) {
+    const { X: X1, Y: Y1, Z: Z1 } = this;
+    const { X: X2, Y: Y2, Z: Z2 } = apoint(other);
+    return M(X1 * Z2) === M(X2 * Z1) && M(Y1 * Z2) === M(Y2 * Z1);
+  }
+  is0() {
+    return this.Z === 0n;
+  }
+  /** Flip point over y coordinate. */
+  negate() {
+    return new _Point(this.X, M(-this.Y), this.Z);
+  }
+  /** Point doubling: P+P, complete formula. */
+  double() {
+    return this.add(this);
+  }
+  /**
+   * Point addition: P+Q, complete, exception-free formula
+   * (Renes-Costello-Batina, algo 1 of [2015/1060](https://eprint.iacr.org/2015/1060)).
+   * Cost: `12M + 0S + 3*a + 3*b3 + 23add`.
+   */
+  // prettier-ignore
+  add(other) {
+    const { X: X1, Y: Y1, Z: Z1 } = this;
+    const { X: X2, Y: Y2, Z: Z2 } = apoint(other);
+    const a = 0n;
+    const b2 = 7n;
+    let X3 = 0n, Y3 = 0n, Z3 = 0n;
+    const b3 = M(b2 * 3n);
+    let t0 = M(X1 * X2), t1 = M(Y1 * Y2), t2 = M(Z1 * Z2), t3 = M(X1 + Y1);
+    let t4 = M(X2 + Y2);
+    t3 = M(t3 * t4);
+    t4 = M(t0 + t1);
+    t3 = M(t3 - t4);
+    t4 = M(X1 + Z1);
+    let t5 = M(X2 + Z2);
+    t4 = M(t4 * t5);
+    t5 = M(t0 + t2);
+    t4 = M(t4 - t5);
+    t5 = M(Y1 + Z1);
+    X3 = M(Y2 + Z2);
+    t5 = M(t5 * X3);
+    X3 = M(t1 + t2);
+    t5 = M(t5 - X3);
+    Z3 = M(a * t4);
+    X3 = M(b3 * t2);
+    Z3 = M(X3 + Z3);
+    X3 = M(t1 - Z3);
+    Z3 = M(t1 + Z3);
+    Y3 = M(X3 * Z3);
+    t1 = M(t0 + t0);
+    t1 = M(t1 + t0);
+    t2 = M(a * t2);
+    t4 = M(b3 * t4);
+    t1 = M(t1 + t2);
+    t2 = M(t0 - t2);
+    t2 = M(a * t2);
+    t4 = M(t4 + t2);
+    t0 = M(t1 * t4);
+    Y3 = M(Y3 + t0);
+    t0 = M(t5 * t4);
+    X3 = M(t3 * X3);
+    X3 = M(X3 - t0);
+    t0 = M(t3 * t1);
+    Z3 = M(t5 * Z3);
+    Z3 = M(Z3 + t0);
+    return new _Point(X3, Y3, Z3);
+  }
+  subtract(other) {
+    return this.add(apoint(other).negate());
+  }
+  /**
+   * Point-by-scalar multiplication. Scalar must be in range 1 <= n < CURVE.n.
+   * Uses {@link wNAF} for base point.
+   * Uses fake point to mitigate leakage shape in JS, not as a hard constant-time guarantee.
+   * @param n scalar by which point is multiplied
+   * @param safe safe mode guards against timing attacks; unsafe mode is faster
+   */
+  multiply(n, safe = true) {
+    abool2(safe, "safe");
+    if (!safe && n === 0n)
+      return I;
+    FnIsValidNot0(n);
+    if (n === 1n)
+      return this;
+    if (this.equals(G))
+      return wNAF(n).p;
+    let p = I;
+    let f = I;
+    let d = this;
+    for (let i = 0; safe ? i < 256 : n > 0n; i++) {
+      if (n & 1n)
+        p = p.add(d);
+      else if (safe)
+        f = f.add(d);
+      d = d.double();
+      n >>= 1n;
+    }
+    return p;
+  }
+  multiplyUnsafe(scalar) {
+    return this.multiply(scalar, false);
+  }
+  /** Convert point to 2d xy affine point. (X, Y, Z) ∋ (x=X/Z, y=Y/Z) */
+  toAffine() {
+    const { X: x, Y: y, Z: z } = this;
+    if (z === 0n)
+      return { x: 0n, y: 0n };
+    if (z === 1n)
+      return { x, y };
+    const iz = invert(z, P);
+    if (M(z * iz) !== 1n)
+      throw new Error("inverse invalid");
+    return { x: M(x * iz), y: M(y * iz) };
+  }
+  /** Checks if the point is valid and on-curve. */
+  assertValidity() {
+    if (this.is0())
+      throw new RangeError("bad point: ZERO");
+    const { x, y } = this.toAffine();
+    FpIsValidNot0(x);
+    FpIsValidNot0(y);
+    if (M(y * y) !== koblitz(x))
+      throw new RangeError(E_BADPOINT);
+    return this;
+  }
+  /** Converts point to 33/65-byte Uint8Array. */
+  toBytes(isCompressed = true) {
+    abool2(isCompressed, "isCompressed");
+    const { x, y } = this.assertValidity().toAffine();
+    const x32b = numTo32b(x);
+    if (isCompressed)
+      return concatBytes(getPrefix(y), x32b);
+    return concatBytes(Uint8Array.of(4), x32b, numTo32b(y));
+  }
+  toHex(isCompressed) {
+    return bytesToHex(this.toBytes(isCompressed));
+  }
+};
+var G = new Point(Gx, Gy, 1n);
+var I = new Point(0n, 1n, 0n);
+Point.BASE = G;
+Point.ZERO = I;
+var bytesToNumBE = (b2) => big("0x" + (bytesToHex(b2) || "0"));
+var sliceBytesNumBE = (b2, from, to) => bytesToNumBE(b2.subarray(from, to));
+var numTo32b = (num) => hexToBytes(padh(arange(num, 0n, 2n ** 256n), L * 2));
+var secretKeyToScalar = (secretKey) => {
+  const num = bytesToNumBE(abytes2(secretKey, L, "secret key"));
+  return arange(num, 1n, N, "invalid secret key: outside of range");
+};
+var highS = (n) => n > N >> 1n;
+var getRecoveryBit = (x, y, r) => (x === r ? 0 : 2) | Number(y & 1n);
+var getPublicKey = (privKey, isCompressed = true) => {
+  return G.multiply(secretKeyToScalar(privKey)).toBytes(isCompressed);
+};
+var assertRecoveryBit = (recovery) => {
+  if (recovery != null && [0, 1, 2, 3].includes(recovery))
+    return recovery;
+  throw new Error("invalid recovery id");
+};
+var assertSigFormat = (format) => {
+  if (format === void 0)
+    return;
+  if (typeof format !== "string")
+    throw new TypeError('"format" expected string, got type=' + typeof format);
+  if (format === "der")
+    throw new RangeError('Signature format "der" is not supported: switch to noble-curves');
+  if (format !== SIG_COMPACT && format !== SIG_RECOVERED)
+    throw new RangeError("Signature format must be one of: compact, recovered, der");
+};
+var assertSigLength = (sig, format = SIG_COMPACT) => {
+  assertSigFormat(format);
+  if (sig instanceof Signature)
+    throw new TypeError("Signature must be in Uint8Array, use .toBytes()");
+  return abytes2(sig, 64 + Number(format === SIG_RECOVERED), "signature");
+};
+var Signature = class _Signature {
+  r;
+  s;
+  recovery;
+  constructor(r, s, recovery) {
+    this.r = FnIsValidNot0(r);
+    this.s = FnIsValidNot0(s);
+    if (recovery != null)
+      this.recovery = assertRecoveryBit(recovery);
+    freeze(this);
+  }
+  static fromBytes(b2, format = SIG_COMPACT) {
+    b2 = assertSigLength(b2, format);
+    let rec;
+    if (format === SIG_RECOVERED) {
+      rec = b2[0];
+      b2 = b2.subarray(1);
+    }
+    const r = sliceBytesNumBE(b2, 0, L);
+    const s = sliceBytesNumBE(b2, L, 64);
+    return new _Signature(r, s, rec);
+  }
+  addRecoveryBit(bit) {
+    return new _Signature(this.r, this.s, bit);
+  }
+  hasHighS() {
+    return highS(this.s);
+  }
+  toBytes(format = SIG_COMPACT) {
+    assertSigFormat(format);
+    const { r, s, recovery } = this;
+    const res = concatBytes(numTo32b(r), numTo32b(s));
+    if (format === SIG_RECOVERED) {
+      return concatBytes(Uint8Array.of(assertRecoveryBit(recovery)), res);
+    }
+    return res;
+  }
+};
+var MAX_PREHASHED_BYTES = 8192;
+var E_MSGBIG = "input is too large";
+var oversizedMsg = (bytes, prehash) => !prehash && bytes.length > MAX_PREHASHED_BYTES;
+var bits2int = (bytes) => {
+  if (oversizedMsg(bytes))
+    throw new Error(E_MSGBIG);
+  const delta = bytes.length * 8 - 256;
+  const num = bytesToNumBE(bytes);
+  return delta > 0 ? num >> big(delta) : num;
+};
+var bits2int_modN = (bytes) => modN(bits2int(abytes2(bytes)));
+var SIG_COMPACT = "compact";
+var SIG_RECOVERED = "recovered";
+var _sha = "SHA-256";
+var hashes = {
+  hmacSha256Async: async (key, message) => {
+    abytes2(key, void 0, "key");
+    const s = subtle();
+    const m = snapshotBytes(message, "message");
+    try {
+      const algo = { name: "HMAC", hash: _sha, length: key.length * 8 };
+      const k = await s.importKey("raw", key, algo, false, ["sign"]);
+      return new Uint8Array(await s.sign("HMAC", k, m));
+    } finally {
+      m.fill(0);
+    }
+  },
+  hmacSha256: void 0,
+  sha256Async: async (msg) => new Uint8Array(await subtle().digest(_sha, abytes2(msg, void 0, "message"))),
+  sha256: void 0
+};
+var prepMsg = (msg, prehash, async_) => {
+  const message = abytes2(msg, void 0, "message");
+  if (!prehash)
+    return message;
+  return async_ ? callHashAsync("sha256Async", message) : callHash("sha256", message);
+};
+var NULL = /* @__PURE__ */ new Uint8Array(0);
+var byte0 = /* @__PURE__ */ Uint8Array.of(0);
+var byte1 = /* @__PURE__ */ Uint8Array.of(1);
+var _drbgErr = "drbg: tried max amount of iterations";
+var hmacDrbg = (seed, pred) => {
+  const v = new Uint8Array(L);
+  const k = new Uint8Array(L);
+  let i = 0;
+  const reset = () => {
+    v.fill(1);
+    k.fill(0);
+  };
+  const h = (...b2) => callHash("hmacSha256", k, concatBytes(v, ...b2));
+  const reseed = (seed2 = NULL) => {
+    k.set(h(byte0, seed2));
+    v.set(h());
+    if (seed2.length === 0)
+      return;
+    k.set(h(byte1, seed2));
+    v.set(h());
+  };
+  const gen = () => {
+    if (i++ >= 1e3)
+      throw new Error(_drbgErr);
+    v.set(h());
+    return v;
+  };
+  reset();
+  try {
+    reseed(seed);
+    let res = void 0;
+    while (!(res = pred(gen())))
+      reseed();
+    return res;
+  } finally {
+    reset();
+  }
+};
+var _sign = (messageHash, secretKey, opts, drbg) => {
+  const [lowS, , format, extraEntropy] = opts;
+  const h1i = bits2int_modN(messageHash);
+  const d = secretKeyToScalar(secretKey);
+  const seedArgs = [numTo32b(d), numTo32b(h1i)];
+  if (extraEntropy !== void 0 && extraEntropy !== false) {
+    seedArgs.push(abytes2(extraEntropy === true ? randomBytes(L) : extraEntropy, void 0, "extraEntropy"));
+  }
+  const k2sig = (kBytes) => {
+    const k = bits2int(kBytes);
+    if (!(1n <= k && k < N))
+      return;
+    const ik = invert(k, N);
+    const q = G.multiply(k).toAffine();
+    const r = modN(q.x);
+    if (r === 0n)
+      return;
+    const s = modN(ik * (h1i + r * d));
+    if (s === 0n)
+      return;
+    let recovery = getRecoveryBit(q.x, q.y, r);
+    let normS = s;
+    if (lowS && highS(s)) {
+      normS = N - s;
+      recovery ^= 1;
+    }
+    const sig = new Signature(r, normS, recovery);
+    return sig.toBytes(format);
+  };
+  return drbg(concatBytes(...seedArgs), k2sig);
+};
+var hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+var getOption = (opts, key) => {
+  if (hasOwn(opts, key))
+    return opts[key];
+  if (!(key in opts))
+    return void 0;
+  for (let p = Object.getPrototypeOf(opts); p !== null; p = Object.getPrototypeOf(p)) {
+    if (!hasOwn(p, key))
+      continue;
+    if (p === Object.prototype)
+      return void 0;
+    throw new TypeError(`"${key}" option must be an own property`);
+  }
+  return void 0;
+};
+var boolOption = (opts, key) => {
+  const value = getOption(opts, key);
+  return value === void 0 ? true : abool2(value, key);
+};
+var setDefaults = (opts, own = false) => {
+  if (typeof opts !== "object" || opts === null || Array.isArray(opts) || ArrayBuffer.isView(opts) || Object.prototype.toString.call(opts) !== "[object Object]")
+    throw new TypeError("expected valid options object");
+  const e = getOption(opts, "extraEntropy");
+  const format = getOption(opts, "format");
+  assertSigFormat(format);
+  return [
+    boolOption(opts, "lowS"),
+    boolOption(opts, "prehash"),
+    format ?? SIG_COMPACT,
+    own && e !== void 0 && typeof e !== "boolean" ? snapshotBytes(e, "extraEntropy") : e
+  ];
+};
+var sign = (message, secretKey, opts = {}) => {
+  const o = setDefaults(opts);
+  assertSigFormat(o[2]);
+  const msg = prepMsg(message, o[1], false);
+  return _sign(msg, secretKey, o, hmacDrbg);
+};
+var etc = /* @__PURE__ */ freeze({
+  hexToBytes,
+  bytesToHex,
+  concatBytes,
+  bytesToNumberBE: bytesToNumBE,
+  numberToBytesBE: numTo32b,
+  mod: M,
+  invert,
+  randomBytes,
+  secretKeyToScalar,
+  abytes: abytes2
+});
+var precompute = () => {
+  const points = [];
+  let p = G;
+  let b2 = p;
+  for (let w = 0; w < 33; w++) {
+    b2 = p;
+    points.push(b2);
+    for (let i = 1; i < 128; i++) {
+      b2 = b2.add(p);
+      points.push(b2);
+    }
+    p = b2.double();
+  }
+  return points;
+};
+var Gpows = void 0;
+var ctneg = (cnd, p) => {
+  const n = p.negate();
+  return cnd ? n : p;
+};
+var wNAF = (n) => {
+  const comp = Gpows || (Gpows = precompute());
+  let p = I;
+  let f = G;
+  for (let w = 0; w < 33; w++) {
+    let wbits = Number(n & 255n);
+    n >>= 8n;
+    if (wbits > 128) {
+      wbits -= 256;
+      n += 1n;
+    }
+    const off = w * 128;
+    const offP = off + Math.abs(wbits) - 1;
+    const isOddW = w % 2 !== 0;
+    const isNeg = wbits < 0;
+    if (wbits === 0) {
+      f = f.add(ctneg(isOddW, comp[off]));
+    } else {
+      p = p.add(ctneg(isNeg, comp[offP]));
+    }
+  }
+  if (n !== 0n)
+    throw new Error("invalid wnaf");
+  return { p, f };
+};
+
+// node_modules/@noble/hashes/hmac.js
+var _HMAC = class {
+  oHash;
+  iHash;
+  blockLen;
+  outputLen;
+  canXOF = false;
+  finished = false;
+  destroyed = false;
+  constructor(hash, key) {
+    ahash(hash);
+    abytes(key, void 0, "key");
+    this.iHash = hash.create();
+    if (typeof this.iHash.update !== "function")
+      throw new Error("expected Hash instance");
+    this.blockLen = this.iHash.blockLen;
+    this.outputLen = this.iHash.outputLen;
+    const blockLen = this.blockLen;
+    const pad = new Uint8Array(blockLen);
+    let hashedKey;
+    let oHash;
+    try {
+      if (key.length > blockLen) {
+        const keyHash = hash.create();
+        try {
+          hashedKey = new Uint8Array(_checkOutputLength(keyHash.outputLen));
+          keyHash.update(key).digestInto(hashedKey);
+        } finally {
+          keyHash.destroy();
+        }
+      }
+      pad.set(hashedKey ?? key);
+      for (let i = 0; i < pad.length; i++)
+        pad[i] ^= 54;
+      this.iHash.update(pad);
+      this.oHash = oHash = hash.create();
+      for (let i = 0; i < pad.length; i++)
+        pad[i] ^= 54 ^ 92;
+      oHash.update(pad);
+    } catch (error) {
+      this.iHash.destroy();
+      oHash?.destroy();
+      throw error;
+    } finally {
+      clean(pad);
+      if (hashedKey)
+        clean(hashedKey);
+    }
+  }
+  update(buf) {
+    aexists(this);
+    this.iHash.update(buf);
+    return this;
+  }
+  digestInto(out) {
+    aexists(this);
+    aoutput(out, this);
+    this.finished = true;
+    const buf = out.subarray(0, this.outputLen);
+    this.iHash.digestInto(buf);
+    this.oHash.update(buf);
+    this.oHash.digestInto(buf);
+    this.destroy();
+  }
+  digest() {
+    aexists(this);
+    return _digestOutput(this);
+  }
+  _cloneInto(to) {
+    const existing = to;
+    to ||= Object.create(Object.getPrototypeOf(this), {});
+    const { oHash, iHash, finished, destroyed, blockLen, outputLen, canXOF } = this;
+    to = to;
+    to.finished = finished;
+    to.destroyed = destroyed;
+    to.blockLen = blockLen;
+    to.outputLen = outputLen;
+    to.canXOF = canXOF;
+    to.oHash = oHash._cloneInto(existing?.oHash);
+    to.iHash = iHash._cloneInto(existing?.iHash);
+    return to;
+  }
+  clone() {
+    return this._cloneInto();
+  }
+  destroy() {
+    this.destroyed = true;
+    this.oHash.destroy();
+    this.iHash.destroy();
+  }
+};
+var hmac = /* @__PURE__ */ (() => {
+  const hmac_ = ((hash, key, message) => _hashOnce(new _HMAC(hash, key), message));
+  hmac_.create = (hash, key) => new _HMAC(hash, key);
+  return hmac_;
+})();
+
+// node_modules/@noble/hashes/_u64.js
+var fromNumH = (n) => n / 2 ** 32 | 0;
+var fromNumL = (n) => n >>> 0;
+function setU64FromNum(view, byteOffset, n, isLE2) {
+  const h = fromNumH(n);
+  const l = fromNumL(n);
+  view.setUint32(byteOffset, isLE2 ? l : h, isLE2);
+  view.setUint32(byteOffset + 4, isLE2 ? h : l, isLE2);
+}
+
+// node_modules/@noble/hashes/_md.js
+var HashMD = class {
+  blockLen;
+  outputLen;
+  canXOF = false;
+  padOffset;
+  isLE;
+  // For partial updates less than block size
+  buffer;
+  view;
+  finished = false;
+  length = 0;
+  pos = 0;
+  destroyed = false;
+  constructor(blockLen, outputLen, padOffset, isLE2) {
+    anumber(blockLen, "blockLen");
+    anumber(outputLen, "outputLen");
+    anumber(padOffset, "padOffset");
+    abool(isLE2, "isLE");
+    this.blockLen = blockLen;
+    this.outputLen = outputLen;
+    this.padOffset = padOffset;
+    this.isLE = isLE2;
+    this.buffer = new Uint8Array(blockLen);
+    this.view = createView(this.buffer);
+  }
+  update(data) {
+    aexists(this);
+    abytes(data);
+    const { view, buffer, blockLen } = this;
+    const len = data.length;
+    let processed = false;
+    for (let pos = 0; pos < len; ) {
+      const take = Math.min(blockLen - this.pos, len - pos);
+      if (take === blockLen) {
+        if (len - pos < 2 * blockLen && data.byteLength - pos >= blockLen) {
+          buffer.set(len === blockLen ? data : data.subarray(pos, pos + blockLen));
+          this.process(view, 0);
+          buffer.fill(0);
+          pos += blockLen;
+          processed = true;
+          continue;
+        }
+        const dataView = createView(data);
+        for (; blockLen <= len - pos; pos += blockLen)
+          this.process(dataView, pos);
+        processed = true;
+        continue;
+      }
+      buffer.set(pos === 0 && take === len ? data : data.subarray(pos, pos + take), this.pos);
+      this.pos += take;
+      pos += take;
+      if (this.pos === blockLen) {
+        this.process(view, 0);
+        this.pos = 0;
+        processed = true;
+      }
+    }
+    this.length += data.length;
+    if (processed)
+      this.roundClean();
+    return this;
+  }
+  digestInto(out) {
+    aexists(this);
+    aoutput(out, this);
+    this.finished = true;
+    const { buffer, view, blockLen, isLE: isLE2 } = this;
+    let { pos } = this;
+    buffer[pos++] = 128;
+    buffer.fill(0, pos);
+    if (this.padOffset > blockLen - pos) {
+      this.process(view, 0);
+      buffer.fill(0);
+    }
+    setU64FromNum(view, blockLen - 8, this.length * 8, isLE2);
+    this.process(view, 0);
+    this.roundClean();
+    const len = this.outputLen;
+    const outLen = len / 4;
+    const state = this.get();
+    if (len % 4 || outLen > state.length)
+      throw new Error("invalid outputLen");
+    for (let i = 0, p = 0; i < outLen; i++, p += 4) {
+      const w = state[i];
+      if (isLE2) {
+        out[p] = w;
+        out[p + 1] = w >>> 8;
+        out[p + 2] = w >>> 16;
+        out[p + 3] = w >>> 24;
+      } else {
+        out[p] = w >>> 24;
+        out[p + 1] = w >>> 16;
+        out[p + 2] = w >>> 8;
+        out[p + 3] = w;
+      }
+    }
+  }
+  digest() {
+    const { buffer, outputLen } = this;
+    this.digestInto(buffer);
+    const res = buffer.slice(0, outputLen);
+    this.destroy();
+    return res;
+  }
+  _cloneIntoMeta(to) {
+    const { buffer, length, finished, destroyed, pos } = this;
+    to.destroyed = destroyed;
+    to.finished = finished;
+    to.length = length;
+    to.pos = pos;
+    if (pos)
+      to.buffer.set(buffer);
+    return to;
+  }
+  clone() {
+    return this._cloneInto();
+  }
+};
+function _primeRoots(out, fn, check) {
+  let h = 0;
+  for (let p = 2, i = 0; i < out.length; p++) {
+    let d = 2;
+    while (p % d)
+      d++;
+    if (d === p) {
+      const w = fn(p) % 1 * 2 ** 32 | 0;
+      out[i++] = w;
+      h = (h << 5) - h + w | 0;
+    }
+  }
+  if (h !== check)
+    throw new Error("invalid SHA2 constants");
+  return out;
+}
+var SHA256_IV = /* @__PURE__ */ _primeRoots(
+  /* @__PURE__ */ new Uint32Array(8),
+  Math.sqrt,
+  -1516613119
+);
+
+// node_modules/@noble/hashes/sha2.js
+var SHA256_K = /* @__PURE__ */ _primeRoots(
+  /* @__PURE__ */ new Int32Array(64),
+  Math.cbrt,
+  -366505483
+);
+var SHA256_W = /* @__PURE__ */ new Int32Array(/* @__PURE__ */ new ArrayBuffer(64));
+var sha256OneShotBusy = false;
+function setBig32(out, pos, word) {
+  out[pos] = word >>> 24;
+  out[pos + 1] = word >>> 16;
+  out[pos + 2] = word >>> 8;
+  out[pos + 3] = word;
+}
+var SHA256_S = /* @__PURE__ */ new Int32Array(8);
+function sha256Compress(S, W) {
+  let A = S[0], B = S[1], C = S[2], D3 = S[3], E = S[4], F = S[5], G2 = S[6], H = S[7];
+  let T1 = 0, T2 = 0;
+  for (let i = 0; i < 64; i += 2) {
+    const j = i & 15;
+    let w0 = W[j];
+    if (i >= 16) {
+      const W15 = W[j + 1 & 15], W2 = W[j + 14 & 15];
+      w0 = (w0 + ((W15 >>> 7 | W15 << 25) ^ (W15 >>> 18 | W15 << 14) ^ W15 >>> 3) | 0) + (W[j + 9 & 15] + ((W2 >>> 17 | W2 << 15) ^ (W2 >>> 19 | W2 << 13) ^ W2 >>> 10) | 0) | 0;
+      W[j] = w0;
+    }
+    T1 = ((H + SHA256_K[i] | 0) + w0 | 0) + (G2 ^ E & (F ^ G2)) | 0;
+    T1 = T1 + ((E >>> 6 | E << 26) ^ (E >>> 11 | E << 21) ^ (E >>> 25 | E << 7)) | 0;
+    T2 = ((A >>> 2 | A << 30) ^ (A >>> 13 | A << 19) ^ (A >>> 22 | A << 10)) + (A & B ^ C & (A ^ B)) | 0;
+    H = G2;
+    G2 = F;
+    F = E;
+    E = D3 + T1 | 0;
+    D3 = C;
+    C = B;
+    B = A;
+    A = T1 + T2 | 0;
+    const j1 = i + 1 & 15;
+    let w1 = W[j1];
+    if (i >= 16) {
+      const W15 = W[j1 + 1 & 15], W2 = W[j1 + 14 & 15];
+      w1 = (w1 + ((W15 >>> 7 | W15 << 25) ^ (W15 >>> 18 | W15 << 14) ^ W15 >>> 3) | 0) + (W[j1 + 9 & 15] + ((W2 >>> 17 | W2 << 15) ^ (W2 >>> 19 | W2 << 13) ^ W2 >>> 10) | 0) | 0;
+      W[j1] = w1;
+    }
+    T1 = ((H + SHA256_K[i + 1] | 0) + w1 | 0) + (G2 ^ E & (F ^ G2)) | 0;
+    T1 = T1 + ((E >>> 6 | E << 26) ^ (E >>> 11 | E << 21) ^ (E >>> 25 | E << 7)) | 0;
+    T2 = ((A >>> 2 | A << 30) ^ (A >>> 13 | A << 19) ^ (A >>> 22 | A << 10)) + (A & B ^ C & (A ^ B)) | 0;
+    H = G2;
+    G2 = F;
+    F = E;
+    E = D3 + T1 | 0;
+    D3 = C;
+    C = B;
+    B = A;
+    A = T1 + T2 | 0;
+  }
+  S[0] = A + S[0] | 0;
+  S[1] = B + S[1] | 0;
+  S[2] = C + S[2] | 0;
+  S[3] = D3 + S[3] | 0;
+  S[4] = E + S[4] | 0;
+  S[5] = F + S[5] | 0;
+  S[6] = G2 + S[6] | 0;
+  S[7] = H + S[7] | 0;
+}
+function sha256OneShotCore(input, len, IV, outputLen, W, S) {
+  S.set(IV);
+  for (let start = 0; ; start += 64) {
+    const blockLen = Math.min(64, Math.max(0, len - start));
+    let pos = 0;
+    for (; pos + 4 <= blockLen; pos += 4) {
+      const offset = start + pos;
+      W[pos >>> 2] = input[offset] << 24 | input[offset + 1] << 16 | input[offset + 2] << 8 | input[offset + 3];
+    }
+    for (let i = pos >>> 2; i < 16; i++)
+      W[i] = 0;
+    let word = 0;
+    let shift = 24;
+    for (; pos < blockLen; pos++, shift -= 8)
+      word |= input[start + pos] << shift;
+    if (len >= start && blockLen < 64)
+      W[pos >>> 2] = word | 128 << shift;
+    const last = len - start < 56;
+    if (last)
+      W[15] = len * 8;
+    sha256Compress(S, W);
+    if (last)
+      break;
+  }
+  const out = new Uint8Array(outputLen);
+  for (let pos = 0; pos < outputLen; pos += 4)
+    setBig32(out, pos, S[pos >>> 2]);
+  return out;
+}
+function sha256HashOneShot(input, len, IV, outputLen) {
+  const shared = !sha256OneShotBusy;
+  const W = shared ? SHA256_W : new Int32Array(16);
+  const S = shared ? SHA256_S : new Int32Array(8);
+  if (shared)
+    sha256OneShotBusy = true;
+  try {
+    return sha256OneShotCore(input, len, IV, outputLen, W, S);
+  } finally {
+    for (let i = 0; i < 16; i++)
+      W[i] = 0;
+    for (let i = 0; i < 8; i++)
+      S[i] = 0;
+    if (shared)
+      sha256OneShotBusy = false;
+  }
+}
+function sha256Wrap(stateful, IV) {
+  const outputLen = stateful.outputLen;
+  return _wrapShortHash(stateful, 119, (input, len) => sha256HashOneShot(input, len, IV, outputLen));
+}
+var SHA2_32B = class extends HashMD {
+  // Chaining value in one Int32Array(8), updated in place by the shared sha256Compress().
+  S;
+  constructor(outputLen, IV) {
+    super(64, outputLen, 8, false);
+    const S = new Int32Array(8);
+    S.set(IV);
+    this.S = S;
+  }
+  get() {
+    return this.S;
+  }
+  _cloneInto(to) {
+    (to ||= new this.constructor()).S.set(this.S);
+    return this._cloneIntoMeta(to);
+  }
+  process(view, offset) {
+    for (let i = 0; i < 16; i++, offset += 4)
+      SHA256_W[i] = view.getInt32(offset, false);
+    sha256Compress(this.S, SHA256_W);
+  }
+  roundClean() {
+    for (let i = 0; i < 16; i++)
+      SHA256_W[i] = 0;
+  }
+  destroy() {
+    this.destroyed = true;
+    this.buffer.fill(0);
+    for (let i = 0; i < 8; i++)
+      this.S[i] = 0;
+  }
+};
+var _SHA256 = class extends SHA2_32B {
+  constructor() {
+    super(32, SHA256_IV);
+  }
+};
+var sha256 = /* @__PURE__ */ sha256Wrap(
+  /* @__PURE__ */ _createHasher(() => new _SHA256(), /* @__PURE__ */ oidNist(1)),
+  SHA256_IV
+);
+
+// src/msgpack.js
+var enc = new TextEncoder();
+function encode(v) {
+  const out = [];
+  put(v, out);
+  return concat(out);
+}
+function concat(parts) {
+  let n = 0;
+  for (const p of parts) n += p.length;
+  const u = new Uint8Array(n);
+  let o = 0;
+  for (const p of parts) {
+    u.set(p, o);
+    o += p.length;
+  }
+  return u;
+}
+var b = (...xs) => Uint8Array.from(xs);
+function be(num, bytes) {
+  const u = new Uint8Array(bytes);
+  let n = BigInt(num);
+  for (let i = bytes - 1; i >= 0; i--) {
+    u[i] = Number(n & 0xffn);
+    n >>= 8n;
+  }
+  return u;
+}
+function put(v, out) {
+  if (v === null || v === void 0) return out.push(b(192));
+  if (v === true) return out.push(b(195));
+  if (v === false) return out.push(b(194));
+  if (typeof v === "number" || typeof v === "bigint") {
+    if (typeof v === "number" && !Number.isInteger(v)) throw new Error("msgpack: floats are not allowed, use strings");
+    const n = BigInt(v);
+    if (n >= 0n) {
+      if (n < 128n) return out.push(b(Number(n)));
+      if (n < 256n) return out.push(b(204, Number(n)));
+      if (n < 65536n) return out.push(b(205), be(n, 2));
+      if (n < 4294967296n) return out.push(b(206), be(n, 4));
+      return out.push(b(207), be(n, 8));
+    }
+    if (n >= -32n) return out.push(b(Number(n) & 255));
+    if (n >= -128n) return out.push(b(208), be(n & 0xffn, 1));
+    if (n >= -32768n) return out.push(b(209), be(n & 0xffffn, 2));
+    if (n >= -2147483648n) return out.push(b(210), be(n & 0xffffffffn, 4));
+    return out.push(b(211), be(n & 0xffffffffffffffffn, 8));
+  }
+  if (typeof v === "string") {
+    const s = enc.encode(v);
+    const L2 = s.length;
+    if (L2 < 32) out.push(b(160 | L2));
+    else if (L2 < 256) out.push(b(217, L2));
+    else if (L2 < 65536) out.push(b(218), be(L2, 2));
+    else out.push(b(219), be(L2, 4));
+    return out.push(s);
+  }
+  if (Array.isArray(v)) {
+    const L2 = v.length;
+    if (L2 < 16) out.push(b(144 | L2));
+    else if (L2 < 65536) out.push(b(220), be(L2, 2));
+    else out.push(b(221), be(L2, 4));
+    for (const x of v) put(x, out);
+    return;
+  }
+  if (typeof v === "object") {
+    const keys = Object.keys(v);
+    const L2 = keys.length;
+    if (L2 < 16) out.push(b(128 | L2));
+    else if (L2 < 65536) out.push(b(222), be(L2, 2));
+    else out.push(b(223), be(L2, 4));
+    for (const k of keys) {
+      put(k, out);
+      put(v[k], out);
+    }
+    return;
+  }
+  throw new Error("msgpack: unsupported type " + typeof v);
+}
+
+// src/sign.js
+hashes.sha256 = sha256;
+hashes.hmacSha256 = (key, msg) => hmac(sha256, key, msg);
+var utf8 = (s) => new TextEncoder().encode(s);
+var hexToBytes2 = (h) => etc.hexToBytes(h.replace(/^0x/, ""));
+var bytesToHex2 = (u) => "0x" + etc.bytesToHex(u);
+var intHex = (u) => "0x" + (etc.bytesToHex(u).replace(/^0+/, "") || "0");
+function cat(...parts) {
+  let n = 0;
+  for (const p of parts) n += p.length;
+  const u = new Uint8Array(n);
+  let o = 0;
+  for (const p of parts) {
+    u.set(p, o);
+    o += p.length;
+  }
+  return u;
+}
+function be8(n) {
+  const u = new Uint8Array(8);
+  let x = BigInt(n);
+  for (let i = 7; i >= 0; i--) {
+    u[i] = Number(x & 0xffn);
+    x >>= 8n;
+  }
+  return u;
+}
+function actionHash(action, nonce, vaultAddress = null, expiresAfter = null) {
+  const parts = [encode(action), be8(nonce)];
+  if (vaultAddress) parts.push(Uint8Array.from([1]), hexToBytes2(vaultAddress));
+  else parts.push(Uint8Array.from([0]));
+  if (expiresAfter !== null && expiresAfter !== void 0) parts.push(Uint8Array.from([0]), be8(expiresAfter));
+  return keccak_256(cat(...parts));
+}
+var DOMAIN_TYPEHASH = keccak_256(utf8("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"));
+var AGENT_TYPEHASH = keccak_256(utf8("Agent(string source,bytes32 connectionId)"));
+function u256(n) {
+  const u = new Uint8Array(32);
+  let x = BigInt(n);
+  for (let i = 31; i >= 0; i--) {
+    u[i] = Number(x & 0xffn);
+    x >>= 8n;
+  }
+  return u;
+}
+var DOMAIN_SEPARATOR = keccak_256(cat(DOMAIN_TYPEHASH, keccak_256(utf8("Exchange")), keccak_256(utf8("1")), u256(1337), new Uint8Array(32)));
+function agentDigest(source, connectionId) {
+  const structHash = keccak_256(cat(AGENT_TYPEHASH, keccak_256(utf8(source)), connectionId));
+  return keccak_256(cat(Uint8Array.from([25, 1]), DOMAIN_SEPARATOR, structHash));
+}
+async function signL1Action(privKeyHex, action, nonce, isMainnet, vaultAddress = null, expiresAfter = null) {
+  const digest = agentDigest(isMainnet ? "a" : "b", actionHash(action, nonce, vaultAddress, expiresAfter));
+  const sig = sign(digest, hexToBytes2(privKeyHex), { lowS: true, prehash: false, format: "recovered" });
+  const rec = sig[0];
+  const r = sig.slice(1, 33);
+  const s = sig.slice(33, 65);
+  return { r: intHex(r), s: intHex(s), v: 27 + rec };
+}
+function addressOf(privKeyHex) {
+  const pub = getPublicKey(hexToBytes2(privKeyHex), false);
+  return bytesToHex2(keccak_256(pub.slice(1)).slice(12)).toLowerCase();
+}
+
+// src/api.js
+var MAINNET = "https://api.hyperliquid.xyz";
+function orderWire({ assetId, isBuy, px: px2, sz: sz2, reduceOnly, type, cloid }) {
+  const w = { a: assetId, b: isBuy, p: px2, s: sz2, r: !!reduceOnly, t: type };
+  if (cloid) w.c = cloid;
+  return w;
+}
+function newCloid() {
+  const u = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(u);
+  return "0x" + Array.from(u, (b2) => b2.toString(16).padStart(2, "0")).join("");
+}
+function statusAt(res, i) {
+  const st = res && res.response && res.response.data && res.response.data.statuses;
+  const x = Array.isArray(st) ? st[i] : void 0;
+  if (x === void 0) return { other: "no status" };
+  if (x === "success") return { ok: true };
+  if (typeof x === "string") return { other: x };
+  if (x.filled) return { filled: { avgPx: Number(x.filled.avgPx), totalSz: Number(x.filled.totalSz), oid: x.filled.oid } };
+  if (x.resting) return { resting: { oid: x.resting.oid } };
+  if (x.error) return { error: String(x.error) };
+  return { other: JSON.stringify(x).slice(0, 120) };
+}
+function orderAction(wires, grouping = "na") {
+  return { type: "order", orders: wires, grouping };
+}
+function cancelAction(assetId, oids) {
+  return { type: "cancel", cancels: oids.map((o) => ({ a: assetId, o })) };
+}
+function assetIdFor(dexIndex, i) {
+  return dexIndex === null || dexIndex === void 0 ? i : 11e4 + dexIndex * 1e4 + i;
+}
+function parsePositions(ch) {
+  return (ch && ch.assetPositions || []).map((ap) => ap.position).filter((p) => Number(p.szi) !== 0).map((p) => ({
+    coin: p.coin,
+    szi: Number(p.szi),
+    entry: Number(p.entryPx),
+    upnl: Number(p.unrealizedPnl),
+    liq: p.liquidationPx ? Number(p.liquidationPx) : null,
+    lev: p.leverage ? p.leverage.value : null,
+    isCross: p.leverage ? p.leverage.type === "cross" : null,
+    pv: Number(p.positionValue)
+  }));
+}
+function parseOrders(oo) {
+  return (Array.isArray(oo) ? oo : []).map((x) => ({
+    coin: x.coin,
+    oid: x.oid,
+    side: x.side,
+    px: Number(x.limitPx),
+    sz: Number(x.sz),
+    ro: !!x.reduceOnly,
+    trig: !!x.isTrigger,
+    tpx: x.triggerPx ? Number(x.triggerPx) : null,
+    type: x.orderType || null,
+    tif: x.tif ?? null
+  }));
+}
+var HL = class {
+  constructor({ baseUrl, isMainnet, privKey, account, fetchFn }) {
+    this.baseUrl = baseUrl;
+    this.isMainnet = isMainnet;
+    this.privKey = privKey || null;
+    this.account = account ? account.toLowerCase() : null;
+    this.fetchFn = fetchFn || ((...a) => fetch(...a));
+    this.assets = {};
+    this.dexes = [];
+  }
+  get agentAddress() {
+    return this.privKey ? addressOf(this.privKey) : null;
+  }
+  async post(path, body) {
+    const r = await this.fetchFn(this.baseUrl + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const text = await r.text();
+    let j;
+    try {
+      j = JSON.parse(text);
+    } catch {
+      throw new Error(`${path} ${r.status}: ${text.slice(0, 200)}`);
+    }
+    if (!r.ok) throw new Error(`${path} ${r.status}: ${text.slice(0, 200)}`);
+    return j;
+  }
+  async info(body) {
+    try {
+      return await this.post("/info", body);
+    } catch (e) {
+      if (!/ 429:/.test(String(e.message || e))) throw e;
+      await new Promise((r) => setTimeout(r, 1500));
+      return this.post("/info", body);
+    }
+  }
+  async loadMeta() {
+    const [meta, dexes] = await Promise.all([this.info({ type: "meta" }), this.info({ type: "perpDexs" })]);
+    this.dexes = dexes;
+    meta.universe.forEach((u, i) => {
+      this.assets[u.name] = { id: assetIdFor(null, i), szDecimals: u.szDecimals, maxLev: u.maxLeverage, dex: "", delisted: !!u.isDelisted };
+    });
+    const xyzIdx = dexes.findIndex((d) => d && d.name === "xyz");
+    if (xyzIdx > 0) {
+      const mx = await this.info({ type: "meta", dex: "xyz" });
+      mx.universe.forEach((u, i) => {
+        this.assets[u.name] = { id: assetIdFor(xyzIdx - 1, i), szDecimals: u.szDecimals, maxLev: u.maxLeverage, dex: "xyz", delisted: !!u.isDelisted };
+      });
+    }
+    return this.assets;
+  }
+  asset(coin) {
+    const a = this.assets[coin];
+    if (!a) throw new Error(`unknown coin ${coin}`);
+    return a;
+  }
+  async snapshot() {
+    const A = this.account;
+    if (!A) throw new Error("main account address not set");
+    const hasXyz = this.dexes.some((d) => d && d.name === "xyz");
+    const q = (b2) => this.info(b2).catch((e) => ({ _err: String(e.message || e) }));
+    const [ch, chx, spot, mids, midsx, oo, oox] = await Promise.all([
+      q({ type: "clearinghouseState", user: A }),
+      hasXyz ? q({ type: "clearinghouseState", user: A, dex: "xyz" }) : null,
+      q({ type: "spotClearinghouseState", user: A }),
+      q({ type: "allMids" }),
+      hasXyz ? q({ type: "allMids", dex: "xyz" }) : null,
+      q({ type: "frontendOpenOrders", user: A }),
+      hasXyz ? q({ type: "frontendOpenOrders", user: A, dex: "xyz" }) : null
+    ]);
+    const ok = (x) => x && !x._err;
+    const errors = Object.entries({ ch, chx, spot, mids, midsx, oo, oox }).filter(([, v]) => v && v._err).map(([k, v]) => `${k}: ${v._err}`);
+    const positions = [...parsePositions(ok(ch) ? ch : null), ...parsePositions(ok(chx) ? chx : null)];
+    const orders = [...parseOrders(ok(oo) ? oo : []), ...parseOrders(ok(oox) ? oox : [])];
+    const upnl = positions.reduce((s, p) => s + p.upnl, 0);
+    let usdc = null, hold = 0;
+    if (ok(spot)) {
+      for (const b2 of spot.balances || []) if (b2.coin === "USDC") {
+        usdc = Number(b2.total);
+        hold = Number(b2.hold);
+      }
+    }
+    const av = [ch, chx].filter(ok).reduce((s, c) => s + Number(c.marginSummary.accountValue), 0);
+    const wd = [ch, chx].filter(ok).reduce((s, c) => s + Number(c.withdrawable), 0);
+    const unified = usdc !== null && usdc + upnl >= av - 1e-6;
+    const equity = unified ? usdc + upnl : av;
+    const free = unified ? usdc - hold : wd;
+    const m = {};
+    for (const src of [mids, midsx]) if (ok(src)) for (const [k, v] of Object.entries(src)) m[k] = Number(v);
+    return { equity, free, upnl, positions, orders, mids: m, errors, ordersRead: ok(oo) && (!hasXyz || ok(oox)) };
+  }
+  async send(action, { dryRun = false } = {}) {
+    if (!this.privKey) throw new Error("no API wallet key");
+    const nonce = Date.now();
+    const signature = await signL1Action(this.privKey, action, nonce, this.isMainnet);
+    const payload = { action, nonce, signature, vaultAddress: null };
+    if (dryRun) return { status: "dry", payload };
+    let res;
+    try {
+      res = await this.post("/exchange", payload);
+    } catch (e) {
+      const m = String(e.message || e);
+      if (/^\/exchange \d{3}:/.test(m)) throw new Error(`rejected by Hyperliquid: ${m.slice(0, 200)}. Nothing was placed.`);
+      throw new Error(`UNKNOWN OUTCOME: the request may or may not have reached Hyperliquid (${m.slice(0, 120)}). Check Status before trying again.`);
+    }
+    if (res.status !== "ok") throw new Error(`exchange: ${JSON.stringify(res).slice(0, 300)}`);
+    return res;
+  }
+};
+
+// src/sizing.js
+var MARKETS = {
+  BTC: "BTC",
+  GOLD: "xyz:GOLD",
+  ETH: "ETH",
+  SOL: "SOL",
+  // D20 markets added Dec 17, 2026 (claude/more-markets-test-2026-12-17.md); KPEPE is Hyperliquid's kPEPE
+  XRP: "XRP",
+  DOGE: "DOGE",
+  BNB: "BNB",
+  ADA: "ADA",
+  LINK: "LINK",
+  LTC: "LTC",
+  AAVE: "AAVE",
+  NEAR: "NEAR",
+  ZEC: "ZEC",
+  AVAX: "AVAX",
+  TAO: "TAO",
+  ENA: "ENA",
+  WLD: "WLD",
+  KPEPE: "kPEPE"
+};
+function roundSize(sz2, szDecimals) {
+  const f = 10 ** szDecimals;
+  return Math.floor(sz2 * f + 1e-9) / f;
+}
+function fmtSize(sz2, szDecimals) {
+  return String(Number(roundSize(sz2, szDecimals).toFixed(szDecimals)));
+}
+function roundPrice(px2, szDecimals) {
+  if (Number.isInteger(px2)) return String(px2);
+  const maxDec = Math.max(0, 6 - szDecimals);
+  let p = Number(px2.toPrecision(5));
+  if (Number.isInteger(p) && p !== Math.round(px2)) p = Math.round(px2);
+  p = Number(p.toFixed(maxDec));
+  return String(p);
+}
+function stopOnLosingSide(side, entry, stop) {
+  return side === "LONG" ? stop < entry : stop > entry;
+}
+function zonedParts(date, tz) {
+  const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour12: false, weekday: "short", hour: "2-digit", minute: "2-digit" });
+  const o = Object.fromEntries(f.formatToParts(date).filter((p) => p.type !== "literal").map((p) => [p.type, p.value]));
+  return { wd: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(o.weekday), hm: Number(o.hour) % 24 + Number(o.minute) / 60 };
+}
+function goldHours(date = /* @__PURE__ */ new Date()) {
+  const { wd, hm } = zonedParts(date, "America/New_York");
+  if (wd === 5 || wd === 4 && hm >= 15 || wd === 6 && hm < 18) return "closed (wknd)";
+  if (hm >= 17 && hm < 18) return "closed (break)";
+  return "open";
+}
+
+// src/flows.js
+var MKT_SLIP = 0.01;
+var STOP_SLIP = 0.05;
+function px(hl, coin, v) {
+  return roundPrice(v, hl.asset(coin).szDecimals);
+}
+function sz(hl, coin, v) {
+  return fmtSize(v, hl.asset(coin).szDecimals);
+}
+function fail(msg, out) {
+  const e = new Error(msg);
+  e.steps = out;
+  return e;
+}
+async function sendKeep(hl, action, opts, out) {
+  try {
+    return await hl.send(action, opts);
+  } catch (e) {
+    if (!e.steps) e.steps = out;
+    throw e;
+  }
+}
+function stopChild(hl, coin, side, stop, units) {
+  const isBuy = side === "SHORT";
+  return orderWire({
+    assetId: hl.asset(coin).id,
+    isBuy,
+    px: px(hl, coin, stop * (isBuy ? 1 + STOP_SLIP : 1 - STOP_SLIP)),
+    sz: sz(hl, coin, units),
+    reduceOnly: true,
+    type: { trigger: { isMarket: true, triggerPx: px(hl, coin, stop), tpsl: "sl" } }
+  });
+}
+function position(snap, coin) {
+  const pos = snap.positions.find((p) => p.coin === coin);
+  if (!pos) throw new Error(`no ${coin} position`);
+  return pos;
+}
+function slOrders(snap, coin) {
+  return snap.orders.filter((o) => o.coin === coin && o.trig && o.ro && /stop/i.test(o.type || ""));
+}
+async function cancelTolerant(hl, coin, oids, out, opts, label) {
+  if (!oids.length) return;
+  try {
+    const res = await hl.send(cancelAction(hl.asset(coin).id, oids), opts);
+    const errs = oids.map((_, i) => statusAt(res, i)).filter((s) => s.error).map((s) => s.error);
+    const gone = errs.filter((m) => /never placed|already canceled|filled/i.test(m)).length, other = errs.length - gone;
+    out.push({ label: `${label}${gone ? ` (${gone} already gone)` : ""}${other ? ` (${other} could not be cancelled)` : ""}`, res, error: other ? errs.find((m) => !/never placed|already canceled|filled/i.test(m)) : void 0 });
+  } catch (e) {
+    out.push({ label: `${label} failed, carrying on`, error: String(e.message || e) });
+  }
+}
+async function moveStop(hl, { coin, newStop, snap }, opts = {}) {
+  const pos = position(snap, coin);
+  const side = pos.szi > 0 ? "LONG" : "SHORT";
+  const out = [];
+  const res = await sendKeep(hl, orderAction([stopChild(hl, coin, side, newStop, Math.abs(pos.szi))], "positionTpsl"), opts, out);
+  const st = statusAt(res, 0);
+  if (res.status !== "dry" && st.error) throw fail(`new stop rejected: ${st.error}. The old stop is still in place.`, out);
+  out.push({ label: `stop ${px(hl, coin, newStop)} on the full position`, res });
+  await cancelTolerant(hl, coin, slOrders(snap, coin).map((o) => o.oid), out, opts, "old stop cancelled");
+  return out;
+}
+async function closeThird(hl, { coin, price, snap }, opts = {}) {
+  const pos = position(snap, coin);
+  const units = roundSize(Math.abs(pos.szi) / 3, hl.asset(coin).szDecimals);
+  const isBuy = pos.szi < 0;
+  if (!(units > 0)) throw fail("a third of this position rounds to zero: close it all instead.", []);
+  const w = price ? orderWire({ assetId: hl.asset(coin).id, isBuy, px: px(hl, coin, price), sz: sz(hl, coin, units), reduceOnly: true, type: { limit: { tif: "Gtc" } }, cloid: newCloid() }) : orderWire({ assetId: hl.asset(coin).id, isBuy, px: px(hl, coin, snap.mids[coin] * (isBuy ? 1 + MKT_SLIP : 1 - MKT_SLIP)), sz: sz(hl, coin, units), reduceOnly: true, type: { limit: { tif: "Ioc" } }, cloid: newCloid() });
+  const res = await hl.send(orderAction([w], "na"), opts);
+  const st = statusAt(res, 0);
+  if (res.status !== "dry" && st.error) throw fail(`rejected: ${st.error}`, []);
+  return [{ label: price ? `one third (${units}) limit at ${price}` : `one third (${units}) at market`, res }];
+}
+async function reduceBy(hl, { coin, units, snap }, opts = {}) {
+  const pos = position(snap, coin);
+  const isBuy = pos.szi < 0;
+  const u = roundSize(Math.min(units, Math.abs(pos.szi)), hl.asset(coin).szDecimals);
+  if (!(u > 0)) throw fail("that cut rounds to zero.", []);
+  const w = orderWire({ assetId: hl.asset(coin).id, isBuy, px: px(hl, coin, snap.mids[coin] * (isBuy ? 1 + MKT_SLIP : 1 - MKT_SLIP)), sz: sz(hl, coin, u), reduceOnly: true, type: { limit: { tif: "Ioc" } }, cloid: newCloid() });
+  const res = await hl.send(orderAction([w], "na"), opts);
+  const st = statusAt(res, 0);
+  if (res.status !== "dry" && st.error) throw fail(`rejected: ${st.error}`, []);
+  return [{ label: res.status === "dry" ? `cut ${u} at market` : st.filled ? `cut ${sz(hl, coin, st.filled.totalSz)} at ${st.filled.avgPx}` : `cut did not fill (IOC). Nothing changed.`, res, warn: res.status !== "dry" && !st.filled }];
+}
+async function closeAll(hl, { coin, snap }, opts = {}) {
+  const pos = position(snap, coin);
+  const isBuy = pos.szi < 0;
+  const out = [];
+  const w = orderWire({ assetId: hl.asset(coin).id, isBuy, px: px(hl, coin, snap.mids[coin] * (isBuy ? 1 + MKT_SLIP : 1 - MKT_SLIP)), sz: sz(hl, coin, Math.abs(pos.szi)), reduceOnly: true, type: { limit: { tif: "Ioc" } }, cloid: newCloid() });
+  const res = await sendKeep(hl, orderAction([w], "na"), opts, out);
+  const st = statusAt(res, 0);
+  if (res.status !== "dry" && st.error) throw fail(`close rejected: ${st.error}. Position and orders unchanged.`, out);
+  const all = snap.orders.filter((o) => o.coin === coin).map((o) => o.oid);
+  if (res.status === "dry") {
+    out.push({ label: `close ${Math.abs(pos.szi)} at market`, res });
+    await cancelTolerant(hl, coin, all, out, opts, "orders cancelled");
+    return out;
+  }
+  const want = sz(hl, coin, Math.abs(pos.szi)), got = st.filled ? sz(hl, coin, st.filled.totalSz) : null;
+  if (got === want) {
+    out.push({ label: `closed ${got} at ${st.filled.avgPx}`, res });
+    await cancelTolerant(hl, coin, all, out, opts, "orders cancelled");
+  } else if (st.filled && st.filled.totalSz > 0) out.push({ label: `closed only ${got} of ${want} (thin book). The stop was KEPT on the rest. Close the rest BY HAND.`, res, error: "partial close" });
+  else out.push({ label: `close did not fill (IOC). Position and stop unchanged, nothing cancelled.`, res, warn: true });
+  return out;
+}
+async function swingLevel(hl, coin, side) {
+  const now = Date.now();
+  const cs = await hl.info({ type: "candleSnapshot", req: { coin, interval: "4h", startTime: now - 20 * 864e5, endTime: now } });
+  const cd = (cs || []).filter((x) => x.T < now).map((x) => ({ h: Number(x.h), l: Number(x.l), c: Number(x.c), T: x.T }));
+  if (cd.length < 20) throw new Error("not enough 4H candles");
+  let atr2 = 0;
+  for (let i = cd.length - 14; i < cd.length; i++) atr2 += Math.max(cd[i].h - cd[i].l, Math.abs(cd[i].h - cd[i - 1].c), Math.abs(cd[i].l - cd[i - 1].c));
+  atr2 /= 14;
+  let sw = null;
+  for (let i = cd.length - 3; i >= 2; i--) {
+    const ok = side === "LONG" ? [i - 1, i - 2, i + 1, i + 2].every((j) => cd[i].l < cd[j].l) : [i - 1, i - 2, i + 1, i + 2].every((j) => cd[i].h > cd[j].h);
+    if (ok) {
+      sw = { level: side === "LONG" ? cd[i].l : cd[i].h, closed: cd[i].T + 1 };
+      break;
+    }
+  }
+  if (!sw) throw new Error("no 4H swing found");
+  return { swing: sw.level, atr: atr2, stop: side === "LONG" ? sw.level - 0.2 * atr2 : sw.level + 0.2 * atr2, closed: sw.closed };
+}
+
+// src/scan.js
+var BREAK_MKTS = ["BTC", "GOLD"];
+var D20_MKTS = ["ETH", "SOL", "XRP", "DOGE", "BNB", "ADA", "LINK", "LTC", "AAVE", "NEAR", "ZEC", "AVAX", "TAO", "ENA", "WLD", "KPEPE"];
+var D20_NEW_FROM = Date.UTC(2026, 11, 18, 0, 0);
+var CORE20 = /* @__PURE__ */ new Set(["ETH", "SOL"]);
+var D = 864e5;
+var H4 = 144e5;
+var closed = (a, now) => (a || []).filter((x) => x.T < now).map((x) => ({ t: x.t, T: x.T, o: +x.o, h: +x.h, l: +x.l, c: +x.c }));
+function atr(cd, n, end = cd.length) {
+  if (end < n + 1) return null;
+  let s = 0;
+  for (let i = end - n; i < end; i++) s += Math.max(cd[i].h - cd[i].l, Math.abs(cd[i].h - cd[i - 1].c), Math.abs(cd[i].l - cd[i - 1].c));
+  return s / n;
+}
+function swings(cd) {
+  const hi = [], lo = [];
+  for (let i = 2; i < cd.length - 2; i++) {
+    const nb = [i - 1, i - 2, i + 1, i + 2];
+    if (nb.every((j) => cd[i].h > cd[j].h)) hi.push({ i, p: cd[i].h, T: cd[i].T });
+    if (nb.every((j) => cd[i].l < cd[j].l)) lo.push({ i, p: cd[i].l, T: cd[i].T });
+  }
+  return { hi, lo };
+}
+function brk(cd, hi, lo, side) {
+  const pts = side === "LONG" ? lo : hi;
+  if (pts.length < 3) return null;
+  const [p1, p2, p3] = pts.slice(-3);
+  if (!(side === "LONG" ? p1.p < p2.p && p2.p < p3.p : p1.p > p2.p && p2.p > p3.p)) return null;
+  const seg = cd.slice(p2.i, p3.i + 1);
+  const C = side === "LONG" ? Math.max(...seg.map((x) => x.h)) : Math.min(...seg.map((x) => x.l));
+  let bi = -1;
+  for (let i = p3.i + 1; i < cd.length; i++) if (side === "LONG" ? cd[i].c > C : cd[i].c < C) {
+    bi = i;
+    break;
+  }
+  const base = { C, L3: p3.p };
+  if (bi < 0) return { ...base, state: "WATCH" };
+  let inv = false;
+  for (let i = bi + 1; i < cd.length; i++) if (side === "LONG" ? cd[i].c < p3.p : cd[i].c > p3.p) inv = true;
+  return { ...base, state: "BREAK", bc: cd[bi].c, bT: cd[bi].T + 1, closedAfter: cd.length - 1 - bi, invalidated: inv };
+}
+function dtrend(d) {
+  const cl = d.map((x) => x.c);
+  if (cl.length < 64) return { cdLong: false, cdShort: false };
+  const c = cl[cl.length - 1], s50 = cl.slice(-50).reduce((a, b2) => a + b2, 0) / 50, m1 = c / cl[cl.length - 22] - 1;
+  return { c, s50, m1, cdLong: c < s50 && m1 < 0, cdShort: c > s50 && m1 > 0 };
+}
+function breakStop(b2, side, a4) {
+  let S = side === "LONG" ? b2.L3 - 0.2 * a4 : b2.L3 + 0.2 * a4;
+  if (Math.abs(b2.C - S) < 1.5 * a4) S = side === "LONG" ? b2.C - 1.5 * a4 : b2.C + 1.5 * a4;
+  return S;
+}
+function scanBreak(mkt2, c4, d, px2, now) {
+  const { hi, lo } = swings(c4), a4 = atr(c4, 14), dt = dtrend(d), out = [];
+  for (const side of ["LONG", "SHORT"]) {
+    const b2 = brk(c4, hi, lo, side);
+    if (!b2 || !a4) continue;
+    const S = breakStop(b2, side, a4), item = { sys: "BREAK", mkt: mkt2, side, C: b2.C, L3: b2.L3, S, px: px2 };
+    if (b2.state === "WATCH") {
+      const beyond = side === "LONG" ? px2 > b2.C : px2 < b2.C;
+      if (beyond) out.push({ ...item, kind: "ready", at: Math.ceil(now / H4) * H4 });
+      else out.push({ ...item, kind: "watch" });
+      continue;
+    }
+    const limit = new Date(b2.bT).getUTCHours() === 8 ? 3 : 2;
+    if (b2.invalidated || b2.closedAfter > limit) {
+      out.push({ ...item, kind: "old", bT: b2.bT });
+      continue;
+    }
+    const why = (side === "LONG" ? dt.cdLong : dt.cdShort) ? "against the daily trend" : mkt2 === "GOLD" && goldHours(new Date(now)) !== "open" ? "gold closed" : Math.abs(px2 - S) < 0.5 * a4 || (side === "LONG" ? px2 <= S : px2 >= S) ? "stop too close" : null;
+    out.push({ ...item, kind: why ? "skip" : "ticket", why, bT: b2.bT, late: b2.closedAfter > 0 });
+  }
+  return out;
+}
+var atr20 = (cd, i) => {
+  if (i < 20) return null;
+  let s = 0;
+  for (let j = i - 19; j <= i; j++) s += Math.max(cd[j].h - cd[j].l, Math.abs(cd[j].h - cd[j - 1].c), Math.abs(cd[j].l - cd[j - 1].c));
+  return s / 20;
+};
+var exitAt = (cl, i, side) => i >= 10 && (side === "LONG" ? cl[i] < Math.min(...cl.slice(i - 10, i)) : cl[i] > Math.max(...cl.slice(i - 10, i)));
+function scanD20(mkt2, cd, px2, now) {
+  if (cd.length < 42) return { sys: "D20", mkt: mkt2, kind: "err", why: "too few daily candles" };
+  const cl = cd.map((x) => x.c), i = cl.length - 1, a = atr20(cd, i), prev = cl.slice(i - 20, i);
+  const hi20 = Math.max(...prev), lo20 = Math.min(...prev), close = cl[i], closeAt = cd[i].T + 1;
+  const sig = close > hi20 ? "LONG" : close < lo20 ? "SHORT" : null;
+  const nextUp = Math.max(...cl.slice(-20)), nextDown = Math.min(...cl.slice(-20));
+  const base = {
+    sys: "D20",
+    mkt: mkt2,
+    px: px2,
+    close,
+    closeAt,
+    atr: a,
+    nextUp,
+    nextDown,
+    toUp: px2 ? (nextUp / px2 - 1) * 100 : null,
+    toDown: px2 ? (1 - nextDown / px2) * 100 : null,
+    exitLong: exitAt(cl, i, "LONG"),
+    exitShort: exitAt(cl, i, "SHORT"),
+    exitLongLevel: Math.min(...cl.slice(-10)),
+    exitShortLevel: Math.max(...cl.slice(-10))
+  };
+  if (!sig) return { ...base, kind: "watch" };
+  const P2 = sig === "LONG" ? Math.min(close, px2 || close) : Math.max(close, px2 || close), S = sig === "LONG" ? P2 - 2 * a : P2 + 2 * a;
+  const live = now < closeAt + D && (sig === "LONG" ? !(px2 <= S) : !(px2 >= S));
+  const started = CORE20.has(mkt2) || closeAt >= D20_NEW_FROM;
+  return { ...base, side: sig, P: P2, S, kind: !live ? "watch" : !started ? "before" : "ticket", exp: closeAt + D };
+}
+async function liveScan(hl, now = Date.now()) {
+  const jobs = [];
+  for (const m of BREAK_MKTS) {
+    jobs.push(["b4", m, { type: "candleSnapshot", req: { coin: MARKETS[m], interval: "4h", startTime: now - 20 * D, endTime: now } }]);
+    jobs.push(["bd", m, { type: "candleSnapshot", req: { coin: MARKETS[m], interval: "1d", startTime: now - 130 * D, endTime: now } }]);
+  }
+  for (const m of D20_MKTS) jobs.push(["dd", m, { type: "candleSnapshot", req: { coin: MARKETS[m], interval: "1d", startTime: now - 140 * D, endTime: now } }]);
+  const got = {}, errors = [];
+  for (let k = 0; k < jobs.length; k += 4) {
+    if (k) await new Promise((r) => setTimeout(r, 250));
+    await Promise.all(jobs.slice(k, k + 4).map(async ([kind, m, body]) => {
+      for (let tries = 0; ; tries++) {
+        try {
+          got[kind + m] = closed(await hl.info(body), now);
+          break;
+        } catch (e) {
+          if (tries < 2 && / 429:/.test(String(e.message || e))) {
+            await new Promise((r) => setTimeout(r, 2500 * (tries + 1)));
+            continue;
+          }
+          errors.push(m + ": " + String(e.message || e).slice(0, 80));
+          break;
+        }
+      }
+    }));
+  }
+  const [mids, midsx] = await Promise.all([hl.info({ type: "allMids" }), hl.info({ type: "allMids", dex: "xyz" }).catch(() => ({}))]);
+  const mark = (m) => Number((MARKETS[m].startsWith("xyz:") ? midsx : mids)[MARKETS[m]]) || null;
+  const items = [];
+  for (const m of BREAK_MKTS) if (got["b4" + m] && got["bd" + m]) items.push(...scanBreak(m, got["b4" + m], got["bd" + m], mark(m), now));
+  for (const m of D20_MKTS) if (got["dd" + m]) items.push(scanD20(m, got["dd" + m], mark(m), now));
+  const last4 = got.b4BTC && got.b4BTC.length ? got.b4BTC[got.b4BTC.length - 1].T + 1 : null;
+  return { at: now, last4, items, errors };
+}
+
+// src/coach.js
+var CAP_SYSTEM = 6.5;
+var CAP_OTHER = 5;
+var HEAT = 24;
+var mkt = (coin) => Object.keys(MARKETS).find((k) => MARKETS[k] === coin) || null;
+function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set()) {
+  const side = p.szi > 0 ? "LONG" : "SHORT";
+  const m = (mentorRows || []).find((r) => r.coin === p.coin && r.side === side);
+  const k = mkt(p.coin);
+  if (m && !systemTickets.has(p.coin + ":" + side)) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
+  if (k && BREAK_MKTS.includes(k)) return { kind: "BREAK", m: k };
+  if (k && D20_MKTS.includes(k)) return { kind: "D20", m: k, mentor: m ? m.who : null };
+  if (m) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
+  return { kind: "OFF-PLAN", m: k };
+}
+function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], scanItems = [], systemTickets = /* @__PURE__ */ new Set(), swing = () => null }) {
+  const out = [];
+  let heat = 0;
+  for (const p of positions) {
+    const side = p.szi > 0 ? "LONG" : "SHORT", size = Math.abs(p.szi), mid = mids[p.coin] ?? p.entry;
+    const K = kindOf(p, mentorRows, systemTickets), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : CAP_OTHER;
+    const st = stopFor(p.coin);
+    const risk = st === null ? p.liq ? Math.abs(p.entry - p.liq) * size : Math.abs(p.pv) : Math.max(0, (side === "LONG" ? p.entry - st : st - p.entry) * size);
+    heat += risk;
+    const rp = risk / equity * 100, base = { coin: p.coin, kind: K.kind, mentor: K.mentor || null };
+    if (st === null) {
+      const lvl = K.mentorSl || (side === "LONG" ? mid - cap / 100 * equity / size : mid + cap / 100 * equity / size);
+      out.push({ ...base, level: "act", title: "Set a stop now", detail: `No stop is resting. ${K.mentorSl ? "Use " + K.mentor + "'s stop" : "A stop here risks " + cap + "% from the current price"}.`, ev: ["stop", "liq"], btn: { q: "setstop", price: lvl, label: "Set stop" } });
+      continue;
+    }
+    const liqFirst = p.liq && (side === "LONG" ? p.liq > st : p.liq < st);
+    if (rp > cap + 0.25) {
+      const cut = size * (1 - cap / rp);
+      out.push({ ...base, level: "act", title: `Risk ${rp.toFixed(1)}%, cap is ${cap}%`, detail: `Cut ${fmtU(cut)} of ${fmtU(size)} to bring the loss at the stop to ${cap}% of the account.${liqFirst ? " Liquidation also sits before your stop now." : ""}`, ev: liqFirst ? ["sizing", "ourRisk", "liq"] : ["sizing", "ourRisk"], btn: { q: "cut", units: cut, label: `Cut ${fmtU(cut)}` } });
+    } else if (liqFirst) {
+      out.push({ ...base, level: "act", title: "Liquidation comes before your stop", detail: `Liquidation about ${fmtP(p.liq)}, stop ${fmtP(st)}. Cut a third or add margin so the stop can do its job.`, ev: ["liq", "stop"], btn: { q: "cut", units: size / 3, label: "Cut a third" } });
+    }
+    const beDone = side === "LONG" ? st >= p.entry : st <= p.entry;
+    if (K.kind === "BREAK") {
+      const R = beDone ? null : Math.abs(p.entry - st), r = R ? (side === "LONG" ? mid - p.entry : p.entry - mid) / R : null;
+      const r2 = R ? side === "LONG" ? p.entry + 2 * R : p.entry - 2 * R : null;
+      const thirdOn = orders.some((o) => o.coin === p.coin && o.ro && !o.trig);
+      if (r !== null && r >= 2 && !thirdOn) out.push({ ...base, level: "act", title: "Take a third at +2R", detail: `Price is ${r.toFixed(1)}R in profit. Pay yourself a third, then breakeven on the rest.`, ev: ["breakPlan", "disposition"], btn: { q: "third", price: r2, label: "Take a third" } });
+      else if (r !== null && r >= 1) out.push({ ...base, level: "tighten", title: "Move the stop to breakeven", detail: `Price is ${r.toFixed(1)}R in profit. From here this trade should not turn into a loss.`, ev: ["breakPlan", "disposition"], btn: { q: "be", price: p.entry, label: "Breakeven" } });
+      else if (beDone) {
+        const sw = swing(p.coin);
+        const better = sw && (side === "LONG" ? sw.stop > st : sw.stop < st);
+        out.push({ ...base, level: better ? "tighten" : "hold", title: better ? "Trail the stop" : "Hold. Stop is safe", detail: better ? `New 4H swing: trail to ${sw.stop}.` : "Trail only behind new 4H swings. Let it run.", ev: ["breakPlan", "trend"], btn: better ? { q: "trail", price: sw.stop, label: "Trail" } : null });
+      } else out.push({ ...base, level: "hold", title: "Hold. Plan is working", detail: `Next step: breakeven at +1R (${fmtP(side === "LONG" ? p.entry + R : p.entry - R)}). Don't touch the stop before then.`, ev: ["breakPlan", "disposition"] });
+    } else if (K.kind === "D20") {
+      const it = scanItems.find((x) => x.sys === "D20" && x.mkt === K.m);
+      const exit = it && (side === "LONG" && it.exitLong || side === "SHORT" && it.exitShort);
+      if (exit) out.push({ ...base, level: "act", title: "D20 exit: close it", detail: "The daily close crossed the 10-day extreme. The system is out.", ev: ["d20", "disposition"], btn: { q: "close", label: "Close all" } });
+      else out.push({ ...base, level: "hold", title: "Hold. No stop move, no partial", detail: "D20 is out only on a daily close beyond the 10-day extreme, or the stop.", ev: ["d20", "trend"] });
+    } else if (K.kind === "COPY") {
+      out.push({ ...base, level: "hold", title: `Hold while ${K.mentor} holds`, detail: `Close when ${K.mentor} closes; the scan tells you. Keep risk at 5% or less.`, ev: ["copy"] });
+    } else {
+      out.push({ ...base, level: "tighten", title: "Off-plan: no tested edge", detail: "Keep the stop, don't add. Closing it frees risk for the next system ticket.", ev: ["offplan", "overtrade"], btn: { q: "close", label: "Close all" } });
+    }
+  }
+  const hp = heat / equity * 100;
+  if (hp > HEAT) out.unshift({ coin: null, level: "act", title: `Total risk ${hp.toFixed(0)}%, cap is ${HEAT}%`, detail: "Cut the positions flagged below first. No new trades until it's under the cap.", ev: ["heat", "ourRisk"] });
+  const rank = { act: 0, tighten: 1, hold: 2 };
+  return out.sort((a, b2) => rank[a.level] - rank[b2.level]);
+}
+function fmtU(x) {
+  return Number(x.toPrecision(3)).toLocaleString("en-US", { maximumFractionDigits: 6 });
+}
+function fmtP(x) {
+  return Number(x.toPrecision(6)).toLocaleString("en-US", { maximumFractionDigits: 8 });
+}
+
+// src/mentors.js
+var MENTORS = [
+  { name: "JadeCap", tag: "JC", addr: "0xab18e2c525025d7d447f9a5ac236ed0d85735ddc" },
+  { name: "worldof100x", tag: "100X", addr: "0xeced0f0c7ba03f7e583b56104a42a54f2b8e6210" }
+];
+var D2 = 864e5;
+function hisStop(orders, coin, side, mid) {
+  const sl = orders.filter((o) => o.coin === coin && o.trig && o.tpx && !/take profit/i.test(o.type || "")).map((o) => o.tpx).filter((p) => side === "LONG" ? p < mid : p > mid);
+  if (!sl.length) return null;
+  return side === "LONG" ? Math.max(...sl) : Math.min(...sl);
+}
+function rateCopy({ side, entry, mid, sl, daily }) {
+  const n = daily ? daily.length : 0;
+  const a20 = n >= 21 ? atr(daily, 20) : null;
+  const s50 = n >= 50 ? daily.slice(-50).reduce((s, x) => s + x.c, 0) / 50 : null;
+  const c = n ? daily[n - 1].c : null;
+  let stop = sl, own = false;
+  if (!(stop > 0) && a20) {
+    stop = side === "LONG" ? mid - 2 * a20 : mid + 2 * a20;
+    own = true;
+  }
+  if (!(stop > 0)) return { ok: false, why: "no stop: too little price history" };
+  const dist = Math.abs(mid - stop);
+  const moved = side === "LONG" ? mid - entry : entry - mid;
+  const drift = moved / entry * 100;
+  const late = Math.max(0, moved) / dist;
+  const trend = s50 === null ? null : c > s50 ? "up" : "down";
+  const withTrend = trend === null ? null : side === "LONG" === (trend === "up");
+  const near = late <= 0.5;
+  const grade = late > 1.5 ? "weak" : withTrend && near ? "good" : withTrend || near ? "ok" : "weak";
+  return { ok: true, stop, ownStop: own, dist, drift, late, trend, withTrend, near, grade };
+}
+function openTimes(fills) {
+  const out = {};
+  for (const f of fills || []) if (/^Open/.test(f.dir || "") && Number(f.startPosition) === 0) out[f.coin] = Math.max(out[f.coin] || 0, f.time);
+  return out;
+}
+async function readMentors(hl, now = Date.now()) {
+  const q = (b2) => hl.info(b2).catch((e) => ({ _err: String(e.message || e) }));
+  const ok = (x) => x && !x._err;
+  const people = [];
+  for (const m of MENTORS) {
+    const [ch, chx, oo, oox, fills] = await Promise.all([
+      q({ type: "clearinghouseState", user: m.addr }),
+      q({ type: "clearinghouseState", user: m.addr, dex: "xyz" }),
+      q({ type: "frontendOpenOrders", user: m.addr }),
+      q({ type: "frontendOpenOrders", user: m.addr, dex: "xyz" }),
+      q({ type: "userFillsByTime", user: m.addr, startTime: now - 30 * D2, aggregateByTime: true })
+    ]);
+    if (!ok(ch) && !ok(chx)) {
+      people.push({ ...m, error: "not read" });
+      continue;
+    }
+    const positions = [...parsePositions(ok(ch) ? ch : null), ...parsePositions(ok(chx) ? chx : null)];
+    const orders = [...parseOrders(ok(oo) ? oo : []), ...parseOrders(ok(oox) ? oox : [])];
+    const acct = [ch, chx].filter(ok).reduce((s, c) => s + Number(c.marginSummary.accountValue), 0);
+    people.push({ ...m, acct, positions, orders, opened: ok(fills) ? openTimes(fills) : {}, ordersRead: ok(oo) });
+  }
+  const [mids, midsx] = await Promise.all([q({ type: "allMids" }), q({ type: "allMids", dex: "xyz" })]);
+  const mid = {};
+  for (const src of [mids, midsx]) if (ok(src)) for (const [k, v] of Object.entries(src)) mid[k] = Number(v);
+  const coins = [...new Set(people.flatMap((p) => (p.positions || []).map((x) => x.coin)))];
+  const daily = {};
+  for (let k = 0; k < coins.length; k += 4) {
+    if (k) await new Promise((r) => setTimeout(r, 250));
+    await Promise.all(coins.slice(k, k + 4).map(async (c) => {
+      try {
+        daily[c] = closed(await hl.info({ type: "candleSnapshot", req: { coin: c, interval: "1d", startTime: now - 80 * D2, endTime: now } }), now);
+      } catch {
+        daily[c] = null;
+      }
+    }));
+  }
+  const rows = [];
+  for (const p of people) for (const x of p.positions || []) {
+    const side = x.szi > 0 ? "LONG" : "SHORT", m = mid[x.coin] || null;
+    const base = { who: p.name, tag: p.tag, coin: x.coin, side, entry: x.entry, mid: m, pv: Math.abs(x.pv), upnl: x.upnl, lev: x.lev, openedAt: p.opened[x.coin] || null, acct: p.acct };
+    if (!m) {
+      rows.push({ ...base, rate: { ok: false, why: "no price" } });
+      continue;
+    }
+    const sl = p.ordersRead ? hisStop(p.orders, x.coin, side, m) : null;
+    rows.push({ ...base, hisSl: sl, rate: rateCopy({ side, entry: x.entry, mid: m, sl, daily: daily[x.coin] }) });
+  }
+  const score = (r) => (!r.rate.ok ? 9 : { good: 0, ok: 1, weak: 2 }[r.rate.grade]) * 1e3 + (r.rate.ok ? r.rate.late : 0);
+  rows.sort((a, b2) => score(a) - score(b2) || b2.pv - a.pv);
+  return { at: now, people: people.map(({ name, tag, error, acct, positions }) => ({ name, tag, error: error || null, acct: acct || null, n: positions ? positions.length : 0 })), rows };
+}
+
+// bot/manager.js
+function decide(recs, { state, now, positions }) {
+  const acts = [], done = /* @__PURE__ */ new Set();
+  const today = new Date(now).toISOString().slice(0, 10);
+  const recent = (coin, what) => (state.acted[`${coin}:${what}`] || "") === today;
+  for (const r of recs) {
+    if (!r.coin || !r.btn || done.has(r.coin)) continue;
+    const b2 = r.btn;
+    if (b2.q === "setstop") {
+      acts.push({ coin: r.coin, do: "stop", price: b2.price, why: r.title });
+      done.add(r.coin);
+    } else if (b2.q === "cut" && !recent(r.coin, "cut")) {
+      acts.push({ coin: r.coin, do: "cut", units: b2.units, why: r.title });
+      done.add(r.coin);
+    } else if (b2.q === "be" && r.kind === "BREAK") {
+      acts.push({ coin: r.coin, do: "stop", price: b2.price, why: r.title });
+      done.add(r.coin);
+    } else if (b2.q === "trail" && r.kind === "BREAK") {
+      acts.push({ coin: r.coin, do: "stop", price: b2.price, why: r.title });
+      done.add(r.coin);
+    } else if (b2.q === "third" && r.kind === "BREAK" && !recent(r.coin, "third")) {
+      acts.push({ coin: r.coin, do: "third", why: r.title });
+      done.add(r.coin);
+    } else if (b2.q === "close" && r.kind === "D20" && /^D20 exit/.test(r.title)) {
+      acts.push({ coin: r.coin, do: "close", why: r.title });
+      done.add(r.coin);
+    }
+  }
+  for (const [coin, c] of Object.entries(state.copies)) {
+    const p = positions.find((x) => x.coin === coin);
+    if (!p || (p.szi > 0 ? "LONG" : "SHORT") !== c.side) continue;
+    if (c.gone && !done.has(coin)) {
+      acts.push({ coin, do: "close", why: `${c.mentor} closed his ${c.side.toLowerCase()}` });
+      done.add(coin);
+    }
+  }
+  return acts;
+}
+function trackCopies(state, positions, mentorRows, mentorsRead) {
+  const side = (p) => p.szi > 0 ? "LONG" : "SHORT";
+  for (const coin of Object.keys(state.copies)) {
+    const p = positions.find((x) => x.coin === coin);
+    if (!p || side(p) !== state.copies[coin].side) delete state.copies[coin];
+  }
+  for (const p of positions) {
+    const k = kindOf(p, mentorRows);
+    if (k.kind === "COPY" && !state.copies[p.coin]) state.copies[p.coin] = { side: side(p), mentor: k.mentor, since: Date.now(), gone: false };
+  }
+  if (!mentorsRead) return;
+  for (const [coin, c] of Object.entries(state.copies)) c.gone = !mentorRows.some((r) => r.coin === coin && r.side === c.side && r.who === c.mentor);
+}
+function loadEnv(path = ".env") {
+  if (!existsSync(path)) return;
+  for (const line of readFileSync(path, "utf8").split("\n")) {
+    const m = /^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/.exec(line);
+    if (m && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+  }
+}
+async function main() {
+  loadEnv();
+  const LIVE = process.env.LIVE === "1", STATE = process.env.STATE_FILE || "./manager-state.json", now = Date.now();
+  const key = process.env.HL_AGENT_KEY, acct = process.env.HL_ACCOUNT;
+  if (!acct) throw new Error("HL_ACCOUNT missing in .env");
+  const hl = new HL({ baseUrl: MAINNET, isMainnet: true, privKey: key || "0x" + "01".repeat(32), account: acct });
+  if (LIVE && !key) throw new Error("LIVE=1 needs HL_AGENT_KEY");
+  if (key && hl.agentAddress.toLowerCase() === acct.toLowerCase()) throw new Error("that is the main account key. Use an API wallet key.");
+  const state = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : {};
+  state.copies ||= {};
+  state.acted ||= {};
+  await hl.loadMeta();
+  let snap = await hl.snapshot();
+  if (!snap.ordersRead) {
+    log(STATE, { now, note: "orders not read: nothing done this run" });
+    return;
+  }
+  const [mentors, scan] = await Promise.all([readMentors(hl).catch(() => null), snap.positions.length ? liveScan(hl).catch(() => null) : null]);
+  const rows = mentors ? mentors.rows : [], mentorsRead = !!mentors && mentors.people.every((p) => !p.error);
+  trackCopies(state, snap.positions, rows, mentorsRead);
+  const stopFor = (coin) => {
+    const sl = slOrders(snap, coin);
+    return sl.length ? sl[0].tpx : null;
+  };
+  const swings2 = {};
+  for (const p of snap.positions) if (kindOf(p, rows).kind === "BREAK") swings2[p.coin] = await swingLevel(hl, p.coin, p.szi > 0 ? "LONG" : "SHORT").catch(() => null);
+  const recs = recommend({
+    positions: snap.positions,
+    orders: snap.orders,
+    mids: snap.mids,
+    equity: snap.equity,
+    stopFor,
+    mentorRows: rows,
+    scanItems: scan ? scan.items : [],
+    swing: (c) => swings2[c] ? { stop: Number(roundPrice(swings2[c].stop, hl.asset(c).szDecimals)) } : null
+  });
+  const acts = decide(recs, { state, now, positions: snap.positions });
+  const report = [];
+  for (const a of acts) {
+    snap = await hl.snapshot();
+    const p = snap.positions.find((x) => x.coin === a.coin);
+    if (!p) continue;
+    const side = p.szi > 0 ? "LONG" : "SHORT", opts = { dryRun: !LIVE }, dec = hl.asset(a.coin).szDecimals;
+    try {
+      let steps;
+      if (a.do === "stop") {
+        const price = Number(roundPrice(a.price, dec));
+        if (!stopOnLosingSide(side, snap.mids[a.coin], price)) throw new Error(`stop ${price} is past the price now; skipped`);
+        const cur = stopFor(a.coin);
+        if (cur !== null && (side === "LONG" ? price <= cur : price >= cur)) throw new Error(`stop ${price} would not tighten ${cur}; skipped`);
+        steps = await moveStop(hl, { coin: a.coin, newStop: price, snap }, opts);
+      } else if (a.do === "cut") steps = await reduceBy(hl, { coin: a.coin, units: a.units, snap }, opts);
+      else if (a.do === "third") steps = await closeThird(hl, { coin: a.coin, price: null, snap }, opts);
+      else if (a.do === "close") steps = await closeAll(hl, { coin: a.coin, snap }, opts);
+      if (LIVE && (a.do === "cut" || a.do === "third")) state.acted[`${a.coin}:${a.do}`] = new Date(now).toISOString().slice(0, 10);
+      report.push(`${LIVE ? "" : "[dry] "}${a.coin.replace(/^xyz:/, "")}: ${a.why} \u2192 ${steps.map((s) => s.label).join(" / ")}`);
+    } catch (e) {
+      report.push(`${a.coin.replace(/^xyz:/, "")}: ${a.why} \u2192 NOT DONE: ${String(e.message || e).slice(0, 160)}`);
+    }
+  }
+  writeFileSync(STATE, JSON.stringify(state, null, 1));
+  log(STATE, { now, live: LIVE, positions: snap.positions.length, recs: recs.map((r) => `${r.level} ${r.coin || "account"}: ${r.title}`), actions: report });
+  console.log(`${new Date(now).toISOString()} ${LIVE ? "LIVE" : "DRY RUN"} \xB7 ${snap.positions.length} positions \xB7 ${report.length ? report.join(" | ") : "nothing to do"}`);
+  if (report.length && process.env.NTFY_TOPIC) await fetch("https://ntfy.sh/" + process.env.NTFY_TOPIC, { method: "POST", body: report.join("\n"), headers: { Title: "Trade manager" } }).catch(() => {
+  });
+}
+function log(stateFile, entry) {
+  try {
+    appendFileSync(stateFile.replace(/\.json$/, "") + "-log.jsonl", JSON.stringify(entry) + "\n");
+  } catch {
+  }
+}
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("manager.mjs")) main().catch((e) => {
+  console.error("manager error:", e.message || e);
+  process.exit(1);
+});
+export {
+  decide,
+  trackCopies
+};
+/*! Bundled license information:
+
+@noble/secp256k1/index.js:
+  (*! noble-secp256k1 - MIT License (c) 2019 Paul Miller (paulmillr.com) *)
+*/
