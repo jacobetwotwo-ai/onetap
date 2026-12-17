@@ -2367,7 +2367,7 @@ async function marketWithStop(hl, p, out, opts) {
   out.push({ label: `market entry filled ${got} at ${f.avgPx}`, res: r });
   if (st.error) await ensureStop(hl, p.coin, p.side, p.stop, f.totalSz, out, opts, `stop child rejected (${st.error})`);
   else if (got !== want) await ensureStop(hl, p.coin, p.side, p.stop, f.totalSz, out, opts, `partial fill ${got} of ${want}, the attached stop was dropped`);
-  else if (!st.resting && !st.filled) await ensureStop(hl, p.coin, p.side, p.stop, f.totalSz, out, opts, `stop child status unclear (${st.other || "unknown"})`);
+  else if (!st.resting && !st.filled && !/^waitingFor/i.test(st.other || "")) await ensureStop(hl, p.coin, p.side, p.stop, f.totalSz, out, opts, `stop child status unclear (${st.other || "unknown"})`);
   else out.push({ label: `stop ${px(hl, p.coin, p.stop)} attached`, ok: true });
   return f;
 }
@@ -2691,23 +2691,27 @@ var CAP_OFF = 1;
 var HEAT = 24;
 var D20_SAME_DIR = 2;
 var mkt = (coin) => Object.keys(MARKETS).find((k) => MARKETS[k] === coin) || null;
-function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set(), orders = [], localDisc = /* @__PURE__ */ new Set()) {
+function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set(), orders = [], localDisc = /* @__PURE__ */ new Set(), fillTags = {}) {
   const side = p.szi > 0 ? "LONG" : "SHORT";
   if (localDisc.has(p.coin) || (orders || []).some((o) => o.coin === p.coin && o.trig && o.ro && cloidTag(o.cloid) === "DISC")) return { kind: "DISCRETION", m: mkt(p.coin) };
   const m = (mentorRows || []).find((r) => r.coin === p.coin && r.side === side);
   const k = mkt(p.coin);
+  const ft = fillTags[p.coin];
+  if (ft === "COPY") return { kind: "COPY", m: k, mentor: m ? m.who : null, mentorSl: m ? m.hisSl || null : null };
+  if (ft === "BREAK" || ft === "D20") return { kind: ft, m: k };
+  if (ft === "MANUAL") return { kind: "OFF-PLAN", m: k };
   if (m && !systemTickets.has(p.coin + ":" + side)) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
   if (k && BREAK_MKTS.includes(k)) return { kind: "BREAK", m: k };
   if (k && D20_MKTS.includes(k)) return { kind: "D20", m: k, mentor: m ? m.who : null };
   if (m) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
   return { kind: "OFF-PLAN", m: k };
 }
-function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], scanItems = [], systemTickets = /* @__PURE__ */ new Set(), localDisc = /* @__PURE__ */ new Set(), swing = () => null }) {
+function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], scanItems = [], systemTickets = /* @__PURE__ */ new Set(), localDisc = /* @__PURE__ */ new Set(), fillTags = {}, mentorsRead = false, swing = () => null }) {
   const out = [];
   let heat = 0;
   for (const p of positions) {
     const side = p.szi > 0 ? "LONG" : "SHORT", size = Math.abs(p.szi), mid = mids[p.coin] ?? p.entry;
-    const K = kindOf(p, mentorRows, systemTickets, orders, localDisc), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : K.kind === "COPY" ? CAP_COPY : K.kind === "DISCRETION" ? CAP_DISC : CAP_OFF;
+    const K = kindOf(p, mentorRows, systemTickets, orders, localDisc, fillTags), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : K.kind === "COPY" ? CAP_COPY : K.kind === "DISCRETION" ? CAP_DISC : CAP_OFF;
     const st = stopFor(p.coin);
     const risk = st === null ? p.liq ? Math.abs(p.entry - p.liq) * size : Math.abs(p.pv) : Math.max(0, (side === "LONG" ? p.entry - st : st - p.entry) * size);
     heat += risk;
@@ -2718,7 +2722,7 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
       continue;
     }
     const liqFirst = p.liq && (side === "LONG" ? p.liq > st : p.liq < st);
-    if (rp > cap + 0.25) {
+    if (rp > Math.max(cap + 0.25, cap * 1.1)) {
       const cut = size * (1 - cap / rp);
       out.push({ ...base, level: "act", title: `Risk ${rp.toFixed(1)}%, cap is ${cap}%`, detail: `Cut ${fmtU(cut)} of ${fmtU(size)} to bring the loss at the stop to ${cap}% of the account.${liqFirst ? " Liquidation also sits before your stop now." : ""}`, ev: [...K.kind === "OFF-PLAN" ? ["guard"] : [], "sizing", "ourRisk", ...liqFirst ? ["liq"] : []], btn: { q: "cut", units: cut, label: `Cut ${fmtU(cut)}` } });
     } else if (liqFirst) {
@@ -2743,6 +2747,9 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
       else out.push({ ...base, level: "hold", title: "Hold. No stop move, no partial", detail: "D20 is out only on a daily close beyond the 10-day extreme, or the stop.", ev: ["d20", "trend"] });
     } else if (K.kind === "DISCRETION") {
       out.push({ ...base, level: "hold", title: "Your call: discretion trade", detail: "You overrode the off-plan rules for this one. Stop stays, risk 5% or less; the Stats tab scores how your calls do.", ev: ["discretion"] });
+    } else if (K.kind === "COPY" && !K.mentor) {
+      if (mentorsRead) out.push({ ...base, level: "act", title: "The mentor is out of this trade", detail: "You copied it and he has closed. The copy rule is out when he's out.", ev: ["copy"], btn: { q: "close", label: "Close all" } });
+      else out.push({ ...base, level: "hold", title: "Copy trade: mentors not read yet", detail: "Open Trade to read the mentors. Close when he closes; keep risk at 5% or less.", ev: ["copy"] });
     } else if (K.kind === "COPY") {
       out.push({ ...base, level: "hold", title: `Hold while ${K.mentor} holds`, detail: `Close when ${K.mentor} closes; the scan tells you. Keep risk at 5% or less.`, ev: ["copy"] });
     } else {
@@ -2750,7 +2757,7 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
     }
   }
   for (const s of ["LONG", "SHORT"]) {
-    const d = positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === s && kindOf(p, mentorRows, systemTickets, orders, localDisc).kind === "D20");
+    const d = positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === s && kindOf(p, mentorRows, systemTickets, orders, localDisc, fillTags).kind === "D20");
     if (d.length > D20_SAME_DIR) out.unshift({ coin: null, level: "tighten", title: `${d.length} D20 ${s.toLowerCase()}s open, the tested cap is ${D20_SAME_DIR}`, detail: "Take no new D20 trade this direction. Let the exits bring it back under the cap.", ev: ["corr"] });
   }
   const hp = heat / equity * 100;
@@ -2778,6 +2785,11 @@ function hisStop(orders, coin, side, mid) {
   const sl = orders.filter((o) => o.coin === coin && o.trig && o.tpx && !/take profit/i.test(o.type || "")).map((o) => o.tpx).filter((p) => side === "LONG" ? p < mid : p > mid);
   if (!sl.length) return null;
   return side === "LONG" ? Math.max(...sl) : Math.min(...sl);
+}
+function hisTarget(orders, coin, side, mid) {
+  const tp = orders.filter((o) => o.coin === coin && o.side === (side === "LONG" ? "A" : "B")).map((o) => o.trig ? /take profit/i.test(o.type || "") ? o.tpx : null : o.ro ? o.px : null).filter((p) => p > 0 && (side === "LONG" ? p > mid : p < mid));
+  if (!tp.length) return null;
+  return side === "LONG" ? Math.min(...tp) : Math.max(...tp);
 }
 function rateCopy({ side, entry, mid, sl, daily }) {
   const n = daily ? daily.length : 0;
@@ -2850,11 +2862,24 @@ async function readMentors(hl, now = Date.now()) {
       continue;
     }
     const sl = p.ordersRead ? hisStop(p.orders, x.coin, side, m) : null;
-    rows.push({ ...base, hisSl: sl, rate: rateCopy({ side, entry: x.entry, mid: m, sl, daily: daily[x.coin] }) });
+    const rate = rateCopy({ side, entry: x.entry, mid: m, sl, daily: daily[x.coin] });
+    const hisTp = p.ordersRead ? hisTarget(p.orders, x.coin, side, m) : null, tpR = hisTp && rate.ok ? Math.abs(hisTp - m) / rate.dist : null;
+    rows.push({ ...base, hisSl: sl, hisTp, tpR, tp: tpR !== null && tpR >= 1 ? hisTp : null, rate });
   }
   const score = (r) => (!r.rate.ok ? 9 : { good: 0, ok: 1, weak: 2 }[r.rate.grade]) * 1e3 + (r.rate.ok ? r.rate.late : 0);
   rows.sort((a, b2) => score(a) - score(b2) || b2.pv - a.pv);
   return { at: now, people: people.map(({ name, tag, error, acct, positions }) => ({ name, tag, error: error || null, acct: acct || null, n: positions ? positions.length : 0 })), rows };
+}
+
+// src/stats.js
+function entryTags(fills) {
+  const at = {}, out = {};
+  for (const f of fills || []) if (Number(f.startPosition) === 0 && /^Open/.test(f.dir || "") && (!at[f.coin] || f.time > at[f.coin])) {
+    at[f.coin] = f.time;
+    out[f.coin] = cloidTag(f.cloid);
+  }
+  for (const c in out) if (!out[c] || out[c] === "DISC") delete out[c];
+  return out;
 }
 
 // bot/manager.js
@@ -2952,18 +2977,28 @@ function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct
   }
   return { entries: out, skipped };
 }
-function trackCopies(state, positions, mentorRows, mentorsRead) {
+function trackCopies(state, positions, mentorRows, mentorsRead, fillTags = {}) {
   const side = (p) => p.szi > 0 ? "LONG" : "SHORT";
   for (const coin of Object.keys(state.copies)) {
     const p = positions.find((x) => x.coin === coin);
     if (!p || side(p) !== state.copies[coin].side) delete state.copies[coin];
   }
   for (const p of positions) {
-    const k = kindOf(p, mentorRows);
-    if (k.kind === "COPY" && !state.copies[p.coin]) state.copies[p.coin] = { side: side(p), mentor: k.mentor, since: Date.now(), gone: false };
+    const k = kindOf(p, mentorRows, /* @__PURE__ */ new Set(), [], /* @__PURE__ */ new Set(), fillTags);
+    if (k.kind === "COPY" && k.mentor && !state.copies[p.coin]) state.copies[p.coin] = { side: side(p), mentor: k.mentor, since: Date.now(), gone: false };
   }
   if (!mentorsRead) return;
   for (const [coin, c] of Object.entries(state.copies)) c.gone = !mentorRows.some((r) => r.coin === coin && r.side === c.side && r.who === c.mentor);
+}
+function trackDisc(state, positions, orders) {
+  state.disc ||= {};
+  const side = (p) => p.szi > 0 ? "LONG" : "SHORT";
+  for (const coin of Object.keys(state.disc)) {
+    const p = positions.find((x) => x.coin === coin);
+    if (!p || side(p) !== state.disc[coin].side) delete state.disc[coin];
+  }
+  for (const p of positions) if (!state.disc[p.coin] && (orders || []).some((o) => o.coin === p.coin && o.trig && o.ro && cloidTag(o.cloid) === "DISC")) state.disc[p.coin] = { side: side(p), since: Date.now() };
+  return new Set(Object.keys(state.disc));
 }
 function loadEnv(path = ".env") {
   if (!existsSync(path)) return;
@@ -2993,13 +3028,14 @@ async function main() {
   const AUTO = process.env.AUTO_ENTRY === "1";
   const [mentors, scan, fills] = await Promise.all([readMentors(hl).catch(() => null), snap.positions.length || AUTO ? liveScan(hl).catch(() => null) : null, hl.fills(now - 2 * DAY).catch(() => null)]);
   const rows = mentors ? mentors.rows : [], mentorsRead = !!mentors && mentors.people.every((p) => !p.error);
-  trackCopies(state, snap.positions, rows, mentorsRead);
+  const tags = entryTags(fills), disc = trackDisc(state, snap.positions, snap.orders);
+  trackCopies(state, snap.positions, rows, mentorsRead, tags);
   const stopFor = (coin) => {
     const sl = slOrders(snap, coin);
     return sl.length ? sl[0].tpx : null;
   };
   const swings2 = {};
-  for (const p of snap.positions) if (kindOf(p, rows).kind === "BREAK") swings2[p.coin] = await swingLevel(hl, p.coin, p.szi > 0 ? "LONG" : "SHORT").catch(() => null);
+  for (const p of snap.positions) if (kindOf(p, rows, /* @__PURE__ */ new Set(), snap.orders, disc, tags).kind === "BREAK") swings2[p.coin] = await swingLevel(hl, p.coin, p.szi > 0 ? "LONG" : "SHORT").catch(() => null);
   const recs = recommend({
     positions: snap.positions,
     orders: snap.orders,
@@ -3008,6 +3044,9 @@ async function main() {
     stopFor,
     mentorRows: rows,
     scanItems: scan ? scan.items : [],
+    localDisc: disc,
+    fillTags: tags,
+    mentorsRead,
     swing: (c) => swings2[c] ? { stop: Number(roundPrice(swings2[c].stop, hl.asset(c).szDecimals)) } : null
   });
   const acts = decide(recs, { state, now, positions: snap.positions });
@@ -3108,7 +3147,8 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
 export {
   decide,
   pickEntries,
-  trackCopies
+  trackCopies,
+  trackDisc
 };
 /*! Bundled license information:
 
