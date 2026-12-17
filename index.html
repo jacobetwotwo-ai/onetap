@@ -3098,9 +3098,9 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     overtrade: { t: "The most active traders earn the least. Of people who day-traded futures in Brazil for 300 days or more, 97% lost money.", s: "Barber and Odean (2000); Chague, De-Losso and Giovannetti (2019)" }
   };
   var mkt = (coin) => Object.keys(MARKETS).find((k) => MARKETS[k] === coin) || null;
-  function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set(), orders = []) {
+  function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set(), orders = [], localDisc = /* @__PURE__ */ new Set()) {
     const side = p.szi > 0 ? "LONG" : "SHORT";
-    if ((orders || []).some((o) => o.coin === p.coin && o.trig && o.ro && cloidTag(o.cloid) === "DISC")) return { kind: "DISCRETION", m: mkt(p.coin) };
+    if (localDisc.has(p.coin) || (orders || []).some((o) => o.coin === p.coin && o.trig && o.ro && cloidTag(o.cloid) === "DISC")) return { kind: "DISCRETION", m: mkt(p.coin) };
     const m = (mentorRows || []).find((r) => r.coin === p.coin && r.side === side);
     const k = mkt(p.coin);
     if (m && !systemTickets.has(p.coin + ":" + side)) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
@@ -3109,12 +3109,12 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     if (m) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
     return { kind: "OFF-PLAN", m: k };
   }
-  function recommend({ positions, orders, mids, equity, stopFor: stopFor2, mentorRows = [], scanItems = [], systemTickets = /* @__PURE__ */ new Set(), swing = () => null }) {
+  function recommend({ positions, orders, mids, equity, stopFor: stopFor2, mentorRows = [], scanItems = [], systemTickets = /* @__PURE__ */ new Set(), localDisc = /* @__PURE__ */ new Set(), swing = () => null }) {
     const out = [];
     let heat = 0;
     for (const p of positions) {
       const side = p.szi > 0 ? "LONG" : "SHORT", size = Math.abs(p.szi), mid = mids[p.coin] ?? p.entry;
-      const K = kindOf(p, mentorRows, systemTickets, orders), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : K.kind === "COPY" ? CAP_COPY : K.kind === "DISCRETION" ? CAP_DISC : CAP_OFF;
+      const K = kindOf(p, mentorRows, systemTickets, orders, localDisc), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : K.kind === "COPY" ? CAP_COPY : K.kind === "DISCRETION" ? CAP_DISC : CAP_OFF;
       const st = stopFor2(p.coin);
       const risk = st === null ? p.liq ? Math.abs(p.entry - p.liq) * size : Math.abs(p.pv) : Math.max(0, (side === "LONG" ? p.entry - st : st - p.entry) * size);
       heat += risk;
@@ -3157,7 +3157,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       }
     }
     for (const s of ["LONG", "SHORT"]) {
-      const d = positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === s && kindOf(p, mentorRows, systemTickets, orders).kind === "D20");
+      const d = positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === s && kindOf(p, mentorRows, systemTickets, orders, localDisc).kind === "D20");
       if (d.length > D20_SAME_DIR) out.unshift({ coin: null, level: "tighten", title: `${d.length} D20 ${s.toLowerCase()}s open, the tested cap is ${D20_SAME_DIR}`, detail: "Take no new D20 trade this direction. Let the exits bring it back under the cap.", ev: ["corr"] });
     }
     const hp = heat / equity * 100;
@@ -4004,6 +4004,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     if (!S.snap || !S.hl || !S.meta) return null;
     const s = S.snap;
     const tick = new Set((S.scan ? S.scan.items : []).filter((x) => x.kind === "ticket").map((x) => MARKETS[x.mkt] + ":" + x.side));
+    const disc = new Set(store.get("tags", []).filter((g) => g.kind === "DISCRETION" && s.positions.some((p) => p.coin === g.coin && (p.szi > 0 ? "LONG" : "SHORT") === g.side && Math.abs(p.entry - g.entry) / g.entry < 0.02)).map((g) => g.coin));
     return recommend({
       positions: s.positions,
       orders: s.orders,
@@ -4013,6 +4014,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       mentorRows: S.mentors ? S.mentors.rows : [],
       scanItems: S.scan ? S.scan.items : [],
       systemTickets: tick,
+      localDisc: disc,
       swing: (c) => {
         const sw = SW[c];
         if (!sw) {
@@ -4036,7 +4038,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const safety = /^Set a stop now|^Liquidation|cap is 5%/.test(r.title) || r.coin === null;
     const no = yes && !safety && r.kind !== "DISCRETION" ? `<button class="quick no" data-decide="no" data-target="${id}">\u2717 My call<small>say why</small></button>` : "";
     const box = no ? `<div class="why-no" id="${id}" hidden><div class="row2">Why are you passing on this? The trade becomes <b>your call</b>: no more plan suggestions, the manager leaves it alone except the stop and a 5% risk cap, and Stats scores how your calls do.</div>
-    <textarea id="ovr-${h(r.coin)}" rows="2" maxlength="200" placeholder="e.g. daily higher low held, reclaimed the range"></textarea><button class="ghost" data-override="${h(r.coin)}" data-rec="${h(r.title)}">${dry}Save my reason</button></div>` : "";
+    <textarea rows="2" maxlength="200" placeholder="e.g. daily higher low held, reclaimed the range"></textarea><button class="ghost" data-override="${h(r.coin)}" data-rec="${h(r.title)}">${dry}Save my reason</button></div>` : "";
     const why = r.ev.map((e) => `<div class="ev">${h(EVIDENCE[e].t)}<small>${h(EVIDENCE[e].s)}</small></div>`).join("");
     const reason = r.kind === "DISCRETION" ? (() => {
       const g = store.get("tags", []).find((x) => x.kind === "DISCRETION" && x.coin === r.coin);
@@ -4343,7 +4345,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       });
     });
     document.querySelectorAll("[data-override]").forEach((b2) => b2.addEventListener("click", async () => {
-      const coin = b2.dataset.override, reason = ($("ovr-" + coin).value || "").trim(), p = S.snap && S.snap.positions.find((x) => x.coin === coin);
+      const box = b2.closest(".why-no"), coin = b2.dataset.override, reason = (box && box.querySelector("textarea").value || "").trim(), p = S.snap && S.snap.positions.find((x) => x.coin === coin);
       if (!p) return;
       if (reason.length < 4) {
         alertNote("Write your reason first. That's what gets scored.");
@@ -4356,12 +4358,17 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       }
       const opts = { dryRun: !!S.cfg.dry };
       await runSteps(`disc ${disp(coin)}${opts.dryRun ? " (dry)" : ""}`, () => moveStop(S.hl, { coin, newStop: st, snap: S.snap, tag: "DISC" }, opts));
-      if (!opts.dryRun) {
-        const tags = store.get("tags", []);
-        tags.unshift({ coin, side: p.szi > 0 ? "LONG" : "SHORT", kind: "DISCRETION", reason, t: Date.now(), entry: p.entry, stop: st });
-        store.set("tags", tags.slice(0, 300));
-        logDecision(coin, b2.dataset.rec || "", "no", reason);
+      if (opts.dryRun) {
+        alertNote("Dry run: nothing saved. Turn dry run off in Setup to make it your call.");
+        return;
       }
+      const tags = store.get("tags", []);
+      tags.unshift({ coin, side: p.szi > 0 ? "LONG" : "SHORT", kind: "DISCRETION", reason, t: Date.now(), entry: p.entry, stop: st });
+      store.set("tags", tags.slice(0, 300));
+      logDecision(coin, b2.dataset.rec || "", "no", reason);
+      const tagged = S.snap && S.snap.orders.some((o) => o.coin === coin && o.trig && cloidTag(o.cloid) === "DISC");
+      alertNote(tagged ? `Your call on ${disp(coin)}. Saved, and the server manager sees it too.` : `Your call on ${disp(coin)}, saved on this phone. Hyperliquid didn't keep the tag on the stop, so the server manager can't see it yet.`);
+      render();
     }));
     const cv = $("csv");
     if (cv) cv.addEventListener("click", () => {
