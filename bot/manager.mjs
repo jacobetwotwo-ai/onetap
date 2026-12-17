@@ -2021,9 +2021,14 @@ function orderWire({ assetId, isBuy, px: px2, sz: sz2, reduceOnly, type, cloid }
   if (cloid) w.c = cloid;
   return w;
 }
-function newCloid() {
+var CLOID_TAG = { BREAK: 1, D20: 2, COPY: 3, MANUAL: 4 };
+function newCloid(tag) {
   const u = new Uint8Array(16);
   globalThis.crypto.getRandomValues(u);
+  if (tag && CLOID_TAG[tag]) {
+    u[0] = 91;
+    u[1] = CLOID_TAG[tag];
+  }
   return "0x" + Array.from(u, (b2) => b2.toString(16).padStart(2, "0")).join("");
 }
 function statusAt(res, i) {
@@ -2298,9 +2303,9 @@ function stopChild(hl, coin, side, stop, units) {
     type: { trigger: { isMarket: true, triggerPx: px(hl, coin, stop), tpsl: "sl" } }
   });
 }
-function marketEntry(hl, coin, side, mid, units) {
+function marketEntry(hl, coin, side, mid, units, tag) {
   const isBuy = side === "LONG";
-  return orderWire({ assetId: hl.asset(coin).id, isBuy, px: px(hl, coin, mid * (isBuy ? 1 + MKT_SLIP : 1 - MKT_SLIP)), sz: sz(hl, coin, units), reduceOnly: false, type: { limit: { tif: "Ioc" } }, cloid: newCloid() });
+  return orderWire({ assetId: hl.asset(coin).id, isBuy, px: px(hl, coin, mid * (isBuy ? 1 + MKT_SLIP : 1 - MKT_SLIP)), sz: sz(hl, coin, units), reduceOnly: false, type: { limit: { tif: "Ioc" } }, cloid: newCloid(tag) });
 }
 async function setLeverage(hl, coin, lev, snap, out, opts) {
   const pos = snap.positions.find((p) => p.coin === coin);
@@ -2339,7 +2344,7 @@ function plan(hl, { kind, coin, side, stop, price, riskPct, snap }) {
   return { kind, coin, side, stop, entry, mid, ...s, levels: lv, isMarket: kind === "break" || kind === "manual" && !price };
 }
 async function marketWithStop(hl, p, out, opts) {
-  const entry = marketEntry(hl, p.coin, p.side, p.mid, p.units);
+  const entry = marketEntry(hl, p.coin, p.side, p.mid, p.units, p.tag || "BREAK");
   const r = await sendKeep(hl, orderAction([entry, stopChild(hl, p.coin, p.side, p.stop, p.units)], "normalTpsl"), opts, out);
   if (r.status === "dry") {
     out.push({ label: "market entry with stop", res: r });
@@ -2385,7 +2390,7 @@ async function placeD20(hl, p, opts = {}) {
   const out = [];
   await setLeverage(hl, p.coin, p.lev, p.snap, out, opts);
   const mk = (tif) => orderAction([
-    orderWire({ assetId: hl.asset(p.coin).id, isBuy: p.side === "LONG", px: px(hl, p.coin, p.entry), sz: sz(hl, p.coin, p.units), reduceOnly: false, type: { limit: { tif } }, cloid: newCloid() }),
+    orderWire({ assetId: hl.asset(p.coin).id, isBuy: p.side === "LONG", px: px(hl, p.coin, p.entry), sz: sz(hl, p.coin, p.units), reduceOnly: false, type: { limit: { tif } }, cloid: newCloid(p.tag || "D20") }),
     stopChild(hl, p.coin, p.side, p.stop, p.units)
   ], "normalTpsl");
   let r = await sendKeep(hl, mk("Alo"), opts, out);
