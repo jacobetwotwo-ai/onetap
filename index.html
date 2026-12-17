@@ -178,6 +178,12 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
 .quicks.one{grid-template-columns:1fr}
 .deposit{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:6px}.deposit label{font:600 14px var(--body);color:var(--ink2);display:flex;align-items:center;gap:6px}
 .deposit input{width:110px;padding:7px 10px;font-size:16px;border-radius:10px;background:var(--panel2);box-shadow:none}.deposit b{color:var(--good)}
+.health{margin:8px 0 4px;padding:12px 14px;border-radius:14px;background:var(--panel2);border-left:4px solid var(--muted)}
+.health.good{border-left-color:var(--good)}.health.ok{border-left-color:var(--good)}.health.warn{border-left-color:var(--warn)}.health.bad{border-left-color:var(--bad)}
+.health .hv{font:700 16px var(--display)}.health.good .hv,.health.ok .hv{color:var(--good)}.health.warn .hv{color:var(--warn)}.health.bad .hv{color:var(--bad)}
+.health .hr{font:700 15px var(--display);color:var(--ink2)}
+.health ul{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:5px}.health li{font-size:14px;color:var(--ink2);display:flex;gap:8px;line-height:1.35}
+.health li i{font-style:normal;font-weight:800;flex:none;width:14px}.health i.ok{color:var(--good)}.health i.no{color:var(--bad)}.health i.mid{color:var(--muted)}
 
 </style>
 </head>
@@ -3161,6 +3167,89 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     return positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === side && kindOf(p).kind === "D20").length;
   }
 
+  // src/health.js
+  var ema = (xs, n) => {
+    const k = 2 / (n + 1);
+    let e = xs[0];
+    for (let i = 1; i < xs.length; i++) e = xs[i] * k + e * (1 - k);
+    return e;
+  };
+  function openedAt(fills, coin) {
+    let t = null;
+    for (const f of fills || []) if (f.coin === coin && Number(f.startPosition) === 0 && /^Open/.test(f.dir || "")) t = Math.max(t || 0, f.time);
+    return t;
+  }
+  function tradeHealth({ side, entry, mark, stop, c4, d, opened, kind, now = Date.now() }) {
+    const L2 = side === "LONG", fav = (x) => L2 ? x : -x;
+    const pts = [];
+    let score = 0, broken = false;
+    const R = stop !== null && stop !== void 0 && (L2 ? stop < entry : stop > entry) ? Math.abs(entry - stop) : null;
+    const nowR = R ? fav(mark - entry) / R : null;
+    const since = opened ? c4.filter((x) => x.T >= opened) : c4.slice(-12);
+    const peak = since.length ? L2 ? Math.max(...since.map((x) => x.h)) : Math.min(...since.map((x) => x.l)) : mark;
+    const peakR = R ? fav(peak - entry) / R : null;
+    const peakMove = fav(peak - entry), giveback = peakMove > 0 ? Math.max(0, fav(peak - mark)) / peakMove : null;
+    const a4 = atr(c4, 14);
+    const last = c4[c4.length - 1];
+    const { hi, lo } = swings(c4);
+    const prot = (L2 ? lo : hi).slice(-1)[0];
+    const lastTwo = (L2 ? lo : hi).slice(-2);
+    if (last && prot && (L2 ? last.c < prot.p : last.c > prot.p)) {
+      broken = true;
+      score -= 3;
+      pts.push({ ok: false, text: `4H closed ${L2 ? "below the last swing low" : "above the last swing high"} (${fmt(prot.p)}): structure broken` });
+    } else if (lastTwo.length === 2) {
+      const rising = L2 ? lastTwo[1].p > lastTwo[0].p : lastTwo[1].p < lastTwo[0].p;
+      score += rising ? 2 : 0;
+      pts.push({ ok: rising ? true : null, text: rising ? `4H ${L2 ? "higher lows" : "lower highs"} holding (last ${fmt(lastTwo[1].p)})` : `4H ${L2 ? "lows" : "highs"} not stepping ${L2 ? "up" : "down"} yet` });
+    }
+    const ext = (L2 ? hi : lo).slice(-2);
+    if (ext.length === 2) {
+      const going = L2 ? ext[1].p > ext[0].p : ext[1].p < ext[0].p;
+      score += going ? 1 : 0;
+      pts.push({ ok: going ? true : null, text: going ? `Making ${L2 ? "higher highs" : "lower lows"} on the 4H` : `No new 4H ${L2 ? "high" : "low"} past ${fmt(ext[0].p)} yet` });
+    }
+    const t = d && d.length >= 64 ? dtrend(d) : null;
+    if (t) {
+      const withT = L2 ? t.c > t.s50 && t.m1 > 0 : t.c < t.s50 && t.m1 < 0, against = L2 ? t.cdLong : t.cdShort;
+      score += withT ? 1 : against ? -1 : 0;
+      pts.push({ ok: withT ? true : against ? false : null, text: withT ? "Daily trend is with the trade" : against ? "Daily trend is against the trade" : "Daily trend is mixed" });
+    }
+    if (c4.length >= 25) {
+      const e = ema(c4.slice(-60).map((x) => x.c), 20), up = L2 ? last.c > e : last.c < e;
+      score += up ? 1 : -1;
+      pts.push({ ok: up, text: up ? "Price is on the right side of the 4H average" : "Price slipped back through the 4H average" });
+    }
+    if (nowR !== null) {
+      if (nowR >= 1) score += 1;
+      else if (nowR <= -0.5) score -= 1;
+      pts.push({ ok: nowR >= 0.5 ? true : nowR <= -0.5 ? false : null, text: `${nowR >= 0 ? "+" : ""}${nowR.toFixed(1)}R now, best ${peakR >= 0 ? "+" : ""}${peakR.toFixed(1)}R` });
+    } else if (stop !== null && stop !== void 0) pts.push({ ok: true, text: "Stop is at breakeven or better: this trade can't lose from here" });
+    else pts.push({ ok: false, text: "No stop resting" });
+    if (giveback !== null && peakR !== null && peakR >= 1 && giveback > 0.6) {
+      score -= 1;
+      pts.push({ ok: false, text: `Gave back ${Math.round(giveback * 100)}% of its best move` });
+    }
+    if (a4 && stop !== null && stop !== void 0 && R) {
+      const room = Math.abs(mark - stop) / a4;
+      if (room < 0.5) pts.push({ ok: null, text: `Stop is ${room.toFixed(1)} of a normal 4H candle away: noise can reach it` });
+    }
+    if (opened) {
+      const days = (now - opened) / 864e5;
+      if (kind === "BREAK" && days > 7 && (nowR === null || nowR < 1)) {
+        score -= 1;
+        pts.push({ ok: null, text: `${Math.round(days)} days in and not past +1R: stalling` });
+      }
+    }
+    const verdict = broken ? kind === "D20" ? "4H structure broken, D20 still holds" : "Structure broken" : score >= 4 ? "Strong" : score >= 2 ? "Healthy" : score >= 0 ? "Stalling" : "Weakening";
+    const tone = broken ? kind === "D20" ? "warn" : "bad" : score >= 4 ? "good" : score >= 2 ? "ok" : score >= 0 ? "warn" : "bad";
+    const rule = kind === "D20" ? "D20 ignores the 4H: hold to the daily 10-day exit or the stop." : kind === "BREAK" ? broken && R ? "BREAK rule: a 4H close beyond structure before breakeven means close it." : "BREAK rule: breakeven at +1R, a third at +2R, trail behind new 4H swings." : kind === "COPY" ? "Copy: hold while the mentor holds, keep risk at 5% or less." : "Off-plan: no tested exit. Keep the stop, risk 1% or less.";
+    return { verdict, tone, score, nowR, peakR, giveback, points: pts, rule };
+  }
+  function fmt(x) {
+    return Number(x.toPrecision(6)).toLocaleString("en-US", { maximumFractionDigits: 8 });
+  }
+
   // src/stats.js
   function tradesFrom(fills) {
     const open = {}, out = [];
@@ -3678,13 +3767,42 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       }, 50);
     }
     if (!s.positions.length && !s.orders.length) return `<div class="empty">Nothing open.</div>`;
+    if (!S.fills) loadFills();
     const a = s.positions.map((p) => posCard(p, `
+      ${healthBlock(p)}
       ${quickRow(p)}
       <div class="acts" style="margin-top:6px"><input id="ms-${h(p.coin)}" inputmode="decimal" placeholder="New stop"><button data-act="stop" data-coin="${h(p.coin)}">Move stop</button></div>
       <div class="acts"><input id="ct-${h(p.coin)}" inputmode="decimal" placeholder="Price, blank = market"><button data-act="third" data-coin="${h(p.coin)}">Close a third</button></div>
       <div class="acts"><button class="danger" data-act="close" data-coin="${h(p.coin)}">Close all ${h(disp(p.coin))}</button></div>`)).join("");
     const b2 = s.orders.length ? `<h3>Open orders</h3><div class="group">${s.orders.map((o) => orderRow(o, `<button class="link" data-act="cancel" data-coin="${h(o.coin)}" data-oid="${o.oid}">Cancel</button>`)).join("")}</div>` : "";
     return { a: a || `<div class="empty">No position.</div>`, b: b2, stack: true };
+  }
+  var HC = {};
+  async function loadHealth(coin) {
+    if (HC[coin] && Date.now() - HC[coin].t < 3e5) return;
+    HC[coin] = { t: Date.now(), loading: true };
+    try {
+      const now = Date.now();
+      const [c4, d] = await Promise.all([
+        S.hl.info({ type: "candleSnapshot", req: { coin, interval: "4h", startTime: now - 40 * 864e5, endTime: now } }),
+        S.hl.info({ type: "candleSnapshot", req: { coin, interval: "1d", startTime: now - 120 * 864e5, endTime: now } })
+      ]);
+      HC[coin] = { t: Date.now(), c4: closed(c4, now), d: closed(d, now) };
+    } catch (e) {
+      HC[coin] = { t: Date.now(), error: NET_FAIL.test(String(e.message || e)) ? "no connection" : "could not read candles" };
+    }
+    if (route() === "manage" && !S.busy && !S.result) render();
+  }
+  function healthBlock(p) {
+    const hc = HC[p.coin];
+    if (!hc || Date.now() - hc.t > 3e5) loadHealth(p.coin);
+    if (!hc || hc.loading) return `<div class="health"><div class="row2">Reading the chart structure\u2026</div></div>`;
+    if (hc.error) return `<div class="health"><div class="row2">Trade read: ${h(hc.error)}</div></div>`;
+    const side = p.szi > 0 ? "LONG" : "SHORT", mark = S.snap.mids[p.coin] ?? p.entry;
+    const r = tradeHealth({ side, entry: p.entry, mark, stop: stopFor(p.coin), c4: hc.c4, d: hc.d, opened: openedAt(S.fills, p.coin), kind: kindOf(p, S.mentors ? S.mentors.rows : []).kind });
+    const mark2 = (ok) => ok === true ? `<i class="ok">\u2713</i>` : ok === false ? `<i class="no">\u2717</i>` : `<i class="mid">\u2022</i>`;
+    return `<div class="health ${r.tone}"><div class="row1"><span class="hv">Trade read: ${h(r.verdict)}</span>${r.nowR !== null ? `<span class="hr">${r.nowR >= 0 ? "+" : ""}${r.nowR.toFixed(1)}R</span>` : ""}</div>
+    <ul>${r.points.map((x) => `<li>${mark2(x.ok)}${h(x.text)}</li>`).join("")}</ul><div class="row2">${h(r.rule)} This read explains the trade; the rules decide the exit.</div></div>`;
   }
   var SW = {};
   function quickRow(p) {
@@ -3749,7 +3867,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     } catch {
     } finally {
       S.fillsLoading = false;
-      if (route() === "log") render();
+      if (["log", "manage"].includes(route())) render();
     }
   }
   var BT = { BREAK: "+0.23R a trade over six years (about +1.2% of the account at 5% risk)", D20: "+0.38R a trade, +0.48R with the 2-same-direction cap (about +2 to 2.4% of the account at 5% risk)", COPY: "no tested edge yet", "OFF-PLAN": "no tested edge", UNTAGGED: "placed outside the app and the server, so no tested system behind them" };
