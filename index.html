@@ -213,6 +213,42 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
 .badge:not(.got) .ic{filter:grayscale(1);opacity:.35}
 .pc .top1{flex-wrap:wrap;row-gap:4px}.pc .name small{white-space:nowrap}
 
+.seg.three{grid-template-columns:repeat(3,1fr);margin-bottom:6px}
+.calhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 10px;text-align:center}
+.calhead .mo{font:800 21px/1.1 var(--display)}.calhead .sum{font:500 13px var(--body);color:var(--muted);margin-top:3px}
+.calhead button{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:var(--panel);color:var(--accent);font:700 22px/1 var(--body);box-shadow:var(--shadow)}.calhead button:disabled{opacity:.3}
+.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:10px}
+.calgrid .wdh{font:600 11px var(--body);color:var(--muted);text-align:center;padding-bottom:2px}
+.cal{min-height:56px;min-width:0;border-radius:10px;border:1.5px solid transparent;background:var(--panel);color:var(--ink);padding:4px 1px;display:flex;flex-direction:column;align-items:center;gap:1px;overflow:hidden}
+.cal .d{font:600 11px/1.2 var(--body);color:var(--muted);align-self:flex-start;margin-left:5px}
+.cal .p{font:800 13.5px/1.15 var(--display);letter-spacing:-.4px}.cal .c{font:500 9.5px/1.1 var(--body);color:var(--muted);white-space:nowrap}
+.cal.up{background:var(--good-soft)}.cal.up .p{color:var(--good)}.cal.dn{background:var(--bad-soft)}.cal.dn .p{color:var(--bad)}
+.cal.today .d{color:var(--accent);font-weight:800}.cal.sel{border-color:var(--accent)}
+.cal.note .d::after{content:" •";color:var(--accent)}
+.cal.blank{visibility:hidden}
+.jt{padding-top:8px;margin-top:8px;border-top:1px solid var(--line)}
+.tagrow{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px}
+.tg{border:1px solid var(--line);background:var(--panel2);color:var(--ink2);border-radius:999px;padding:8px 12px;font:600 13px var(--body)}.tg.on{background:var(--accent-soft);color:var(--accent);border-color:rgba(244,183,58,.5)}
+.jnote{width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:16px var(--body);resize:vertical}
+.tiles.jt6 .tile{padding:12px 14px}.tiles.jt6 .v{font-size:21px;letter-spacing:-.4px}.tile .s{font-size:12px;color:var(--muted);margin-top:3px}
+.plot{display:block;width:100%;height:110px;margin-bottom:6px}
+.rep{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.rep:first-child{border-top:0;padding-top:0}.rep:last-child{padding-bottom:0}
+.rep .k{font:600 14px/1.2 var(--body)}.rep .k small{display:block;font:500 11.5px var(--body);color:var(--muted);margin-top:1px}
+.rep .b{height:8px;border-radius:99px;background:var(--panel2);overflow:hidden}.rep .b i{display:block;height:100%;border-radius:99px}
+.rep .v{font:700 14px var(--display);text-align:right;min-width:70px}
+@media (min-width:600px){.cal{min-height:68px}.cal .p{font-size:16px}.cal .c{font-size:11px}.tiles.jt6{grid-template-columns:repeat(2,1fr)}}
+
+:root{--serif:ui-serif,"New York","Iowan Old Style","Palatino Linotype",Georgia,serif}
+.rings{position:relative;overflow:hidden;isolation:isolate;--ring:rgba(244,183,58,.13)}
+.rings.up{--ring:rgba(51,209,122,.2)}.rings.dn{--ring:rgba(255,92,77,.17)}
+.rings::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:repeating-radial-gradient(circle at 90% 50%,transparent 0 9px,var(--ring) 9px 10px);-webkit-mask-image:linear-gradient(90deg,transparent 25%,#000);mask-image:linear-gradient(90deg,transparent 25%,#000)}
+.pnlbig{font:400 30px/1 var(--serif);letter-spacing:-.8px;text-align:right;white-space:nowrap}
+.pnlbig small{display:block;font:500 12px/1.3 var(--body);letter-spacing:0;color:var(--muted);margin-top:3px}
+.calhead.card{padding:14px 12px;margin:10px 0}
+.hero-num{font:400 44px/1.05 var(--serif);letter-spacing:-1.5px;margin:4px 0 2px}
+.pay .big{font:400 44px/1.05 var(--serif);letter-spacing:-1.5px}
+.calhead.card{display:flex;flex-direction:row;align-items:center}.calhead.card>div{flex:1;min-width:0}
+
 </style>
 </head>
 <body>
@@ -2390,10 +2426,10 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
         }
       }
       const av = [ch, chx].filter(ok).reduce((s, c) => s + Number(c.marginSummary.accountValue), 0);
-      const wd = [ch, chx].filter(ok).reduce((s, c) => s + Number(c.withdrawable), 0);
+      const wd2 = [ch, chx].filter(ok).reduce((s, c) => s + Number(c.withdrawable), 0);
       const unified = usdc !== null && usdc + upnl >= av - 1e-6;
       const equity = unified ? usdc + upnl : av;
-      const free = unified ? usdc - hold : wd;
+      const free = unified ? usdc - hold : wd2;
       const m = {};
       for (const src of [mids, midsx]) if (ok(src)) for (const [k, v] of Object.entries(src)) m[k] = Number(v);
       return { equity, free, upnl, positions, orders, mids: m, errors, ordersRead: ok(oo) && (!hasXyz || ok(oox)) };
@@ -2491,12 +2527,12 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     return { wd: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(o.weekday), hm: Number(o.hour) % 24 + Number(o.minute) / 60 };
   }
   function isBlackout(date = /* @__PURE__ */ new Date()) {
-    const { wd, hm } = zonedParts(date, "America/Edmonton");
-    return wd <= 4 && hm >= 8.5 && hm < 9;
+    const { wd: wd2, hm } = zonedParts(date, "America/Edmonton");
+    return wd2 <= 4 && hm >= 8.5 && hm < 9;
   }
   function goldHours(date = /* @__PURE__ */ new Date()) {
-    const { wd, hm } = zonedParts(date, "America/New_York");
-    if (wd === 5 || wd === 4 && hm >= 15 || wd === 6 && hm < 18) return "closed (wknd)";
+    const { wd: wd2, hm } = zonedParts(date, "America/New_York");
+    if (wd2 === 5 || wd2 === 4 && hm >= 15 || wd2 === 6 && hm < 18) return "closed (wknd)";
     if (hm >= 17 && hm < 18) return "closed (break)";
     return "open";
   }
@@ -3432,6 +3468,117 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     return list.map(([id, name, how, now]) => ({ id, name, how, got: !!(have[id] || now) }));
   }
 
+  // src/journal.js
+  var hourFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/Edmonton", hour: "numeric", hourCycle: "h23" });
+  var wd = (day) => ((/* @__PURE__ */ new Date(day + "T12:00:00Z")).getUTCDay() + 6) % 7;
+  function byDay(trades = []) {
+    const out = {};
+    for (const t of trades) {
+      const d = dayOf(t.close), x = out[d] || (out[d] = { net: 0, n: 0, wins: 0, trades: [] });
+      x.net += t.net;
+      x.n++;
+      if (t.net > 0) x.wins++;
+      x.trades.push(t);
+    }
+    return out;
+  }
+  function monthGrid(month) {
+    const first = month + "-01", weeks = [];
+    let d = shiftDay(first, -wd(first));
+    do {
+      const w = [];
+      for (let i = 0; i < 7; i++) {
+        w.push(d.slice(0, 7) === month ? d : null);
+        d = shiftDay(d, 1);
+      }
+      weeks.push(w);
+    } while (d.slice(0, 7) === month);
+    return weeks;
+  }
+  var shiftMonth = (month, n) => {
+    const [y, m] = month.split("-").map(Number);
+    const k = y * 12 + (m - 1) + n;
+    return `${Math.floor(k / 12)}-${String(k % 12 + 1).padStart(2, "0")}`;
+  };
+  function summary(trades = []) {
+    const wins = trades.filter((t) => t.net > 0), losses = trades.filter((t) => t.net < 0);
+    const sum = (a) => a.reduce((s, t) => s + t.net, 0), gw = sum(wins), gl = -sum(losses), net = sum(trades);
+    const days = byDay(trades), dl = Object.entries(days).map(([day, x]) => ({ day, net: x.net })).sort((a, b2) => a.day < b2.day ? -1 : 1);
+    let peak = 0, run = 0, maxDD = 0, ws = 0, ls = 0, bestW = 0, bestL = 0;
+    for (const t of [...trades].sort((a, b2) => a.close - b2.close)) {
+      run += t.net;
+      peak = Math.max(peak, run);
+      maxDD = Math.max(maxDD, peak - run);
+      if (t.net > 0) {
+        ws++;
+        ls = 0;
+      } else if (t.net < 0) {
+        ls++;
+        ws = 0;
+      }
+      bestW = Math.max(bestW, ws);
+      bestL = Math.max(bestL, ls);
+    }
+    const top = (cmp) => dl.length ? dl.reduce((a, b2) => cmp(b2.net, a.net) ? b2 : a) : null;
+    return {
+      n: trades.length,
+      net,
+      wins: wins.length,
+      losses: losses.length,
+      winPct: trades.length ? wins.length / trades.length * 100 : null,
+      pf: gl > 0 ? gw / gl : null,
+      avgWin: wins.length ? gw / wins.length : null,
+      avgLoss: losses.length ? gl / losses.length : null,
+      expectancy: trades.length ? net / trades.length : null,
+      days: dl.length,
+      greenDays: dl.filter((d) => d.net > 0).length,
+      dayWinPct: dl.length ? dl.filter((d) => d.net > 0).length / dl.length * 100 : null,
+      bestDay: top((a, b2) => a > b2),
+      worstDay: top((a, b2) => a < b2),
+      maxDD,
+      winStreak: bestW,
+      loseStreak: bestL,
+      fees: trades.reduce((s, t) => s + (t.fees || 0), 0)
+    };
+  }
+  function breakdown(trades, keyFn, order) {
+    const m = /* @__PURE__ */ new Map();
+    for (const t of trades) {
+      const k = keyFn(t);
+      if (k === null || k === void 0) continue;
+      const x = m.get(k) || { k, n: 0, net: 0, wins: 0 };
+      x.n++;
+      x.net += t.net;
+      if (t.net > 0) x.wins++;
+      m.set(k, x);
+    }
+    const rows = [...m.values()];
+    return order ? order.filter((k) => m.has(k)).map((k) => m.get(k)) : rows.sort((a, b2) => b2.net - a.net);
+  }
+  var WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  var weekdayOf = (t) => WEEKDAYS[wd(dayOf(t.close))];
+  var TIMES = ["Night (12\u20136am)", "Morning (6am\u201312)", "Afternoon (12\u20136pm)", "Evening (6pm\u201312)"];
+  var timeOf = (t) => TIMES[Math.floor(Number(hourFmt.format(new Date(t.open))) / 6)];
+  var HOLDS = ["Under 1 hour", "1 to 4 hours", "4 to 24 hours", "Over a day"];
+  var holdOf = (t) => {
+    const hrs = (t.close - t.open) / 36e5;
+    return HOLDS[hrs < 1 ? 0 : hrs < 4 ? 1 : hrs < 24 ? 2 : 3];
+  };
+  function curve(trades = []) {
+    let v = 0;
+    return [...trades].sort((a, b2) => a.close - b2.close).map((t) => ({ t: t.close, v: v += t.net }));
+  }
+  function tagReport(trades, tags = {}) {
+    const days = byDay(trades), m = /* @__PURE__ */ new Map();
+    for (const [day, list] of Object.entries(tags)) for (const g of list || []) {
+      const x = m.get(g) || { k: g, days: 0, net: 0 };
+      x.days++;
+      x.net += days[day] ? days[day].net : 0;
+      m.set(g, x);
+    }
+    return [...m.values()].sort((a, b2) => a.net - b2.net);
+  }
+
   // src/ui.js
   var $ = (id) => document.getElementById(id);
   var h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -3706,7 +3853,8 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
   }
   function posCard(p, extra = "") {
     const s = S.snap, side = p.szi > 0 ? "LONG" : "SHORT", mark = s.mids[p.coin], st = stopFor(p.coin), risk = riskAt(p);
-    return `<div class="card"><div class="row1"><span class="coin">${h(disp(p.coin))} ${sideChip(side)}</span><span class="${p.upnl >= 0 ? "good" : "bad"}" style="font:700 17px var(--display)">${p.upnl >= 0 ? "+" : ""}${fmt$(p.upnl)}</span></div>
+    const roe = p.lev && p.entry ? p.upnl / (Math.abs(p.szi) * p.entry / p.lev) * 100 : null;
+    return `<div class="card rings ${p.upnl >= 0 ? "up" : "dn"}"><div class="row1"><span class="coin">${h(disp(p.coin))} ${sideChip(side)}</span><span class="pnlbig ${p.upnl >= 0 ? "good" : "bad"}">${roe === null ? (p.upnl >= 0 ? "+" : "") + fmt$(p.upnl) : (roe >= 0 ? "+" : "\u2212") + Math.abs(roe).toFixed(1) + "%"}${roe === null ? "" : `<small>${p.upnl >= 0 ? "+" : ""}${fmt$(p.upnl)} on margin</small>`}</span></div>
     <div class="row2">UNITS ${fmtN(Math.abs(p.szi))} \xB7 in ${fmtN(p.entry)} \xB7 now ${mark ? fmtN(mark) : "?"}${p.lev ? " \xB7 " + p.lev + "x " + (p.isCross ? "cross" : "isolated") : ""}</div>
     <div class="row2">${st !== null ? `Stop ${fmtN(st)} \xB7 risk ${fmt$(risk)} (${(risk / s.equity * 100).toFixed(1)}%)` : `<span class="bad"><b>NO STOP</b> \xB7 risk to liquidation ${fmt$(risk)}</span>`}</div>${extra}</div>`;
   }
@@ -3996,6 +4144,82 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     }
   }
   var BT = { BREAK: "+0.23R a trade over six years (about +1.2% of the account at 5% risk)", D20: "+0.38R a trade, +0.48R with the 2-same-direction cap (about +2 to 2.4% of the account at 5% risk)", COPY: "no tested edge yet", "OFF-PLAN": "no tested edge", DISCRETION: "your read, scored here. To beat the systems it has to clear about +0.3R a trade over 20+ calls", UNTAGGED: "placed outside the app and the server, so no tested system behind them" };
+  var J_TAGS = ["Followed plan", "Hand trade", "Revenge", "Oversized", "FOMO", "Moved my stop", "Cut too early", "No setup"];
+  var KIND_LABEL = { BREAK: "BREAK", D20: "D20", COPY: "Copy", "OFF-PLAN": "Off-plan", UNTAGGED: "Hand trade", DISCRETION: "Your call" };
+  var dayDate = (day) => /* @__PURE__ */ new Date(day + "T12:00:00Z");
+  var dayLabel = (day, o = { weekday: "short", month: "short", day: "numeric" }) => dayDate(day).toLocaleDateString("en-CA", { ...o, timeZone: "UTC" });
+  var shortMoney = (x) => {
+    const a = Math.abs(x);
+    return (x >= 0 ? "+" : "\u2212") + (a >= 1e4 ? Math.round(a / 1e3) + "K" : a >= 1e3 ? (a / 1e3).toFixed(1) + "K" : a >= 100 ? Math.round(a) : a.toFixed(a >= 10 ? 0 : 1));
+  };
+  var holdText = (t) => {
+    const hrs = (t.close - t.open) / 36e5;
+    return hrs < 1 ? Math.max(1, Math.round(hrs * 60)) + " min" : hrs < 48 ? Math.round(hrs) + " h" : Math.round(hrs / 24) + " days";
+  };
+  function lineChart(pts) {
+    if (pts.length < 2) return `<div class="row2">Needs two closed trades.</div>`;
+    const W = 320, H = 110, vs = pts.map((p) => p.v), lo = Math.min(0, ...vs), hi = Math.max(0, ...vs), span = hi - lo || 1;
+    const x = (i) => (i / (pts.length - 1) * W).toFixed(1), y = (v) => (H - 6 - (v - lo) / span * (H - 12)).toFixed(1);
+    const line = pts.map((p, i) => `${x(i)},${y(p.v)}`).join(" "), col = vs[vs.length - 1] >= 0 ? "var(--good)" : "var(--bad)";
+    return `<svg class="plot" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Running total of closed trades"><polygon points="0,${y(0)} ${line} ${W},${y(0)}" fill="${col}" opacity=".14"/><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/><polyline points="${line}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  function barChart(rows) {
+    if (!rows.length) return `<div class="row2">No trading days.</div>`;
+    const W = 320, H = 110, max = Math.max(...rows.map((r) => Math.abs(r.net))) || 1, bw = W / rows.length, mid = H / 2;
+    return `<svg class="plot" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Net result of each trading day"><line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>${rows.map((r, i) => {
+      const hgt = Math.max(1.5, Math.abs(r.net) / max * (mid - 4));
+      return `<rect x="${(i * bw + bw * 0.15).toFixed(1)}" width="${(bw * 0.7).toFixed(1)}" y="${(r.net >= 0 ? mid - hgt : mid).toFixed(1)}" height="${hgt.toFixed(1)}" rx="1.5" fill="${r.net >= 0 ? "var(--good)" : "var(--bad)"}"/>`;
+    }).join("")}</svg>`;
+  }
+  function repTable(title, rows, label = (k) => k) {
+    if (!rows.length) return "";
+    const max = Math.max(...rows.map((r) => Math.abs(r.net))) || 1;
+    return `<h3>${title}</h3><div class="card thin">${rows.map((r) => `<div class="rep"><span class="k">${h(label(r.k))}<small>${r.n !== void 0 ? `${r.n} trade${r.n === 1 ? "" : "s"} \xB7 ${Math.round(r.wins / r.n * 100)}% won` : `${r.days} day${r.days === 1 ? "" : "s"}`}</small></span><div class="b"><i style="width:${Math.max(3, Math.abs(r.net) / max * 100).toFixed(0)}%;background:${r.net >= 0 ? "var(--good)" : "var(--bad)"}"></i></div><span class="v ${r.net >= 0 ? "good" : "bad"}">${money(r.net)}</span></div>`).join("")}</div>`;
+  }
+  function journalView(trades) {
+    const today = dayOf(Date.now()), nowMonth = today.slice(0, 7), days = byDay(trades);
+    const first = trades.length ? dayOf(Math.min(...trades.map((t) => t.close))).slice(0, 7) : nowMonth;
+    const month = S.jMonth && S.jMonth >= first && S.jMonth <= nowMonth ? S.jMonth : nowMonth;
+    const inMonth = trades.filter((t) => dayOf(t.close).slice(0, 7) === month), ms = summary(inMonth);
+    const notes = store.get("jnotes", {}), tags = store.get("jtags", {});
+    const traded = Object.keys(days).filter((d) => d.slice(0, 7) === month).sort();
+    const sel = S.jDay && S.jDay.slice(0, 7) === month ? S.jDay : traded.length ? traded[traded.length - 1] : month === nowMonth ? today : null;
+    const cell = (d) => {
+      if (!d) return `<span class="cal blank"></span>`;
+      const x = days[d];
+      return `<button class="cal ${x ? x.net >= 0 ? "up" : "dn" : ""}${d === today ? " today" : ""}${d === sel ? " sel" : ""}${notes[d] || (tags[d] || []).length ? " note" : ""}" data-jday="${d}" aria-label="${h(dayLabel(d))}${x ? ", " + money(x.net) + ", " + x.n + " trades" : ", no trades"}"><span class="d">${Number(d.slice(8))}</span>${x ? `<span class="p">${shortMoney(x.net)}</span><span class="c">${x.n} trade${x.n === 1 ? "" : "s"}</span>` : ""}</button>`;
+    };
+    const weeks = monthGrid(month);
+    const wkRows = weeks.map((w) => {
+      const ds = w.filter((d) => d && days[d]);
+      if (!ds.length) return "";
+      const real = w.filter(Boolean), net = ds.reduce((s2, d) => s2 + days[d].net, 0), n = ds.reduce((s2, d) => s2 + days[d].n, 0);
+      return `<div class="row1"><span>${h(dayLabel(real[0], { month: "short", day: "numeric" }))} to ${Number(real[real.length - 1].slice(8))} <span class="row2">${n} trade${n === 1 ? "" : "s"} \xB7 ${ds.length} day${ds.length === 1 ? "" : "s"}</span></span><b class="${net >= 0 ? "good" : "bad"}">${money(net)}</b></div>`;
+    }).join("");
+    const cal = `<div class="calhead card rings ${ms.n ? ms.net >= 0 ? "up" : "dn" : ""}"><button data-jmonth="${shiftMonth(month, -1)}" ${month <= first ? "disabled" : ""} aria-label="Earlier month">\u2039</button><div><div class="mo">${h(dayLabel(month + "-01", { month: "long", year: "numeric" }))}</div><div class="hero-num ${ms.net >= 0 ? "good" : "bad"}">${money(ms.net)}</div><div class="sum">${ms.days} trading day${ms.days === 1 ? "" : "s"} \xB7 ${ms.n} trade${ms.n === 1 ? "" : "s"}</div></div><button data-jmonth="${shiftMonth(month, 1)}" ${month >= nowMonth ? "disabled" : ""} aria-label="Later month">\u203A</button></div>
+    <div class="calgrid">${["M", "T", "W", "T", "F", "S", "S"].map((x) => `<span class="wdh">${x}</span>`).join("")}${weeks.map((w) => w.map(cell).join("")).join("")}</div>${wkRows ? `<h3>Weeks</h3><div class="group">${wkRows}</div>` : ""}`;
+    let day = "";
+    if (sel) {
+      const x = days[sel], tg = tags[sel] || [];
+      day = `<h3>${h(dayLabel(sel, { weekday: "long", month: "short", day: "numeric" }))}</h3><div class="card thin rings ${x ? x.net >= 0 ? "up" : "dn" : ""}"><div class="row1"><span class="coin">${x ? `${x.n} trade${x.n === 1 ? "" : "s"} \xB7 ${x.wins} won` : "No trades closed"}</span>${x ? `<span class="pnlbig ${x.net >= 0 ? "good" : "bad"}">${money(x.net)}</span>` : ""}</div>
+      ${x ? x.trades.map((t) => `<div class="row1 jt"><span><b>${h(disp(t.coin))}</b> ${h(t.side.toLowerCase())} <span class="row2">${h(KIND_LABEL[t.kind] || t.kind || "")} \xB7 held ${holdText(t)}</span></span><span class="${t.net >= 0 ? "good" : "bad"}">${money(t.net)}</span></div>`).join("") : ""}
+      <div class="tagrow">${J_TAGS.map((g) => `<button class="tg ${tg.includes(g) ? "on" : ""}" data-jtag="${h(g)}">${h(g)}</button>`).join("")}</div>
+      <textarea id="jnote" class="jnote" rows="3" placeholder="What happened, what you saw, what you'd do again. Saved on this phone.">${h(notes[sel] || "")}</textarea></div>`;
+    }
+    const range = S.jRange === "all" ? "all" : "month", set = range === "all" ? trades : inMonth, sm = range === "all" ? summary(trades) : ms;
+    const pct = (x) => x === null ? "\u2013" : Math.round(x) + "%";
+    const tile = (k, v, sub, cls = "") => `<div class="tile"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="s">${sub}</div></div>`;
+    const tiles = `<div class="seg" style="margin-bottom:10px"><button data-jrange="month" class="${range === "month" ? "on" : ""}">${h(dayLabel(month + "-01", { month: "long" }))}</button><button data-jrange="all" class="${range === "all" ? "on" : ""}">Last 90 days</button></div>
+    <div class="tiles jt6">${tile("Net P&L", money(sm.net), `${sm.n} trade${sm.n === 1 ? "" : "s"} \xB7 fees ${fmt$(sm.fees)}`, sm.net >= 0 ? "good" : "bad")}${tile("Win rate", pct(sm.winPct), `${sm.wins} won \xB7 ${sm.losses} lost`)}
+    ${tile("Profit factor", sm.pf === null ? "\u2013" : sm.pf.toFixed(2), "won $ for every $1 lost", sm.pf === null ? "" : sm.pf >= 1 ? "good" : "bad")}${tile("Avg win / loss", `${sm.avgWin === null ? "\u2013" : fmt$(sm.avgWin, 0)} / ${sm.avgLoss === null ? "\u2013" : fmt$(sm.avgLoss, 0)}`, sm.avgWin !== null && sm.avgLoss ? (sm.avgWin / sm.avgLoss).toFixed(2) + " to 1" : "needs a win and a loss")}
+    ${tile("Green days", pct(sm.dayWinPct), `${sm.greenDays} of ${sm.days} days`)}${tile("Per trade", sm.expectancy === null ? "\u2013" : money(sm.expectancy), "average result", sm.expectancy === null ? "" : sm.expectancy >= 0 ? "good" : "bad")}</div>
+    ${sm.n ? `<div class="meta">Best day ${money(sm.bestDay.net)} (${h(dayLabel(sm.bestDay.day, { month: "short", day: "numeric" }))}) \xB7 worst ${money(sm.worstDay.net)} (${h(dayLabel(sm.worstDay.day, { month: "short", day: "numeric" }))}) \xB7 deepest drop ${fmt$(sm.maxDD)} \xB7 longest losing run ${sm.loseStreak}, winning ${sm.winStreak}</div>` : ""}`;
+    const dl = Object.entries(byDay(set)).map(([d, x]) => ({ day: d, net: x.net })).sort((a2, b2) => a2.day < b2.day ? -1 : 1);
+    const charts = sm.n ? `<h3>Running total</h3><div class="card thin">${lineChart(curve(set))}<div class="row2">Closed trades in order. Ends at <b class="${sm.net >= 0 ? "good" : "bad"}">${money(sm.net)}</b>.</div></div>
+    <h3>Each trading day</h3><div class="card thin">${barChart(dl)}<div class="row2">${dl.length} day${dl.length === 1 ? "" : "s"}, oldest on the left.</div></div>` : "";
+    const reports = !sm.n ? `<div class="card thin">No closed trades in this range.</div>` : repTable("By day of the week", breakdown(set, weekdayOf, WEEKDAYS)) + repTable("By time you got in (Calgary)", breakdown(set, timeOf, TIMES)) + repTable("By market", breakdown(set, (t) => disp(t.coin)).slice(0, 10)) + repTable("Long against short", breakdown(set, (t) => t.side === "LONG" ? "Long" : "Short")) + repTable("By time held", breakdown(set, holdOf, HOLDS)) + repTable("By where the trade came from", breakdown(set, (t) => KIND_LABEL[t.kind] || "Hand trade")) + repTable("By your day tags", tagReport(set, tags));
+    return { top: cal + day, a: tiles + charts, b: reports };
+  }
   function vLog() {
     if ((!S.fills || Date.now() - (S.fillsAt || 0) > 6e5) && !S.fillsLoading) loadFills();
     const eq = S.snap ? S.snap.equity : null;
@@ -4012,9 +4236,15 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const dec = store.get("decisions", []), dy = dec.filter((x) => x.choice === "yes").length, dn = dec.length - dy;
     const decLine = dec.length ? `<div class="card thin">Coach calls: you followed <b>${dy}</b>, made <b>${dn}</b> your own call. ${dn ? "Your calls are scored in \u201CYour calls\u201D as they close." : ""}${dec.filter((x) => x.reason).slice(0, 3).map((x) => `<div class="row2">${h(disp(x.coin))}: \u201C${h(x.reason)}\u201D</div>`).join("")}</div>` : "";
     const gc = gameCards();
-    const a = !S.fills ? `<div class="empty">${S.cfg.account ? "Reading your trades\u2026" : "Add your account in Setup."}</div>` : `${gc.a}${score}${decLine}<h3>Live results by system</h3>${rows || `<div class="card thin">No closed trades in 90 days.</div>`}<button class="ghost" id="csv">Export trades (CSV) for your accountant</button>`;
-    const b2 = `${gc.b}${recent ? `<h3>Last closed trades</h3><div class="group">${recent}</div><div class="meta">Trades placed from this app or the server carry their system in the order. Anything else counts as a hand trade.</div>` : ""}${actions ? `<h3>App actions</h3><div class="group">${actions}</div>` : ""}`;
-    return { a, b: b2, stack: true };
+    const a = !S.fills ? `<div class="empty">${S.cfg.account ? "Reading your trades\u2026" : "Add your account in Setup."}</div>` : `${score}${decLine}<h3>Live results by system</h3>${rows || `<div class="card thin">No closed trades in 90 days.</div>`}<button class="ghost" id="csv">Export trades (CSV) for your accountant</button>`;
+    const b2 = `${recent ? `<h3>Last closed trades</h3><div class="group">${recent}</div><div class="meta">Trades placed from this app or the server carry their system in the order. Anything else counts as a hand trade.</div>` : ""}${actions ? `<h3>App actions</h3><div class="group">${actions}</div>` : ""}`;
+    const tab = S.statTab || store.get("statTab", "journal");
+    const seg = `<div class="seg three">${[["journal", "Journal"], ["game", "Game"], ["systems", "Systems"]].map(([k, l]) => `<button data-stab="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+    if (!S.fills) return { top: seg, a, b: "", stack: true };
+    if (tab === "game") return { top: seg, a: gc.a, b: gc.b, stack: true };
+    if (tab === "systems") return { top: seg, a, b: b2, stack: true };
+    const jv = journalView(trades);
+    return { top: seg + jv.top, a: jv.a, b: jv.b, stack: true };
   }
   var utc12 = (ms) => new Date(ms).toISOString().replace(/[-:T]/g, "").slice(0, 12);
   function pfmt(m, v) {
@@ -4155,7 +4385,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.12.0";
+  var APP_V = "0.13.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -4293,7 +4523,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const naked = S.snap && S.snap.positions.some((p) => stopFor(p.coin) === null);
     const g = gameState();
     const extra = g ? ` \xB7 ${g.combo ? "Combo \xD7" + g.combo + " \xB7 " : ""}plan paid ${money(g.paid.week.plan)} this week` : "";
-    return `<div class="lvl pc" data-go="log" role="button" aria-label="Open your game"><div class="ovr"><b>${g ? g.skills.ovr : "\u2013"}</b><span>OVR</span></div><div class="pcb">
+    return `<div class="lvl pc" data-go="log" data-stab="game" role="button" aria-label="Open your game"><div class="ovr"><b>${g ? g.skills.ovr : "\u2013"}</b><span>OVR</span></div><div class="pcb">
     <div class="top1"><span class="name">${h(name)}<small>Lv ${i + 1} \xB7 ${G2.xp} XP</small></span><span class="streak">${naked ? "\u26A0\uFE0F set your stop" : G2.streak ? "\u{1F525} " + G2.streak + "-day streak" : "Start a streak"}</span></div>
     <div class="bar"><i style="width:${Math.max(2, pct).toFixed(1)}%"></i></div><div class="meta2">${next ? `${next[1] - G2.xp} XP to ${h(next[0])}` : "Top level. Stay locked in."}${extra}</div></div></div>`;
   }
@@ -4475,6 +4705,44 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       if (b2.dataset.go === "status") refresh();
       go(b2.dataset.go);
     }));
+    document.querySelectorAll("[data-stab]").forEach((b2) => b2.addEventListener("click", () => {
+      S.statTab = b2.dataset.stab;
+      store.set("statTab", S.statTab);
+      if (!b2.dataset.go) render();
+    }));
+    document.querySelectorAll("[data-jday]").forEach((b2) => b2.addEventListener("click", () => {
+      S.jDay = b2.dataset.jday;
+      render();
+    }));
+    document.querySelectorAll("[data-jmonth]").forEach((b2) => b2.addEventListener("click", () => {
+      S.jMonth = b2.dataset.jmonth;
+      S.jDay = null;
+      render();
+    }));
+    document.querySelectorAll("[data-jrange]").forEach((b2) => b2.addEventListener("click", () => {
+      S.jRange = b2.dataset.jrange;
+      render();
+    }));
+    document.querySelectorAll("[data-jtag]").forEach((b2) => b2.addEventListener("click", () => {
+      const d = document.querySelector(".cal.sel");
+      if (!d) return;
+      const day = d.dataset.jday, all = store.get("jtags", {}), cur = new Set(all[day] || []);
+      cur.has(b2.dataset.jtag) ? cur.delete(b2.dataset.jtag) : cur.add(b2.dataset.jtag);
+      if (cur.size) all[day] = [...cur];
+      else delete all[day];
+      store.set("jtags", all);
+      S.jDay = day;
+      render();
+    }));
+    const jn = $("jnote");
+    if (jn) jn.addEventListener("input", () => {
+      const d = document.querySelector(".cal.sel");
+      if (!d) return;
+      const all = store.get("jnotes", {});
+      if (jn.value.trim()) all[d.dataset.jday] = jn.value.slice(0, 2e3);
+      else delete all[d.dataset.jday];
+      store.set("jnotes", all);
+    });
     const rf = $("refresh");
     if (rf) rf.addEventListener("click", () => {
       if (!S.busy) {
