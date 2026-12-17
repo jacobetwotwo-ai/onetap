@@ -176,6 +176,8 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
 .rec details{margin-top:2px}.rec summary{color:var(--accent);font-size:14px;font-weight:600;cursor:pointer;list-style:none}.rec summary::-webkit-details-marker{display:none}
 .rec .ev{font-size:14px;color:var(--ink2);margin-top:8px;line-height:1.4}.rec .ev small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 .quicks.one{grid-template-columns:1fr}
+.deposit{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:6px}.deposit label{font:600 14px var(--body);color:var(--ink2);display:flex;align-items:center;gap:6px}
+.deposit input{width:110px;padding:7px 10px;font-size:16px;border-radius:10px;background:var(--panel2);box-shadow:none}.deposit b{color:var(--good)}
 
 </style>
 </head>
@@ -2209,10 +2211,19 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     if (cloid) w.c = cloid;
     return w;
   }
-  function newCloid() {
+  var CLOID_TAG = { BREAK: 1, D20: 2, COPY: 3, MANUAL: 4 };
+  function newCloid(tag) {
     const u = new Uint8Array(16);
     globalThis.crypto.getRandomValues(u);
+    if (tag && CLOID_TAG[tag]) {
+      u[0] = 91;
+      u[1] = CLOID_TAG[tag];
+    }
     return "0x" + Array.from(u, (b2) => b2.toString(16).padStart(2, "0")).join("");
+  }
+  function cloidTag(c) {
+    if (!c || !/^0x5b0[1-4]/i.test(c)) return null;
+    return Object.keys(CLOID_TAG).find((k) => CLOID_TAG[k] === parseInt(c.slice(4, 6), 16)) || null;
   }
   function statusAt(res, i) {
     const st = res && res.response && res.response.data && res.response.data.statuses;
@@ -2552,9 +2563,9 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       type: { trigger: { isMarket: true, triggerPx: px(hl, coin, stop), tpsl: "sl" } }
     });
   }
-  function marketEntry(hl, coin, side, mid, units) {
+  function marketEntry(hl, coin, side, mid, units, tag) {
     const isBuy = side === "LONG";
-    return orderWire({ assetId: hl.asset(coin).id, isBuy, px: px(hl, coin, mid * (isBuy ? 1 + MKT_SLIP : 1 - MKT_SLIP)), sz: sz(hl, coin, units), reduceOnly: false, type: { limit: { tif: "Ioc" } }, cloid: newCloid() });
+    return orderWire({ assetId: hl.asset(coin).id, isBuy, px: px(hl, coin, mid * (isBuy ? 1 + MKT_SLIP : 1 - MKT_SLIP)), sz: sz(hl, coin, units), reduceOnly: false, type: { limit: { tif: "Ioc" } }, cloid: newCloid(tag) });
   }
   async function setLeverage(hl, coin, lev, snap, out, opts) {
     const pos = snap.positions.find((p) => p.coin === coin);
@@ -2593,7 +2604,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     return { kind, coin, side, stop, entry, mid, ...s, levels: lv, isMarket: kind === "break" || kind === "manual" && !price };
   }
   async function marketWithStop(hl, p, out, opts) {
-    const entry = marketEntry(hl, p.coin, p.side, p.mid, p.units);
+    const entry = marketEntry(hl, p.coin, p.side, p.mid, p.units, p.tag || "BREAK");
     const r = await sendKeep(hl, orderAction([entry, stopChild(hl, p.coin, p.side, p.stop, p.units)], "normalTpsl"), opts, out);
     if (r.status === "dry") {
       out.push({ label: "market entry with stop", res: r });
@@ -2639,7 +2650,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const out = [];
     await setLeverage(hl, p.coin, p.lev, p.snap, out, opts);
     const mk = (tif) => orderAction([
-      orderWire({ assetId: hl.asset(p.coin).id, isBuy: p.side === "LONG", px: px(hl, p.coin, p.entry), sz: sz(hl, p.coin, p.units), reduceOnly: false, type: { limit: { tif } }, cloid: newCloid() }),
+      orderWire({ assetId: hl.asset(p.coin).id, isBuy: p.side === "LONG", px: px(hl, p.coin, p.entry), sz: sz(hl, p.coin, p.units), reduceOnly: false, type: { limit: { tif } }, cloid: newCloid(p.tag || "D20") }),
       stopChild(hl, p.coin, p.side, p.stop, p.units)
     ], "normalTpsl");
     let r = await sendKeep(hl, mk("Alo"), opts, out);
@@ -2688,6 +2699,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     else out.push({ label: `stop child rejected (${why}) and the entry could NOT be cancelled (${cs.error}). CHECK STATUS AND SET THE STOP BY HAND if it filled.`, error: cs.error });
   }
   async function placeManual(hl, p, opts = {}) {
+    p = { ...p, tag: p.tag || "MANUAL" };
     const out = [];
     await setLeverage(hl, p.coin, p.lev, p.snap, out, opts);
     if (p.isMarket) {
@@ -2698,7 +2710,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const crosses = q.side === "LONG" ? q.entry >= q.mid : q.entry <= q.mid;
     if (crosses && isBlackout()) throw fail("that limit would fill at once and it is 8:30 to 9:00 Calgary: no market orders now. Nothing was placed.", out);
     const r = await sendKeep(hl, orderAction([
-      orderWire({ assetId: hl.asset(q.coin).id, isBuy: q.side === "LONG", px: px(hl, q.coin, q.entry), sz: sz(hl, q.coin, q.units), reduceOnly: false, type: { limit: { tif: "Gtc" } }, cloid: newCloid() }),
+      orderWire({ assetId: hl.asset(q.coin).id, isBuy: q.side === "LONG", px: px(hl, q.coin, q.entry), sz: sz(hl, q.coin, q.units), reduceOnly: false, type: { limit: { tif: "Gtc" } }, cloid: newCloid(q.tag || "MANUAL") }),
       stopChild(hl, q.coin, q.side, q.stop, q.units)
     ], "normalTpsl"), opts, out);
     if (r.status === "dry") {
@@ -3149,6 +3161,66 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     return positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === side && kindOf(p).kind === "D20").length;
   }
 
+  // src/stats.js
+  function tradesFrom(fills) {
+    const open = {}, out = [];
+    for (const f of [...fills || []].sort((a, b2) => a.time - b2.time)) {
+      const start2 = Number(f.startPosition), sz2 = Number(f.sz) * (f.side === "B" ? 1 : -1), end = start2 + sz2;
+      const fee = Number(f.fee || 0), pnl = Number(f.closedPnl || 0);
+      let t = open[f.coin];
+      if (!t && start2 === 0) t = open[f.coin] = { coin: f.coin, side: sz2 > 0 ? "LONG" : "SHORT", open: f.time, pnl: 0, fees: 0, size: 0, cloid: f.cloid || null };
+      if (!t) continue;
+      t.pnl += pnl;
+      t.fees += fee;
+      t.size = Math.max(t.size, Math.abs(end));
+      if (end === 0 || Math.sign(end) !== Math.sign(start2 || end)) {
+        t.close = f.time;
+        t.net = t.pnl - t.fees;
+        out.push(t);
+        delete open[f.coin];
+        if (end !== 0) open[f.coin] = { coin: f.coin, side: end > 0 ? "LONG" : "SHORT", open: f.time, pnl: 0, fees: 0, size: Math.abs(end), cloid: f.cloid || null };
+      }
+    }
+    return out;
+  }
+  function tagTrade(t, tags = []) {
+    const c = cloidTag(t.cloid);
+    if (c) return { kind: c === "MANUAL" ? "OFF-PLAN" : c, sure: true };
+    const hit = tags.find((g) => g.coin === t.coin && g.side === t.side && Math.abs(g.t - t.open) < 15 * 6e4);
+    if (hit) return { kind: hit.kind, sure: true };
+    return { kind: "UNTAGGED", sure: false };
+  }
+  function summarize(trades, tags, equity) {
+    var _a;
+    const by = {};
+    for (const t of trades) {
+      const g = tagTrade(t, tags);
+      t.kind = g.kind;
+      t.sure = g.sure;
+      const s = by[_a = g.kind] || (by[_a] = { n: 0, wins: 0, net: 0 });
+      s.n++;
+      s.net += t.net;
+      if (t.net > 0) s.wins++;
+    }
+    for (const s of Object.values(by)) s.avgPct = equity ? s.net / s.n / equity * 100 : null;
+    const sys = trades.filter((t) => t.kind === "BREAK" || t.kind === "D20").length;
+    return { by, score: trades.length ? Math.round(sys / trades.length * 100) : null, n: trades.length };
+  }
+  function monthsTo(start2, target, deposit, rate) {
+    let eq = start2;
+    for (let m = 1; m <= 600; m++) {
+      eq = eq * (1 + rate) + deposit;
+      if (eq >= target) return m;
+    }
+    return null;
+  }
+  function toCsv(trades) {
+    const iso = (ms) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
+    const rows = [["opened_utc", "closed_utc", "market", "side", "system", "pnl_usd", "fees_usd", "net_usd"]];
+    for (const t of trades) rows.push([iso(t.open), iso(t.close), t.coin.replace(/^xyz:/, ""), t.side, t.kind || "", t.pnl.toFixed(2), t.fees.toFixed(2), t.net.toFixed(2)]);
+    return rows.map((r) => r.join(",")).join("\n");
+  }
+
   // src/ui.js
   var $ = (id) => document.getElementById(id);
   var h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -3322,14 +3394,14 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     status: `<svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/></svg>`,
     ticket: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>`,
     manage: `<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="var(--panel)"/><circle cx="15" cy="12" r="2" fill="var(--panel)"/><circle cx="8" cy="17" r="2" fill="var(--panel)"/></svg>`,
-    log: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
+    log: `<svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>`,
     scan: `<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/><path d="M8 12.5l2-3 2 2 2-3"/></svg>`,
     setup: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>`,
     refresh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg>`,
     ok: `<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
     no: `<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>`
   };
-  var LABEL = { status: "Status", scan: "Scan", ticket: "Trade", manage: "Manage", log: "Log", setup: "Setup" };
+  var LABEL = { status: "Status", scan: "Scan", ticket: "Trade", manage: "Manage", log: "Stats", setup: "Setup" };
   function render() {
     const r = route();
     const prob = keyProblem();
@@ -3667,8 +3739,36 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       stack: true
     };
   }
+  async function loadFills() {
+    if (!S.cfg.account || S.fillsLoading) return;
+    S.fillsLoading = true;
+    try {
+      if (!S.hl) makeHL();
+      S.fills = await S.hl.fills(Date.now() - 90 * 864e5);
+      S.fillsAt = Date.now();
+    } catch {
+    } finally {
+      S.fillsLoading = false;
+      if (route() === "log") render();
+    }
+  }
+  var BT = { BREAK: "+0.23R a trade over six years (about +1.2% of the account at 5% risk)", D20: "+0.38R a trade, +0.48R with the 2-same-direction cap (about +2 to 2.4% of the account at 5% risk)", COPY: "no tested edge yet", "OFF-PLAN": "no tested edge", UNTAGGED: "placed outside the app and the server, so no tested system behind them" };
   function vLog() {
-    return `<h3>Last actions</h3>${S.log.length ? `<div class="group">${S.log.map((l) => `<div><div class="row2">${h(l.t.replace("T", " ").slice(0, 16))}Z \xB7 ${h(l.kind)}</div>${h(l.text)}</div>`).join("")}</div>` : `<div class="empty">Nothing yet.</div>`}`;
+    if ((!S.fills || Date.now() - (S.fillsAt || 0) > 6e5) && !S.fillsLoading) loadFills();
+    const eq = S.snap ? S.snap.equity : null;
+    const trades = S.fills ? tradesFrom(S.fills) : [];
+    const sm = summarize(trades, store.get("tags", []), eq);
+    const rows = ["BREAK", "D20", "COPY", "OFF-PLAN", "UNTAGGED"].filter((k) => sm.by[k]).map((k) => {
+      const x = sm.by[k];
+      return `<div class="card rec ${k === "OFF-PLAN" || k === "UNTAGGED" ? "act" : x.net >= 0 ? "hold" : "tighten"}"><div class="row1"><span class="coin">${{ "OFF-PLAN": "Off-plan", COPY: "Copies", UNTAGGED: "Hand trades (no ticket)" }[k] || k}</span><span class="${x.net >= 0 ? "good" : "bad"}" style="font:700 17px var(--display)">${x.net >= 0 ? "+" : ""}${fmt$(x.net)}</span></div>
+      <div class="row2">${x.n} trade${x.n === 1 ? "" : "s"} \xB7 ${x.wins} won \xB7 ${x.avgPct === null ? "" : (x.avgPct >= 0 ? "+" : "") + x.avgPct.toFixed(1) + "% of the account a trade"}</div><div class="row2">Backtest: ${h(BT[k])}</div></div>`;
+    }).join("");
+    const score = sm.score === null ? "" : `<div class="lvl"><div class="top1"><span class="name">Plan score ${sm.score}%</span><span class="streak">${sm.n} trades \xB7 90 days</span></div><div class="bar green"><i style="width:${Math.max(2, sm.score)}%"></i></div><div class="meta2">Share of your trades that came from BREAK or D20. Goal for 2027: 100%.</div></div>`;
+    const recent = trades.slice(-12).reverse().map((t) => `<div><div class="row1"><span><b>${h(disp(t.coin))}</b> ${h(t.side.toLowerCase())} <span class="row2">${h({ "OFF-PLAN": "off-plan", UNTAGGED: "hand trade" }[t.kind] || t.kind)}</span></span><span class="${t.net >= 0 ? "good" : "bad"}">${t.net >= 0 ? "+" : ""}${fmt$(t.net)}</span></div><div class="row2">${h(new Date(t.close).toLocaleDateString("en-CA", { month: "short", day: "numeric" }))}</div></div>`).join("");
+    const actions = S.log.slice(0, 8).map((l) => `<div><div class="row2">${h(l.t.replace("T", " ").slice(0, 16))}Z \xB7 ${h(l.kind)}</div>${h(l.text)}</div>`).join("");
+    const a = !S.fills ? `<div class="empty">${S.cfg.account ? "Reading your trades\u2026" : "Add your account in Setup."}</div>` : `${score}<h3>Live results by system</h3>${rows || `<div class="card thin">No closed trades in 90 days.</div>`}<button class="ghost" id="csv">Export trades (CSV) for your accountant</button>`;
+    const b2 = `${recent ? `<h3>Last closed trades</h3><div class="group">${recent}</div><div class="meta">Trades placed from this app or the server carry their system in the order. Anything else counts as a hand trade.</div>` : ""}${actions ? `<h3>App actions</h3><div class="group">${actions}</div>` : ""}`;
+    return { a, b: b2, stack: true };
   }
   var utc12 = (ms) => new Date(ms).toISOString().replace(/[-:T]/g, "").slice(0, 12);
   function pfmt(m, v) {
@@ -3870,13 +3970,19 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     return `<div class="lvl"><div class="top1"><span class="name">${h(name)}<small>Level ${i + 1} \xB7 ${G2.xp} XP</small></span><span class="streak">${naked ? "\u26A0\uFE0F set your stop" : G2.streak ? "\u{1F525} " + G2.streak + "-day streak" : "Start a streak"}</span></div>
     <div class="bar"><i style="width:${Math.max(2, pct).toFixed(1)}%"></i></div><div class="meta2">${next ? `${next[1] - G2.xp} XP to ${h(next[0])}` : "Top level. Stay locked in."} \xB7 XP comes from discipline, not size</div></div>`;
   }
+  function depositPlan(eq) {
+    const d = store.get("deposit", 500), m0 = monthsTo(eq, 1e5, d, 0), mh = monthsTo(eq, 1e5, d, 0.03);
+    const yr = (m) => m === null ? "not in 50 years" : m < 24 ? m + " months" : (m / 12).toFixed(1) + " years";
+    return `<div class="deposit"><label>Deposit a month $<input id="deposit" inputmode="numeric" value="${d}"></label>
+    <div class="meta2">To $100K: <b>${yr(m0)}</b> on deposits alone \xB7 <b>${yr(mh)}</b> if live trading makes 3% a month (about half the backtest)</div></div>`;
+  }
   function roadCard() {
     if (!S.snap) return "";
     const eq = S.snap.equity, steps = [1e3, 2500, 5e3, 1e4, 25e3, 5e4, 1e5];
     const next = steps.find((x) => x > eq) || 1e5, prev = [...steps].reverse().find((x) => x <= eq) || 0;
     const pct = Math.max(2, Math.min(100, (eq - prev) / (next - prev) * 100));
     return `<div class="lvl"><div class="top1"><span class="name" style="color:var(--good)">Road to $100K</span><span class="streak" style="color:var(--good)">${fmt$(eq, 0)}</span></div>
-    <div class="bar green"><i style="width:${pct.toFixed(1)}%"></i></div><div class="meta2">Next stop ${fmt$(next, 0)} \xB7 ${fmt$(Math.max(0, next - eq), 0)} to go \xB7 one clean trade at a time</div></div>`;
+    <div class="bar green"><i style="width:${pct.toFixed(1)}%"></i></div><div class="meta2">Next stop ${fmt$(next, 0)} \xB7 ${fmt$(Math.max(0, next - eq), 0)} to go \xB7 one clean trade at a time</div>${depositPlan(eq)}</div>`;
   }
   var SCANS_UTC = [3, 15, 19, 23];
   function nextScanAt(now = Date.now()) {
@@ -4035,6 +4141,27 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     if (sn) sn.addEventListener("click", () => runScan());
     const tn = $("trade-now");
     if (tn) tn.addEventListener("click", () => refreshTrade());
+    const cv = $("csv");
+    if (cv) cv.addEventListener("click", () => {
+      const tr = tradesFrom(S.fills || []);
+      summarize(tr, store.get("tags", []), null);
+      const url = URL.createObjectURL(new Blob([toCsv(tr)], { type: "text/csv" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `hyperliquid-trades-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+        a.remove();
+      }, 2e3);
+    });
+    const dp = $("deposit");
+    if (dp) dp.addEventListener("change", () => {
+      const v = Math.max(0, Number(dp.value) || 0);
+      store.set("deposit", v);
+      render();
+    });
     document.querySelectorAll("[data-hash]").forEach((b2) => b2.addEventListener("click", () => {
       location.hash = b2.dataset.hash;
     }));
@@ -4056,8 +4183,8 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
         S.snap = await S.hl.snapshot();
         S.stale = false;
         S.err = null;
-        const dp = dataProblem();
-        if (dp) throw new Error(dp);
+        const dp2 = dataProblem();
+        if (dp2) throw new Error(dp2);
         p = plan(S.hl, { kind: shown.kind, coin: shown.coin, side: shown.side, stop: shown.stop, price: S.ticket.price || null, riskPct: S.ticket.riskPct || S.cfg.risk, snap: S.snap });
         if (warningsFor(p).some((x) => x.block)) throw new Error("Something changed since you looked: a block is now on. Check the card again.");
         if (Math.abs(p.units - shown.units) / shown.units > 0.05 || Math.abs(p.entry - shown.entry) / shown.entry > 5e-3) throw new Error(`Price moved: size is now ${fmtN(p.units)} at ${fmtN(p.entry)}. Check it and tap again.`);
@@ -4071,6 +4198,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
         return;
       }
       p.snap = S.snap;
+      if (S.ticket && S.ticket.copy) p.tag = "COPY";
       const isLink = !!parseTicket(hash);
       const retire = (on) => {
         if (!isLink) return;
@@ -4083,6 +4211,11 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       S.busy = false;
       const fn = p.kind === "break" ? () => placeBreak(S.hl, p, opts) : p.kind === "d20" ? () => placeD20(S.hl, p, opts) : () => placeManual(S.hl, p, opts);
       await runSteps(`${p.kind} ${disp(p.coin)} ${p.side} ${fmtN(p.units)} stop ${fmtN(p.stop)}${opts.dryRun ? " (dry)" : ""}`, fn);
+      if (!opts.dryRun && S.result.ok) {
+        const tags = store.get("tags", []);
+        tags.unshift({ coin: p.coin, side: p.side, kind: S.ticket && S.ticket.copy ? "COPY" : { break: "BREAK", d20: "D20", manual: "OFF-PLAN" }[p.kind], t: Date.now() });
+        store.set("tags", tags.slice(0, 300));
+      }
       if (!opts.dryRun) {
         const r = S.result;
         const nothing = /Nothing was placed/.test(r.error || "") || r.steps.length > 0 && r.steps.every((x) => /Nothing was placed/.test(x.label));
