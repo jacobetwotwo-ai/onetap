@@ -256,6 +256,22 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
 button.link.more{display:block;margin:6px 0 0 auto;padding:6px 0 0;font-size:15px}
 button.link.back{display:block;padding:2px 0 8px;font-size:16px}
 
+.ladder{margin:12px 0 10px}
+.ladder .trk{position:relative;height:10px;border-radius:99px;background:linear-gradient(90deg,rgba(255,92,77,.35) 0 var(--e),rgba(51,209,122,.3) var(--e) 100%)}
+.ladder .tick{position:absolute;left:var(--e);top:-4px;width:2px;height:18px;margin-left:-1px;background:var(--ink2);border-radius:2px}
+.ladder .dot{position:absolute;left:var(--n);top:50%;width:16px;height:16px;border-radius:50%;transform:translate(-50%,-50%);background:var(--good);border:3px solid var(--panel);box-shadow:0 0 0 1px rgba(255,255,255,.15)}.ladder .dot.dn{background:var(--bad)}
+.ladder .lab{display:flex;justify-content:space-between;gap:8px;font:500 12.5px var(--body);color:var(--muted);margin-top:8px}.ladder .lab b{color:var(--ink2);font-weight:600}
+.ladder .now{font:500 13.5px var(--body);color:var(--muted);margin-top:4px}.ladder .now b{color:var(--ink)}.ladder .now b.good{color:var(--good)}.ladder .now b.bad{color:var(--bad)}
+.mcall{margin:8px 0;padding:11px 13px;border-radius:14px;background:var(--panel2);border-left:4px solid var(--good);font-size:14.5px}
+.mcall.act{border-left-color:var(--bad)}.mcall.tighten{border-left-color:var(--warn)}.mcall .row1{align-items:flex-start;gap:8px}.mcall .decide{margin-top:8px}
+details.health>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:baseline;gap:8px}details.health>summary::-webkit-details-marker{display:none}
+details.health .hr{color:var(--accent);font:600 13.5px var(--body);white-space:nowrap}details.health[open]>summary{margin-bottom:2px}
+.card .fold{margin:8px 0 0}.card .fold>summary{background:var(--panel2);box-shadow:none;padding:12px 14px;font-size:14.5px}
+.card .fold .acts{margin-bottom:8px}
+button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
+.pords{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}.pords .row1{padding:5px 0;font-size:14.5px;align-items:center}.pords .link{padding:2px 0;font-size:14.5px}
+.mcall .row1>span:first-child{min-width:0}.mcall .tag{flex:none;font-size:11px}
+
 </style>
 </head>
 <body>
@@ -2704,7 +2720,7 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
     out.push({ label: `market entry filled ${got} at ${f.avgPx}`, res: r });
     if (st.error) await ensureStop(hl, p.coin, p.side, p.stop, f.totalSz, out, opts, `stop child rejected (${st.error})`);
     else if (got !== want) await ensureStop(hl, p.coin, p.side, p.stop, f.totalSz, out, opts, `partial fill ${got} of ${want}, the attached stop was dropped`);
-    else if (!st.resting && !st.filled) await ensureStop(hl, p.coin, p.side, p.stop, f.totalSz, out, opts, `stop child status unclear (${st.other || "unknown"})`);
+    else if (!st.resting && !st.filled && !/^waitingFor/i.test(st.other || "")) await ensureStop(hl, p.coin, p.side, p.stop, f.totalSz, out, opts, `stop child status unclear (${st.other || "unknown"})`);
     else out.push({ label: `stop ${px(hl, p.coin, p.stop)} attached`, ok: true });
     return f;
   }
@@ -2781,20 +2797,32 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
     if (pos && (p.side === "LONG" && pos.szi > 0 || p.side === "SHORT" && pos.szi < 0)) await ensureStop(hl, p.coin, p.side, p.stop, Math.abs(pos.szi), out, opts, `stop child rejected and the entry had filled (${cs.error})`);
     else out.push({ label: `stop child rejected (${why}) and the entry could NOT be cancelled (${cs.error}). CHECK STATUS AND SET THE STOP BY HAND if it filled.`, error: cs.error });
   }
+  function tpOrders(snap, coin) {
+    return snap.orders.filter((o) => o.coin === coin && o.trig && o.ro && /take profit/i.test(o.type || ""));
+  }
+  function tpWire(hl, coin, side, target, units) {
+    const isBuy = side === "SHORT";
+    return orderWire({ assetId: hl.asset(coin).id, isBuy, px: px(hl, coin, target * (isBuy ? 1 + STOP_SLIP : 1 - STOP_SLIP)), sz: sz(hl, coin, units), reduceOnly: true, type: { trigger: { isMarket: true, triggerPx: px(hl, coin, target), tpsl: "tp" } } });
+  }
+  async function setTarget(hl, { coin, target, snap }, opts = {}) {
+    const pos = position(snap, coin);
+    const side = pos.szi > 0 ? "LONG" : "SHORT";
+    const out = [], mid = snap.mids[coin];
+    if (mid > 0 && (side === "LONG" ? target <= mid : target >= mid)) throw fail(`target ${px(hl, coin, target)} is not past the current price. Nothing was changed.`, out);
+    const res = await sendKeep(hl, orderAction([tpWire(hl, coin, side, target, Math.abs(pos.szi))], "positionTpsl"), opts, out);
+    const st = statusAt(res, 0);
+    if (res.status !== "dry" && st.error) throw fail(`target rejected: ${st.error}. Nothing was changed.`, out);
+    out.push({ label: `target ${px(hl, coin, target)} on the full position`, res });
+    await cancelTolerant(hl, coin, tpOrders(snap, coin).map((o) => o.oid), out, opts, "old target cancelled");
+    return out;
+  }
   async function attachTarget(hl, p, f, out, opts) {
-    const isBuy = p.side === "SHORT", fillPx = Number(f.avgPx);
+    const fillPx = Number(f.avgPx);
     if (p.side === "LONG" ? p.target <= fillPx : p.target >= fillPx) {
       out.push({ label: `target ${px(hl, p.coin, p.target)} skipped: price is already past it`, warn: true });
       return;
     }
-    const tp = orderWire({
-      assetId: hl.asset(p.coin).id,
-      isBuy,
-      px: px(hl, p.coin, p.target * (isBuy ? 1 + STOP_SLIP : 1 - STOP_SLIP)),
-      sz: sz(hl, p.coin, f.totalSz),
-      reduceOnly: true,
-      type: { trigger: { isMarket: true, triggerPx: px(hl, p.coin, p.target), tpsl: "tp" } }
-    });
+    const tp = tpWire(hl, p.coin, p.side, p.target, f.totalSz);
     try {
       const r = await hl.send(orderAction([tp], "positionTpsl"), opts);
       const st = statusAt(r, 0);
@@ -3196,23 +3224,27 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
     overtrade: { t: "The most active traders earn the least. Of people who day-traded futures in Brazil for 300 days or more, 97% lost money.", s: "Barber and Odean (2000); Chague, De-Losso and Giovannetti (2019)" }
   };
   var mkt = (coin) => Object.keys(MARKETS).find((k) => MARKETS[k] === coin) || null;
-  function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set(), orders = [], localDisc = /* @__PURE__ */ new Set()) {
+  function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set(), orders = [], localDisc2 = /* @__PURE__ */ new Set(), fillTags2 = {}) {
     const side = p.szi > 0 ? "LONG" : "SHORT";
-    if (localDisc.has(p.coin) || (orders || []).some((o) => o.coin === p.coin && o.trig && o.ro && cloidTag(o.cloid) === "DISC")) return { kind: "DISCRETION", m: mkt(p.coin) };
+    if (localDisc2.has(p.coin) || (orders || []).some((o) => o.coin === p.coin && o.trig && o.ro && cloidTag(o.cloid) === "DISC")) return { kind: "DISCRETION", m: mkt(p.coin) };
     const m = (mentorRows || []).find((r) => r.coin === p.coin && r.side === side);
     const k = mkt(p.coin);
+    const ft = fillTags2[p.coin];
+    if (ft === "COPY") return { kind: "COPY", m: k, mentor: m ? m.who : null, mentorSl: m ? m.hisSl || null : null };
+    if (ft === "BREAK" || ft === "D20") return { kind: ft, m: k };
+    if (ft === "MANUAL") return { kind: "OFF-PLAN", m: k };
     if (m && !systemTickets.has(p.coin + ":" + side)) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
     if (k && BREAK_MKTS.includes(k)) return { kind: "BREAK", m: k };
     if (k && D20_MKTS.includes(k)) return { kind: "D20", m: k, mentor: m ? m.who : null };
     if (m) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
     return { kind: "OFF-PLAN", m: k };
   }
-  function recommend({ positions, orders, mids, equity, stopFor: stopFor2, mentorRows = [], scanItems = [], systemTickets = /* @__PURE__ */ new Set(), localDisc = /* @__PURE__ */ new Set(), swing = () => null }) {
+  function recommend({ positions, orders, mids, equity, stopFor: stopFor2, mentorRows = [], scanItems = [], systemTickets = /* @__PURE__ */ new Set(), localDisc: localDisc2 = /* @__PURE__ */ new Set(), fillTags: fillTags2 = {}, mentorsRead = false, swing = () => null }) {
     const out = [];
     let heat = 0;
     for (const p of positions) {
       const side = p.szi > 0 ? "LONG" : "SHORT", size = Math.abs(p.szi), mid = mids[p.coin] ?? p.entry;
-      const K = kindOf(p, mentorRows, systemTickets, orders, localDisc), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : K.kind === "COPY" ? CAP_COPY : K.kind === "DISCRETION" ? CAP_DISC : CAP_OFF;
+      const K = kindOf(p, mentorRows, systemTickets, orders, localDisc2, fillTags2), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : K.kind === "COPY" ? CAP_COPY : K.kind === "DISCRETION" ? CAP_DISC : CAP_OFF;
       const st = stopFor2(p.coin);
       const risk = st === null ? p.liq ? Math.abs(p.entry - p.liq) * size : Math.abs(p.pv) : Math.max(0, (side === "LONG" ? p.entry - st : st - p.entry) * size);
       heat += risk;
@@ -3223,7 +3255,7 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
         continue;
       }
       const liqFirst = p.liq && (side === "LONG" ? p.liq > st : p.liq < st);
-      if (rp > cap + 0.25) {
+      if (rp > Math.max(cap + 0.25, cap * 1.1)) {
         const cut = size * (1 - cap / rp);
         out.push({ ...base, level: "act", title: `Risk ${rp.toFixed(1)}%, cap is ${cap}%`, detail: `Cut ${fmtU(cut)} of ${fmtU(size)} to bring the loss at the stop to ${cap}% of the account.${liqFirst ? " Liquidation also sits before your stop now." : ""}`, ev: [...K.kind === "OFF-PLAN" ? ["guard"] : [], "sizing", "ourRisk", ...liqFirst ? ["liq"] : []], btn: { q: "cut", units: cut, label: `Cut ${fmtU(cut)}` } });
       } else if (liqFirst) {
@@ -3248,6 +3280,9 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
         else out.push({ ...base, level: "hold", title: "Hold. No stop move, no partial", detail: "D20 is out only on a daily close beyond the 10-day extreme, or the stop.", ev: ["d20", "trend"] });
       } else if (K.kind === "DISCRETION") {
         out.push({ ...base, level: "hold", title: "Your call: discretion trade", detail: "You overrode the off-plan rules for this one. Stop stays, risk 5% or less; the Stats tab scores how your calls do.", ev: ["discretion"] });
+      } else if (K.kind === "COPY" && !K.mentor) {
+        if (mentorsRead) out.push({ ...base, level: "act", title: "The mentor is out of this trade", detail: "You copied it and he has closed. The copy rule is out when he's out.", ev: ["copy"], btn: { q: "close", label: "Close all" } });
+        else out.push({ ...base, level: "hold", title: "Copy trade: mentors not read yet", detail: "Open Trade to read the mentors. Close when he closes; keep risk at 5% or less.", ev: ["copy"] });
       } else if (K.kind === "COPY") {
         out.push({ ...base, level: "hold", title: `Hold while ${K.mentor} holds`, detail: `Close when ${K.mentor} closes; the scan tells you. Keep risk at 5% or less.`, ev: ["copy"] });
       } else {
@@ -3255,7 +3290,7 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
       }
     }
     for (const s of ["LONG", "SHORT"]) {
-      const d = positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === s && kindOf(p, mentorRows, systemTickets, orders, localDisc).kind === "D20");
+      const d = positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === s && kindOf(p, mentorRows, systemTickets, orders, localDisc2, fillTags2).kind === "D20");
       if (d.length > D20_SAME_DIR) out.unshift({ coin: null, level: "tighten", title: `${d.length} D20 ${s.toLowerCase()}s open, the tested cap is ${D20_SAME_DIR}`, detail: "Take no new D20 trade this direction. Let the exits bring it back under the cap.", ev: ["corr"] });
     }
     const hp = heat / equity * 100;
@@ -3384,6 +3419,15 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
         if (end !== 0) open[f.coin] = { coin: f.coin, side: end > 0 ? "LONG" : "SHORT", open: f.time, pnl: 0, fees: 0, size: Math.abs(end), cloid: f.cloid || null };
       }
     }
+    return out;
+  }
+  function entryTags(fills) {
+    const at = {}, out = {};
+    for (const f of fills || []) if (Number(f.startPosition) === 0 && /^Open/.test(f.dir || "") && (!at[f.coin] || f.time > at[f.coin])) {
+      at[f.coin] = f.time;
+      out[f.coin] = cloidTag(f.cloid);
+    }
+    for (const c in out) if (!out[c] || out[c] === "DISC") delete out[c];
     return out;
   }
   function tagTrade(t, tags = []) {
@@ -3730,7 +3774,10 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
       S.stale = false;
       dayCheck();
       if ((!S.fills || Date.now() - (S.fillsAt || 0) > 6e5) && !S.fillsLoading) loadFills();
-      else gameSync();
+      else {
+        gameSync();
+        loadMentors();
+      }
     } catch (e) {
       S.err = String(e.message || e);
       S.stale = true;
@@ -3864,7 +3911,7 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
   }
   function typing() {
     const a = document.activeElement;
-    return !!(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) || !!pending || [...document.querySelectorAll('[id^="ms-"],[id^="ct-"]')].some((el) => el.value);
+    return !!(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) || !!pending || [...document.querySelectorAll('[id^="ms-"],[id^="ct-"],[id^="tg-"]')].some((el) => el.value);
   }
   function cols(v) {
     if (typeof v === "string") return `<div class="cols"><section class="col">${v}</section></div>`;
@@ -3897,12 +3944,12 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
   function sideChip(side) {
     return `<span class="side ${side.toLowerCase()}">${side}</span>`;
   }
-  function posCard(p, extra = "") {
+  function posCard(p, extra = "", slim = false) {
     const s = S.snap, side = p.szi > 0 ? "LONG" : "SHORT", mark = s.mids[p.coin], st = stopFor(p.coin), risk = riskAt(p);
     const roe = p.lev && p.entry ? p.upnl / (Math.abs(p.szi) * p.entry / p.lev) * 100 : null;
     return `<div class="card rings ${p.upnl >= 0 ? "up" : "dn"}"><div class="row1"><span class="coin">${h(disp(p.coin))} ${sideChip(side)}</span><span class="pnlbig ${p.upnl >= 0 ? "good" : "bad"}">${roe === null ? (p.upnl >= 0 ? "+" : "") + fmt$(p.upnl) : (roe >= 0 ? "+" : "\u2212") + Math.abs(roe).toFixed(1) + "%"}${roe === null ? "" : `<small>${p.upnl >= 0 ? "+" : ""}${fmt$(p.upnl)} on margin</small>`}</span></div>
-    <div class="row2">UNITS ${fmtN(Math.abs(p.szi))} \xB7 in ${fmtN(p.entry)} \xB7 now ${mark ? fmtN(mark) : "?"}${p.lev ? " \xB7 " + p.lev + "x " + (p.isCross ? "cross" : "isolated") : ""}</div>
-    <div class="row2">${st !== null ? `Stop ${fmtN(st)} \xB7 risk ${fmt$(risk)} (${(risk / s.equity * 100).toFixed(1)}%)` : `<span class="bad"><b>NO STOP</b> \xB7 risk to liquidation ${fmt$(risk)}</span>`}</div>${extra}</div>`;
+    ${slim ? `<div class="row2">UNITS ${fmtN(Math.abs(p.szi))}${p.lev ? " \xB7 " + p.lev + "x " + (p.isCross ? "cross" : "isolated") : ""}${st !== null ? ` \xB7 risk ${fmt$(risk)} (${(risk / s.equity * 100).toFixed(1)}%)` : ""}</div>` : `<div class="row2">UNITS ${fmtN(Math.abs(p.szi))} \xB7 in ${fmtN(p.entry)} \xB7 now ${mark ? fmtN(mark) : "?"}${p.lev ? " \xB7 " + p.lev + "x " + (p.isCross ? "cross" : "isolated") : ""}</div>
+    <div class="row2">${st !== null ? `Stop ${fmtN(st)} \xB7 risk ${fmt$(risk)} (${(risk / s.equity * 100).toFixed(1)}%)` : `<span class="bad"><b>NO STOP</b> \xB7 risk to liquidation ${fmt$(risk)}</span>`}</div>`}${extra}</div>`;
   }
   function orderRow(o, action = "") {
     return `<div class="row1"><span>${h(disp(o.coin))} <b>${o.side === "B" ? "buy" : "sell"} ${fmtN(o.sz)}</b> \xB7 ${h(o.type || "Limit")} ${o.trig ? fmtN(o.tpx) : fmtN(o.px)}${o.ro ? " \xB7 reduce only" : ""}</span>${action}</div>`;
@@ -4058,6 +4105,42 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
   }
   var BACK_HOME = `<button class="link back" data-go="status">\u2039 Home</button>`;
   var BACK_TRADE = `<button class="link back" data-go="ticket">\u2039 Trade</button>`;
+  function ladder(p) {
+    const side = p.szi > 0 ? "LONG" : "SHORT", dir = side === "LONG" ? 1 : -1, st = stopFor(p.coin), mark = S.snap.mids[p.coin] ?? p.entry;
+    if (st === null) return `<div class="note bad"><div><b>No stop set.</b>Set one under More before anything else.</div></div>`;
+    const tps = tpOrders(S.snap, p.coin).map((o) => o.tpx).filter((x) => (x - mark) * dir > 0), tp = tps.length ? dir > 0 ? Math.min(...tps) : Math.max(...tps) : null;
+    const locked = (st - p.entry) * dir >= 0, R = Math.abs(p.entry - st);
+    const span = tp ? Math.abs(tp - st) : Math.max(4 * R, 1.3 * Math.abs(mark - st), Math.abs(mark - st) + 1e-9);
+    const at = (x) => Math.max(0, Math.min(100, (x - st) * dir / span * 100)).toFixed(1) + "%";
+    const nowR = !locked && R > 0 ? (mark - p.entry) * dir / R : null, up = (mark - p.entry) * dir >= 0;
+    return `<div class="ladder" style="--e:${at(p.entry)};--n:${at(mark)}"><div class="trk"><i class="tick"></i><i class="dot ${up ? "" : "dn"}"></i></div>
+    <div class="lab"><span>Stop <b>${fmtN(st)}</b></span><span>In <b>${fmtN(p.entry)}</b></span><span>${tp ? `Target <b>${fmtN(tp)}</b>` : "No target"}</span></div>
+    <div class="now">Now <b>${fmtN(mark)}</b>${nowR !== null ? ` \xB7 <b class="${up ? "good" : "bad"}">${nowR >= 0 ? "+" : "\u2212"}${Math.abs(nowR).toFixed(1)}R</b>` : " \xB7 stop is at or past your entry"}${tp && !locked && R > 0 ? ` \xB7 target pays ${(Math.abs(tp - p.entry) / R).toFixed(1)}R` : ""}</div></div>`;
+  }
+  function mcall(p, recs) {
+    const mine = (recs || []).filter((r2) => r2.coin === p.coin), act = mine.find((r2) => r2.level !== "hold"), r = act || mine[0];
+    if (!r) return "";
+    const kind = r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : "";
+    if (!act) return `<div class="mcall hold"><div class="row1"><span><b>Coach:</b> ${h(r.title)}</span>${kind}</div></div>`;
+    return `<div class="mcall ${act.level}"><div class="row1"><span><b>Coach:</b> ${h(act.title)}</span>${kind}</div><div class="row2">${h(act.detail)}</div>${recButton(act) ? `<div class="decide solo">${recButton(act)}</div>` : ""}</div>`;
+  }
+  function remark(p) {
+    const st = stopFor(p.coin);
+    if (st === null || !localDisc().has(p.coin) || keyProblem()) return "";
+    if (S.snap.orders.some((o) => o.coin === p.coin && o.trig && o.ro && cloidTag(o.cloid) === "DISC")) return "";
+    return `<div class="mcall tighten"><div class="row1"><span><b>The server can't see this is your call.</b></span></div><div class="row2">The stop was moved outside this app, which dropped the mark. One tap puts the same stop back with the mark on it.</div>
+    <div class="decide solo"><button class="quick yes" data-act="remark" data-coin="${h(p.coin)}">\u2713 ${S.cfg.dry ? "Dry run: " : ""}Mark as my call again<small>same stop ${fmtN(st)}, nothing else changes</small></button></div></div>`;
+  }
+  function posOrders(p) {
+    const os = S.snap.orders.filter((o) => o.coin === p.coin);
+    if (!os.length) return "";
+    const seen = {}, name = (o) => o.trig ? /take profit/i.test(o.type || "") ? "Target" : "Stop" : o.ro ? "Take some off" : o.side === "B" ? "Buy" : "Sell";
+    return `<div class="pords">${os.map((o) => {
+      const key = name(o) + (o.trig ? o.tpx : o.px) + ":" + o.sz, dup = seen[key];
+      seen[key] = true;
+      return `<div class="row1"><span>${name(o)} <b>${fmtN(o.trig ? o.tpx : o.px)}</b> <span class="row2">${fmtN(o.sz)} units${dup ? ' \xB7 <b class="bad">duplicate, safe to cancel</b>' : ""}</span></span><button class="link" data-act="cancel" data-coin="${h(o.coin)}" data-oid="${o.oid}">Cancel</button></div>`;
+    }).join("")}</div>`;
+  }
   function vManage() {
     if (S.result) return vResult("manage");
     const s = S.snap;
@@ -4066,6 +4149,7 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
       const f = S.prefill;
       S.prefill = null;
       const has = s.positions.some((p) => p.coin === f.coin);
+      FOLDS["more-" + f.coin] = true;
       setTimeout(() => {
         if (!has) {
           alertNote(`No ${disp(f.coin)} position is open.`);
@@ -4084,14 +4168,19 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
     }
     if (!s.positions.length && !s.orders.length) return `${BACK_HOME}<div class="empty">Nothing open.</div>`;
     if (!S.fills) loadFills();
-    const a = s.positions.map((p) => posCard(p, `
-      ${healthBlock(p)}
-      ${quickRow(p)}
-      <div class="acts" style="margin-top:6px"><input id="ms-${h(p.coin)}" inputmode="decimal" placeholder="New stop"><button data-act="stop" data-coin="${h(p.coin)}">Move stop</button></div>
-      <div class="acts"><input id="ct-${h(p.coin)}" inputmode="decimal" placeholder="Price, blank = market"><button data-act="third" data-coin="${h(p.coin)}">Close a third</button></div>
-      <div class="acts"><button class="danger" data-act="close" data-coin="${h(p.coin)}">Close all ${h(disp(p.coin))}</button></div>`)).join("");
-    const b2 = s.orders.length ? `<h3>Open orders</h3><div class="group">${s.orders.map((o) => orderRow(o, `<button class="link" data-act="cancel" data-coin="${h(o.coin)}" data-oid="${o.oid}">Cancel</button>`)).join("")}</div>` : "";
-    return { top: BACK_HOME, a: a || `<div class="empty">No position.</div>`, b: b2, stack: true };
+    const recs = coachRecs();
+    const cards = s.positions.map((p) => posCard(p, `
+      ${ladder(p)}${mcall(p, recs)}${remark(p)}${healthBlock(p)}${quickRow(p)}
+      ${fold("more-" + p.coin, "More \xB7 move stop, target, close", `
+        <div class="acts"><input id="ms-${h(p.coin)}" inputmode="decimal" placeholder="New stop"><button data-act="stop" data-coin="${h(p.coin)}">Move stop</button></div>
+        <div class="acts"><input id="tg-${h(p.coin)}" inputmode="decimal" placeholder="Target price"><button data-act="target" data-coin="${h(p.coin)}">Set target</button></div>
+        <div class="acts"><input id="ct-${h(p.coin)}" inputmode="decimal" placeholder="Price, blank = market"><button data-act="third" data-coin="${h(p.coin)}">Close a third</button></div>
+        <button class="danger wide" data-act="close" data-coin="${h(p.coin)}">Close all ${h(disp(p.coin))}</button>`)}
+      ${posOrders(p)}`, true));
+    const held = new Set(s.positions.map((p) => p.coin)), loose = s.orders.filter((o) => !held.has(o.coin));
+    const waiting = loose.length ? `<h3>Waiting orders</h3><div class="group">${loose.map((o) => orderRow(o, `<button class="link" data-act="cancel" data-coin="${h(o.coin)}" data-oid="${o.oid}">Cancel</button>`)).join("")}</div>` : "";
+    const wide = window.innerWidth >= 600 && cards.length > 1;
+    return { top: BACK_HOME, a: (wide ? cards.filter((_, k) => k % 2 === 0) : cards).join("") || `<div class="empty">No position.</div>`, b: (wide ? cards.filter((_, k) => k % 2 === 1).join("") : "") + waiting, stack: true };
   }
   var HC = {};
   async function loadHealth(coin) {
@@ -4115,10 +4204,11 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
     if (!hc || hc.loading) return `<div class="health"><div class="row2">Reading the chart structure\u2026</div></div>`;
     if (hc.error) return `<div class="health"><div class="row2">Trade read: ${h(hc.error)}</div></div>`;
     const side = p.szi > 0 ? "LONG" : "SHORT", mark = S.snap.mids[p.coin] ?? p.entry;
-    const r = tradeHealth({ side, entry: p.entry, mark, stop: stopFor(p.coin), c4: hc.c4, d: hc.d, opened: openedAt(S.fills, p.coin), kind: kindOf(p, S.mentors ? S.mentors.rows : []).kind });
+    const r = tradeHealth({ side, entry: p.entry, mark, stop: stopFor(p.coin), c4: hc.c4, d: hc.d, opened: openedAt(S.fills, p.coin), kind: kindOf(p, S.mentors ? S.mentors.rows : [], /* @__PURE__ */ new Set(), S.snap.orders, localDisc(), fillTags()).kind });
     const mark2 = (ok) => ok === true ? `<i class="ok">\u2713</i>` : ok === false ? `<i class="no">\u2717</i>` : `<i class="mid">\u2022</i>`;
-    return `<div class="health ${r.tone}"><div class="row1"><span class="hv">Trade read: ${h(r.verdict)}</span>${r.nowR !== null ? `<span class="hr">${r.nowR >= 0 ? "+" : ""}${r.nowR.toFixed(1)}R</span>` : ""}</div>
-    <ul>${r.points.map((x) => `<li>${mark2(x.ok)}${h(x.text)}</li>`).join("")}</ul><div class="row2">${h(r.rule)} This read explains the trade; the rules decide the exit.</div></div>`;
+    const id = "read-" + p.coin;
+    return `<details class="health ${r.tone}" data-fold="${h(id)}" ${FOLDS[id] ? "open" : ""}><summary><span class="hv">${h(r.verdict)}</span><span class="hr">${r.nowR !== null ? (r.nowR >= 0 ? "+" : "\u2212") + Math.abs(r.nowR).toFixed(1) + "R \xB7 " : ""}why</span></summary>
+    <ul>${r.points.map((x) => `<li>${mark2(x.ok)}${h(x.text)}</li>`).join("")}</ul><div class="row2">${h(r.rule)} This read explains the trade; the rules decide the exit.</div></details>`;
   }
   var SW = {};
   function quickRow(p) {
@@ -4184,6 +4274,7 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
     } finally {
       S.fillsLoading = false;
       gameSync();
+      loadMentors();
       if (["log", "manage", "status"].includes(route()) && !typing()) render();
     }
   }
@@ -4381,11 +4472,34 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
     const a = `${top}<h3>Tickets</h3>${tickets || `<div class="card thin">No ticket right now.</div>`}${ready ? `<h3>Get ready</h3>${ready}` : ""}${exits ? `<h3>Exits</h3>${exits}` : ""}${skips ? `<h3>Skipped</h3><div class="group">${skips}</div>` : ""}`;
     return { top: BACK_TRADE, a, b: `${scanWatch(sc)}${scanNote()}`, stack: true };
   }
+  async function loadMentors() {
+    if (S.mentorsLoading || !S.snap || !S.hl) return;
+    const tags = fillTags();
+    if (!S.snap.positions.some((p) => tags[p.coin] === "COPY")) return;
+    if (S.mentors && Date.now() - S.mentors.at < 15 * 6e4) return;
+    S.mentorsLoading = true;
+    try {
+      S.mentors = await readMentors(S.hl);
+    } catch (e) {
+      S.mentors = { at: Date.now(), error: String(e.message || e), people: [], rows: [] };
+    } finally {
+      S.mentorsLoading = false;
+      GS = {};
+      if (["status", "manage"].includes(route()) && !typing() && !S.busy && !S.result) render();
+    }
+  }
+  function fillTags() {
+    return entryTags(S.fills);
+  }
+  function localDisc() {
+    const s = S.snap;
+    return new Set(store.get("tags", []).filter((g) => g.kind === "DISCRETION" && s.positions.some((p) => p.coin === g.coin && (p.szi > 0 ? "LONG" : "SHORT") === g.side && Math.abs(p.entry - g.entry) / g.entry < 0.02)).map((g) => g.coin));
+  }
   function coachRecs() {
     if (!S.snap || !S.hl || !S.meta) return null;
     const s = S.snap;
     const tick = new Set((S.scan ? S.scan.items : []).filter((x) => x.kind === "ticket").map((x) => MARKETS[x.mkt] + ":" + x.side));
-    const disc = new Set(store.get("tags", []).filter((g) => g.kind === "DISCRETION" && s.positions.some((p) => p.coin === g.coin && (p.szi > 0 ? "LONG" : "SHORT") === g.side && Math.abs(p.entry - g.entry) / g.entry < 0.02)).map((g) => g.coin));
+    const disc = localDisc();
     return recommend({
       positions: s.positions,
       orders: s.orders,
@@ -4396,6 +4510,8 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
       scanItems: S.scan ? S.scan.items : [],
       systemTickets: tick,
       localDisc: disc,
+      fillTags: fillTags(),
+      mentorsRead: !!S.mentors && !S.mentors.error && S.mentors.people.every((x) => !x.error),
       swing: (c) => {
         const sw = SW[c];
         if (!sw) {
@@ -4407,15 +4523,17 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
       }
     });
   }
+  function recButton(r) {
+    if (!r.btn || keyProblem()) return "";
+    const A = r.coin && S.hl.assets[r.coin], rp = (v) => Number(roundPrice(v, A ? A.szDecimals : 2)), dry = S.cfg.dry ? "Dry run: " : "";
+    const b2 = r.btn, sub = b2.q === "close" ? "tap twice" : b2.q === "cut" ? "at market, reduce only" : `${b2.q === "third" ? "limit " : "stop "}${fmtN(rp(b2.price))}`;
+    const attrs = b2.q === "close" ? `data-act="close"` : b2.q === "cut" ? `data-quick="cut" data-units="${b2.units}" data-price="0"` : `data-quick="${b2.q}" data-price="${rp(b2.price)}"`;
+    return `<button class="quick yes ${b2.q === "close" ? "danger" : ""}" ${attrs} data-coin="${h(r.coin)}" data-decide="yes" data-rec="${h(r.title)}">\u2713 ${dry}${h(b2.label)}<small>${h(sub)}</small></button>`;
+  }
   function recCard(r) {
     const A = r.coin && S.hl.assets[r.coin], rp = (v) => Number(roundPrice(v, A ? A.szDecimals : 2));
     const dry = S.cfg.dry ? "Dry run: " : "", id = "rec-" + Math.abs(hashStr((r.coin || "") + r.title)).toString(36);
-    let yes = "";
-    if (r.btn && !keyProblem()) {
-      const b2 = r.btn, sub = b2.q === "close" ? "tap twice" : b2.q === "cut" ? "at market, reduce only" : `${b2.q === "third" ? "limit " : "stop "}${fmtN(rp(b2.price))}`;
-      const attrs = b2.q === "close" ? `data-act="close"` : b2.q === "cut" ? `data-quick="cut" data-units="${b2.units}" data-price="0"` : `data-quick="${b2.q}" data-price="${rp(b2.price)}"`;
-      yes = `<button class="quick yes ${b2.q === "close" ? "danger" : ""}" ${attrs} data-coin="${h(r.coin)}" data-decide="yes" data-rec="${h(r.title)}">\u2713 ${dry}${h(b2.label)}<small>${h(sub)}</small></button>`;
-    }
+    const yes = recButton(r);
     const safety = /^Set a stop now|^Liquidation|cap is 5%/.test(r.title) || r.coin === null;
     const no = yes && !safety && r.kind !== "DISCRETION" ? `<button class="quick no" data-decide="no" data-target="${id}">\u2717 My call<small>say why</small></button>` : "";
     const ov = OV[id] || {};
@@ -4429,7 +4547,7 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.14.2";
+  var APP_V = "0.15.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -5025,6 +5143,25 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
         }
         if (!confirmBox(`Move ${disp(coin)} stop to ${fmtN(v)}?`)) return;
         await runSteps(`stop ${disp(coin)} ${v}${opts.dryRun ? " (dry)" : ""}`, () => moveStop(S.hl, { coin, newStop: v, snap: S.snap }, opts));
+      }
+      if (act === "remark") {
+        const st = stopFor(coin);
+        if (st === null) return;
+        await runSteps(`disc ${disp(coin)}${opts.dryRun ? " (dry)" : ""}`, () => moveStop(S.hl, { coin, newStop: st, snap: S.snap, tag: "DISC" }, opts));
+      }
+      if (act === "target") {
+        const v = Number($("tg-" + coin).value);
+        if (!(v > 0)) {
+          alertNote("Type the target price first.");
+          return;
+        }
+        const pos = S.snap.positions.find((p) => p.coin === coin), mid = S.snap.mids[coin];
+        if (pos.szi > 0 ? v <= mid : v >= mid) {
+          alertNote("A target has to be past the current price, on the winning side.");
+          return;
+        }
+        if (!confirmBox(`Set ${disp(coin)} target to ${fmtN(v)} on the whole position?`)) return;
+        await runSteps(`target ${disp(coin)} ${v}${opts.dryRun ? " (dry)" : ""}`, () => setTarget(S.hl, { coin, target: v, snap: S.snap }, opts));
       }
       if (act === "third") {
         const v = Number($("ct-" + coin).value) || null;
