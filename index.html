@@ -194,6 +194,25 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
 .rec .hint{font-size:12px;color:var(--muted);text-align:center;margin-top:2px}
 .ver{opacity:.55;font-size:12px}.ovr-msg{font:600 14px var(--body);color:var(--warn);margin:-2px 0 8px}
 
+.pc{display:grid;grid-template-columns:64px 1fr;gap:12px;align-items:center;cursor:pointer}
+.ovr{width:64px;height:64px;border-radius:16px;display:grid;place-content:center;text-align:center;background:linear-gradient(160deg,#ffd36b,#f4b73a 55%,#c98a1c);color:#1a1205;box-shadow:0 4px 14px rgba(244,183,58,.25)}
+.ovr b{font:800 28px/1 var(--display)}.ovr span{font:700 10px var(--body);letter-spacing:1.2px;margin-top:2px}
+.pcb{display:flex;flex-direction:column;gap:8px;min-width:0}
+.skill{display:grid;grid-template-columns:112px 1fr 28px;gap:10px;align-items:center}
+.skill .k{font:600 14.5px/1.15 var(--body);color:var(--ink2)}.skill .k small{display:block;font:500 11px var(--body);color:var(--muted)}
+.skill .n{font:800 17px var(--display);text-align:right;color:var(--accent)}
+.pay .big{font:800 36px/1 var(--display)}
+.mis{display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:start;padding:9px 0;border-top:1px solid var(--line)}.mis:first-child{border-top:0;padding-top:0}
+.mis .st{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:700 13px var(--body);border:2px solid var(--muted);color:var(--muted);margin-top:1px}
+.mis.done .st{background:var(--good);border-color:var(--good);color:#06240f}.mis.failed .st{border-color:var(--bad);color:var(--bad)}.mis.failed b{color:var(--muted)}
+.mis .xp{font:700 13px var(--body);color:var(--accent);white-space:nowrap}.mis.failed .xp{color:var(--muted);text-decoration:line-through}
+.badges{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.badge{background:var(--panel);border-radius:14px;padding:10px 6px;text-align:center;border:1px solid var(--line)}
+.badge .ic{font-size:22px;line-height:1}.badge .nm{font:700 12.5px var(--body);margin-top:5px}.badge .hw{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.25}
+.badge.got{border-color:rgba(244,183,58,.5);background:linear-gradient(160deg,#241c0c,#131a24)}.badge.got .nm{color:var(--accent)}
+.badge:not(.got) .ic{filter:grayscale(1);opacity:.35}
+.pc .top1{flex-wrap:wrap;row-gap:4px}.pc .name small{white-space:nowrap}
+
 </style>
 </head>
 <body>
@@ -3330,6 +3349,89 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     return rows.map((r) => r.join(",")).join("\n");
   }
 
+  // src/game.js
+  var TZ = "America/Edmonton";
+  var dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ });
+  var wdFmt = new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short" });
+  var DAY = 864e5;
+  var PLAN = /* @__PURE__ */ new Set(["BREAK", "D20"]);
+  var HAND = /* @__PURE__ */ new Set(["OFF-PLAN", "UNTAGGED"]);
+  var dayOf = (ms) => dayFmt.format(new Date(ms));
+  var shiftDay = (day, n) => new Date(Date.parse(day + "T12:00:00Z") + n * DAY).toISOString().slice(0, 10);
+  function weekStart(ms) {
+    const i = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(wdFmt.format(new Date(ms)));
+    return shiftDay(dayOf(ms), -Math.max(0, i));
+  }
+  function isRevenge(t, all) {
+    return !PLAN.has(t.kind) && all.some((x) => x !== t && x.net < 0 && x.close <= t.open && t.open - x.close < DAY);
+  }
+  var clamp = (x) => Math.max(0, Math.min(99, Math.round(x)));
+  function skills({ trades = [], positions = [], equity, now = Date.now() }) {
+    const w = trades.filter((t) => t.close >= now - 30 * DAY);
+    const credit = (t) => PLAN.has(t.kind) ? 1 : t.kind === "COPY" || t.kind === "DISCRETION" ? 0.6 : 0;
+    const discipline = w.length ? clamp(w.reduce((s, t) => s + credit(t), 0) / w.length * 99) : null;
+    const big2 = equity ? w.filter((t) => t.net < -0.065 * equity).length : 0;
+    const risk = clamp(99 - 40 * positions.filter((p) => !p.hasStop).length - 20 * positions.filter((p) => p.hasStop && p.overCap).length - Math.min(39, 13 * big2));
+    const patience = w.length ? clamp((1 - w.filter((t) => isRevenge(t, trades)).length / w.length) * 99) : null;
+    const wins = w.filter((t) => t.net > 0), losses = w.filter((t) => t.net < 0);
+    const avg = (a) => a.reduce((s, t) => s + Math.abs(t.net), 0) / a.length;
+    const payoff = wins.length && losses.length ? clamp(avg(wins) / avg(losses) / 2 * 99) : null;
+    const have = [discipline, risk, patience, payoff].filter((x) => x !== null);
+    return { discipline, risk, patience, payoff, ovr: Math.round(have.reduce((s, x) => s + x, 0) / have.length), n: w.length };
+  }
+  function combo(trades = []) {
+    let n = 0;
+    for (let i = trades.length - 1; i >= 0 && PLAN.has(trades[i].kind); i--) n++;
+    return n;
+  }
+  function paid({ trades = [], now = Date.now() }) {
+    const wk = weekStart(now), mo = dayOf(now).slice(0, 7), z = () => ({ plan: 0, other: 0 });
+    const out = { week: z(), month: z(), all: z() };
+    for (const t of trades) {
+      const k = PLAN.has(t.kind) ? "plan" : "other", d = dayOf(t.close);
+      out.all[k] += t.net;
+      if (d.slice(0, 7) === mo) out.month[k] += t.net;
+      if (d >= wk && d < shiftDay(wk, 7)) out.week[k] += t.net;
+    }
+    return out;
+  }
+  function missions({ trades = [], days = {}, now = Date.now(), week = weekStart(now) }) {
+    const end = shiftDay(week, 7), over = dayOf(now) >= end;
+    const wk = trades.filter((t) => {
+      const d = dayOf(t.open);
+      return d >= week && d < end;
+    });
+    const hand = wk.filter((t) => HAND.has(t.kind)).length, rev = wk.filter((t) => isRevenge(t, trades)).length;
+    const stopDays = Object.keys(days).filter((d) => d >= week && d < end).length;
+    const endOfWeek = (bad) => bad ? "failed" : !over ? "on" : stopDays ? "done" : "skipped";
+    const s = (n) => n === 1 ? "" : "s";
+    return [
+      { id: "tickets", xp: 60, name: "No hand trades", how: "Every trade this week is a ticket, a copy, or a call you gave a reason for.", state: endOfWeek(hand), progress: hand ? `${hand} hand trade${s(hand)}` : "Clean so far" },
+      { id: "stops", xp: 40, name: "Stops on, 5 days", how: "Check in on 5 days this week with a stop on everything open.", state: stopDays >= 5 ? "done" : over ? "failed" : "on", progress: `${Math.min(5, stopDays)} of 5 days` },
+      { id: "cool", xp: 40, name: "No revenge trades", how: "After a loss, no hand trade for 24 hours. System tickets are fine.", state: endOfWeek(rev), progress: rev ? `${rev} trade${s(rev)} right after a loss` : "Clean so far" }
+    ];
+  }
+  function badges({ trades = [], streak = 0, cleanWeeks = 0, have = {} }) {
+    const plan2 = trades.filter((t) => PLAN.has(t.kind)), net = plan2.reduce((s, t) => s + t.net, 0);
+    let best = 0, run = 0;
+    for (const t of trades) {
+      run = PLAN.has(t.kind) ? run + 1 : 0;
+      best = Math.max(best, run);
+    }
+    const list = [
+      ["first", "First ticket", "Close your first BREAK or D20 trade", plan2.length > 0],
+      ["combo3", "Hat trick", "3 plan trades in a row", best >= 3],
+      ["combo5", "On a run", "5 plan trades in a row", best >= 5],
+      ["streak7", "Seven straight", "7 days in a row with every stop set", streak >= 7],
+      ["streak30", "Thirty deep", "30 days in a row with every stop set", streak >= 30],
+      ["cleanweek", "Clean week", "A full week with no hand trades", cleanWeeks > 0],
+      ["paid100", "First cheque", "Plan trades have paid you $100", net >= 100],
+      ["paid1k", "Four figures", "Plan trades have paid you $1,000", net >= 1e3],
+      ["call", "Good read", "A call of your own, with a reason, closes green", trades.some((t) => t.kind === "DISCRETION" && t.net > 0)]
+    ];
+    return list.map(([id, name, how, now]) => ({ id, name, how, got: !!(have[id] || now) }));
+  }
+
   // src/ui.js
   var $ = (id) => document.getElementById(id);
   var h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -3438,6 +3540,8 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       S.snap = await S.hl.snapshot();
       S.stale = false;
       dayCheck();
+      if ((!S.fills || Date.now() - (S.fillsAt || 0) > 6e5) && !S.fillsLoading) loadFills();
+      else gameSync();
     } catch (e) {
       S.err = String(e.message || e);
       S.stale = true;
@@ -3887,7 +3991,8 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     } catch {
     } finally {
       S.fillsLoading = false;
-      if (["log", "manage"].includes(route())) render();
+      gameSync();
+      if (["log", "manage", "status"].includes(route()) && !typing()) render();
     }
   }
   var BT = { BREAK: "+0.23R a trade over six years (about +1.2% of the account at 5% risk)", D20: "+0.38R a trade, +0.48R with the 2-same-direction cap (about +2 to 2.4% of the account at 5% risk)", COPY: "no tested edge yet", "OFF-PLAN": "no tested edge", DISCRETION: "your read, scored here. To beat the systems it has to clear about +0.3R a trade over 20+ calls", UNTAGGED: "placed outside the app and the server, so no tested system behind them" };
@@ -3906,8 +4011,9 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const actions = S.log.slice(0, 8).map((l) => `<div><div class="row2">${h(l.t.replace("T", " ").slice(0, 16))}Z \xB7 ${h(l.kind)}</div>${h(l.text)}</div>`).join("");
     const dec = store.get("decisions", []), dy = dec.filter((x) => x.choice === "yes").length, dn = dec.length - dy;
     const decLine = dec.length ? `<div class="card thin">Coach calls: you followed <b>${dy}</b>, made <b>${dn}</b> your own call. ${dn ? "Your calls are scored in \u201CYour calls\u201D as they close." : ""}${dec.filter((x) => x.reason).slice(0, 3).map((x) => `<div class="row2">${h(disp(x.coin))}: \u201C${h(x.reason)}\u201D</div>`).join("")}</div>` : "";
-    const a = !S.fills ? `<div class="empty">${S.cfg.account ? "Reading your trades\u2026" : "Add your account in Setup."}</div>` : `${score}${decLine}<h3>Live results by system</h3>${rows || `<div class="card thin">No closed trades in 90 days.</div>`}<button class="ghost" id="csv">Export trades (CSV) for your accountant</button>`;
-    const b2 = `${recent ? `<h3>Last closed trades</h3><div class="group">${recent}</div><div class="meta">Trades placed from this app or the server carry their system in the order. Anything else counts as a hand trade.</div>` : ""}${actions ? `<h3>App actions</h3><div class="group">${actions}</div>` : ""}`;
+    const gc = gameCards();
+    const a = !S.fills ? `<div class="empty">${S.cfg.account ? "Reading your trades\u2026" : "Add your account in Setup."}</div>` : `${gc.a}${score}${decLine}<h3>Live results by system</h3>${rows || `<div class="card thin">No closed trades in 90 days.</div>`}<button class="ghost" id="csv">Export trades (CSV) for your accountant</button>`;
+    const b2 = `${gc.b}${recent ? `<h3>Last closed trades</h3><div class="group">${recent}</div><div class="meta">Trades placed from this app or the server carry their system in the order. Anything else counts as a hand trade.</div>` : ""}${actions ? `<h3>App actions</h3><div class="group">${actions}</div>` : ""}`;
     return { a, b: b2, stack: true };
   }
   var utc12 = (ms) => new Date(ms).toISOString().replace(/[-:T]/g, "").slice(0, 12);
@@ -4049,7 +4155,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.11.1";
+  var APP_V = "0.12.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -4069,7 +4175,8 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     return `<h3>\u{1F9E0} Coach \xB7 ${act ? act + " to do" : "all on plan"}</h3>${recs.map(recCard).join("")}`;
   }
   var LEVELS = [["Rookie", 0], ["Hustler", 100], ["Closer", 300], ["Boss", 700], ["Owner", 1500], ["Mogul", 3e3]];
-  var G2 = Object.assign({ xp: 0, keys: {}, streak: 0, lastDay: null }, store.get("game", {}));
+  var G2 = Object.assign({ xp: 0, keys: {}, streak: 0, lastDay: null, days: {}, badges: {}, cleanWeeks: 0 }, store.get("game", {}));
+  var GS = {};
   var VIBE = {
     cut: "Cut to the cap. Risk under control. \u{1F9E0}",
     setstop: "Stop is set. Protect the bag. \u{1F512}",
@@ -4092,12 +4199,27 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     return i;
   }
   var calDay = (ms = Date.now()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton" }).format(new Date(ms));
+  var TQ = [];
+  var tqBusy = false;
   function xpToast(html) {
+    TQ.push(html);
+    if (!tqBusy) nextToast();
+  }
+  function nextToast() {
+    const html = TQ.shift();
+    if (!html) {
+      tqBusy = false;
+      return;
+    }
+    tqBusy = true;
     const n = document.createElement("div");
     n.className = "toast xp";
     n.innerHTML = html;
     document.body.appendChild(n);
-    setTimeout(() => n.remove(), 3200);
+    setTimeout(() => {
+      n.remove();
+      nextToast();
+    }, 2600);
   }
   function award(key, pts, msg) {
     if (G2.keys[key]) return;
@@ -4106,9 +4228,10 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     G2.xp += pts;
     for (const k in G2.keys) if (Date.now() - G2.keys[k] > 30 * 864e5) delete G2.keys[k];
     store.set("game", G2);
+    GS = {};
     const after = lvlOf(G2.xp);
     xpToast(`<b>+${pts} XP</b> \xB7 ${h(msg)}`);
-    if (after > before) setTimeout(() => xpToast(`\u{1F3C6} <b>Level up: ${LEVELS[after][0]}</b> \xB7 keep stacking`), 2e3);
+    if (after > before) xpToast(`\u{1F3C6} <b>Level up: ${LEVELS[after][0]}</b> \xB7 keep stacking`);
   }
   function dayCheck() {
     if (!S.snap) return;
@@ -4123,15 +4246,73 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     if (G2.lastDay === today) return;
     G2.streak = G2.lastDay === calDay(Date.now() - 864e5) ? G2.streak + 1 : 1;
     G2.lastDay = today;
+    G2.days[today] = 1;
+    for (const d in G2.days) if (d < shiftDay(today, -60)) delete G2.days[d];
     store.set("game", G2);
+    GS = {};
     award("day:" + today, 5, G2.streak > 1 ? `Day ${G2.streak} on plan. Stack the days.` : "Checked in. Every stop is set.");
   }
+  function gameState() {
+    if (!S.fills || !S.snap) return null;
+    if (GS.f === S.fills && GS.s === S.snap) return GS.v;
+    const trades = tradesFrom(S.fills);
+    summarize(trades, store.get("tags", []), S.snap.equity);
+    const recs = coachRecs() || [], now = Date.now();
+    const positions = S.snap.positions.map((p) => ({ hasStop: stopFor(p.coin) !== null, overCap: recs.some((r) => r.coin === p.coin && /^Risk .*cap is/.test(r.title)) }));
+    const v = {
+      skills: skills({ trades, positions, equity: S.snap.equity, now }),
+      combo: combo(trades),
+      paid: paid({ trades, now }),
+      missions: missions({ trades, days: G2.days, now }),
+      last: missions({ trades, days: G2.days, now, week: shiftDay(weekStart(now), -7) }),
+      badges: badges({ trades, streak: G2.streak, cleanWeeks: G2.cleanWeeks, have: G2.badges })
+    };
+    GS = { f: S.fills, s: S.snap, v };
+    return v;
+  }
+  function gameSync() {
+    let g = gameState();
+    if (!g) return;
+    const wk = weekStart(Date.now());
+    for (const [week, list] of [[shiftDay(wk, -7), g.last], [wk, g.missions]]) for (const m of list) if (m.state === "done" && !G2.keys[`m:${week}:${m.id}`]) {
+      if (m.id === "tickets") G2.cleanWeeks = (G2.cleanWeeks || 0) + 1;
+      award(`m:${week}:${m.id}`, m.xp, `Mission done: ${m.name}.`);
+    }
+    g = gameState();
+    for (const b2 of g.badges) if (b2.got && !G2.badges[b2.id]) {
+      G2.badges[b2.id] = Date.now();
+      store.set("game", G2);
+      xpToast(`${BADGE_IC[b2.id]} <b>Badge: ${h(b2.name)}</b> \xB7 ${h(b2.how)}`);
+    }
+  }
+  var BADGE_IC = { first: "\u{1F39F}\uFE0F", combo3: "\u{1F3A9}", combo5: "\u{1F3C3}", streak7: "\u{1F525}", streak30: "\u{1F9F1}", cleanweek: "\u{1F9FC}", paid100: "\u{1F4B5}", paid1k: "\u{1F4B0}", call: "\u{1F3AF}" };
+  var money = (x) => (x >= 0 ? "+" : "\u2212") + fmt$(Math.abs(x));
   function levelCard() {
     const i = lvlOf(G2.xp), [name] = LEVELS[i], next = LEVELS[i + 1], from = LEVELS[i][1];
     const pct = next ? Math.min(100, (G2.xp - from) / (next[1] - from) * 100) : 100;
     const naked = S.snap && S.snap.positions.some((p) => stopFor(p.coin) === null);
-    return `<div class="lvl"><div class="top1"><span class="name">${h(name)}<small>Level ${i + 1} \xB7 ${G2.xp} XP</small></span><span class="streak">${naked ? "\u26A0\uFE0F set your stop" : G2.streak ? "\u{1F525} " + G2.streak + "-day streak" : "Start a streak"}</span></div>
-    <div class="bar"><i style="width:${Math.max(2, pct).toFixed(1)}%"></i></div><div class="meta2">${next ? `${next[1] - G2.xp} XP to ${h(next[0])}` : "Top level. Stay locked in."} \xB7 XP comes from discipline, not size</div></div>`;
+    const g = gameState();
+    const extra = g ? ` \xB7 ${g.combo ? "Combo \xD7" + g.combo + " \xB7 " : ""}plan paid ${money(g.paid.week.plan)} this week` : "";
+    return `<div class="lvl pc" data-go="log" role="button" aria-label="Open your game"><div class="ovr"><b>${g ? g.skills.ovr : "\u2013"}</b><span>OVR</span></div><div class="pcb">
+    <div class="top1"><span class="name">${h(name)}<small>Lv ${i + 1} \xB7 ${G2.xp} XP</small></span><span class="streak">${naked ? "\u26A0\uFE0F set your stop" : G2.streak ? "\u{1F525} " + G2.streak + "-day streak" : "Start a streak"}</span></div>
+    <div class="bar"><i style="width:${Math.max(2, pct).toFixed(1)}%"></i></div><div class="meta2">${next ? `${next[1] - G2.xp} XP to ${h(next[0])}` : "Top level. Stay locked in."}${extra}</div></div></div>`;
+  }
+  function gameCards() {
+    const g = gameState();
+    if (!g) return { a: "", b: "" };
+    const k = g.skills, row = (name, v, hint) => `<div class="skill"><span class="k">${name}<small>${hint}</small></span><div class="bar"><i style="width:${v === null ? 0 : Math.max(3, v)}%"></i></div><span class="n">${v === null ? "\u2013" : v}</span></div>`;
+    const card = `<div class="lvl"><div class="top1"><span class="name">Overall ${k.ovr}<small>out of 99 \xB7 last 30 days</small></span><span class="streak">${g.combo ? "Combo \xD7" + g.combo : ""}</span></div>
+    ${row("Discipline", k.discipline, "trades from the plan")}${row("Risk", k.risk, "stops set, inside the cap")}${row("Patience", k.patience, "no trades right after a loss")}${row("Payoff", k.payoff, "winners bigger than losers")}
+    <div class="meta2">${k.n ? "Rated on how you follow the plan, never on how much you trade." : "No closed trades in 30 days yet. Ratings fill in as trades close."}</div></div>`;
+    const p = g.paid, pay = `<div class="lvl pay"><div class="top1"><span class="name" style="color:var(--good)">The plan has paid you</span><span class="streak" style="color:var(--muted)">90 days</span></div>
+    <div class="big ${p.all.plan >= 0 ? "good" : "bad"}">${money(p.all.plan)}</div>
+    <div class="meta2">This week <b>${money(p.week.plan)}</b> \xB7 this month <b>${money(p.month.plan)}</b> \xB7 BREAK and D20 only</div>
+    <div class="meta2">Everything else: <b class="${p.all.other >= 0 ? "good" : "bad"}">${money(p.all.other)}</b> (hand trades, copies, your calls)</div></div>`;
+    const ST = { on: "", done: "\u2713", failed: "\u2715", skipped: "" };
+    const mis = `<h3>This week's missions</h3><div class="card thin">${g.missions.map((m) => `<div class="mis ${m.state}"><span class="st">${ST[m.state]}</span><div><b>${h(m.name)}</b><div class="row2">${h(m.how)}</div><div class="row2">${h(m.state === "done" ? "Done" : m.progress)}</div></div><span class="xp">+${m.xp} XP</span></div>`).join("")}<div class="meta2" style="margin-top:6px">New set every Monday. The two clean-week missions pay out when the week ends.</div></div>`;
+    const got = g.badges.filter((b2) => b2.got).length;
+    const bad = `<h3>Badges \xB7 ${got} of ${g.badges.length}</h3><div class="badges">${g.badges.map((b2) => `<div class="badge ${b2.got ? "got" : ""}"><div class="ic">${BADGE_IC[b2.id]}</div><div class="nm">${h(b2.name)}</div><div class="hw">${h(b2.how)}</div></div>`).join("")}</div>`;
+    return { a: card + pay + mis, b: bad };
   }
   function depositPlan(eq) {
     const d = store.get("deposit", 500), m0 = monthsTo(eq, 1e5, d, 0), mh = monthsTo(eq, 1e5, d, 0.03);
@@ -4283,7 +4464,8 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     if (r.ok && !/\(dry\)/.test(label)) {
       let k = label.split(" ")[0];
       if (k === "manual" && S.ticket && S.ticket.copy) k = "copy";
-      if (XP_FOR[k]) award(`act:${label}:${Math.floor(Date.now() / 6e4)}`, XP_FOR[k], VIBE[k]);
+      const gs = gameState(), cb = (k === "break" || k === "d20") && gs ? Math.min(5, gs.combo) : 0;
+      if (XP_FOR[k]) award(`act:${label}:${Math.floor(Date.now() / 6e4)}`, XP_FOR[k] + cb * 10, VIBE[k] + (cb ? ` Combo \xD7${cb}.` : ""));
     }
     await refresh();
   }
