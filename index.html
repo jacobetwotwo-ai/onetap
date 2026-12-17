@@ -2557,9 +2557,13 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
       if (!/^[A-Za-z0-9:]{1,24}$/.test(coin) || !["LONG", "SHORT"].includes(s) || !(stop2 > 0) || !["JC", "100X"].includes(who)) return null;
       const r2 = { t: "manual", m: coin, coin, s, p: null, stop: stop2, exp: null, ready: null, copy: who };
       for (const x of parts.slice(5)) {
-        if (!x.startsWith("exp")) return null;
-        r2.exp = utc(x.slice(3));
-        if (isNaN(r2.exp)) return null;
+        if (x.startsWith("tp")) {
+          r2.tp = num(x.slice(2));
+          if (!(r2.tp > 0) || (s === "LONG" ? r2.tp <= stop2 : r2.tp >= stop2)) return null;
+        } else if (x.startsWith("exp")) {
+          r2.exp = utc(x.slice(3));
+          if (isNaN(r2.exp)) return null;
+        } else return null;
       }
       return r2;
     }
@@ -2777,12 +2781,36 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
     if (pos && (p.side === "LONG" && pos.szi > 0 || p.side === "SHORT" && pos.szi < 0)) await ensureStop(hl, p.coin, p.side, p.stop, Math.abs(pos.szi), out, opts, `stop child rejected and the entry had filled (${cs.error})`);
     else out.push({ label: `stop child rejected (${why}) and the entry could NOT be cancelled (${cs.error}). CHECK STATUS AND SET THE STOP BY HAND if it filled.`, error: cs.error });
   }
+  async function attachTarget(hl, p, f, out, opts) {
+    const isBuy = p.side === "SHORT", fillPx = Number(f.avgPx);
+    if (p.side === "LONG" ? p.target <= fillPx : p.target >= fillPx) {
+      out.push({ label: `target ${px(hl, p.coin, p.target)} skipped: price is already past it`, warn: true });
+      return;
+    }
+    const tp = orderWire({
+      assetId: hl.asset(p.coin).id,
+      isBuy,
+      px: px(hl, p.coin, p.target * (isBuy ? 1 + STOP_SLIP : 1 - STOP_SLIP)),
+      sz: sz(hl, p.coin, f.totalSz),
+      reduceOnly: true,
+      type: { trigger: { isMarket: true, triggerPx: px(hl, p.coin, p.target), tpsl: "tp" } }
+    });
+    try {
+      const r = await hl.send(orderAction([tp], "positionTpsl"), opts);
+      const st = statusAt(r, 0);
+      if (r.status !== "dry" && st.error) out.push({ label: `target ${px(hl, p.coin, p.target)} rejected: set it by hand`, error: st.error });
+      else out.push({ label: `target ${px(hl, p.coin, p.target)} attached`, res: r, ok: true });
+    } catch (e) {
+      out.push({ label: `target ${px(hl, p.coin, p.target)} FAILED, set it by hand`, error: String(e.message || e) });
+    }
+  }
   async function placeManual(hl, p, opts = {}) {
     p = { ...p, tag: p.tag || "MANUAL" };
     const out = [];
     await setLeverage(hl, p.coin, p.lev, p.snap, out, opts);
     if (p.isMarket) {
-      await marketWithStop(hl, p, out, opts);
+      const f = await marketWithStop(hl, p, out, opts);
+      if (p.target && f) await attachTarget(hl, p, f === "dry" ? { totalSz: p.units, avgPx: p.entry } : f, out, opts);
       return out;
     }
     const q = { ...p, entry: p.entry };
@@ -3058,6 +3086,11 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
     if (!sl.length) return null;
     return side === "LONG" ? Math.max(...sl) : Math.min(...sl);
   }
+  function hisTarget(orders, coin, side, mid) {
+    const tp = orders.filter((o) => o.coin === coin && o.side === (side === "LONG" ? "A" : "B")).map((o) => o.trig ? /take profit/i.test(o.type || "") ? o.tpx : null : o.ro ? o.px : null).filter((p) => p > 0 && (side === "LONG" ? p > mid : p < mid));
+    if (!tp.length) return null;
+    return side === "LONG" ? Math.min(...tp) : Math.max(...tp);
+  }
   function rateCopy({ side, entry, mid, sl, daily }) {
     const n = daily ? daily.length : 0;
     const a20 = n >= 21 ? atr(daily, 20) : null;
@@ -3129,7 +3162,9 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
         continue;
       }
       const sl = p.ordersRead ? hisStop(p.orders, x.coin, side, m) : null;
-      rows.push({ ...base, hisSl: sl, rate: rateCopy({ side, entry: x.entry, mid: m, sl, daily: daily[x.coin] }) });
+      const rate = rateCopy({ side, entry: x.entry, mid: m, sl, daily: daily[x.coin] });
+      const hisTp = p.ordersRead ? hisTarget(p.orders, x.coin, side, m) : null, tpR = hisTp && rate.ok ? Math.abs(hisTp - m) / rate.dist : null;
+      rows.push({ ...base, hisSl: sl, hisTp, tpR, tp: tpR !== null && tpR >= 1 ? hisTp : null, rate });
     }
     const score = (r) => (!r.rate.ok ? 9 : { good: 0, ok: 1, weak: 2 }[r.rate.grade]) * 1e3 + (r.rate.ok ? r.rate.late : 0);
     rows.sort((a, b2) => score(a) - score(b2) || b2.pv - a.pv);
@@ -3743,7 +3778,7 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
           S.ticket = null;
           S.placedNote = `This ticket expired at ${calHM(t.exp)} Calgary. Wait for the next scan.`;
         } else {
-          S.ticket = { kind: t.t, coin: t.coin || MARKETS[t.m], side: t.s, stop: t.stop, price: t.p, exp: t.exp, copy: t.copy || null, riskPct: t.copy ? Math.min(S.cfg.risk, COPY_RISK) : null, ready: t.ready ? { ...t.ready, state: "watch" } : null };
+          S.ticket = { kind: t.t, coin: t.coin || MARKETS[t.m], side: t.s, stop: t.stop, price: t.p, exp: t.exp, copy: t.copy || null, target: t.tp || null, riskPct: t.copy ? Math.min(S.cfg.risk, COPY_RISK) : null, ready: t.ready ? { ...t.ready, state: "watch" } : null };
           if (S.ticket.ready) watchClose();
         }
       }
@@ -4003,6 +4038,7 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
     <div class="rows">
       <div><span class="k">${p.isMarket ? "Price now" : "Limit price"}</span><span class="v">${fmtN(p.entry)}</span></div>
       <div><span class="k">Stop loss</span><span class="v">${fmtN(p.stop)}<small>${(p.stopPct * 100).toFixed(2)}% away</small></span></div>
+      ${S.ticket && S.ticket.copy ? `<div><span class="k">Target</span><span class="v">${S.ticket.target ? `${fmtN(S.ticket.target)}<small>${(Math.abs(S.ticket.target - p.entry) / Math.abs(p.entry - p.stop)).toFixed(1)}R \xB7 his own target</small>` : `<small>none showing</small><small>out when ${h(WHO[S.ticket.copy])} closes</small>`}</span></div>` : ""}
       <div><span class="k">Leverage</span><span class="v">${p.lev}x isolated<small>slider about ${p.slider ?? "?"}%</small></span></div>
       <div><span class="k">Risk</span><span class="v">${fmt$(p.risk)}<small>${p.riskPct.toFixed(2)}% of ${fmt$(S.snap.equity, 0)}</small></span></div>
       ${lv ? `<div><span class="k">Then</span><span class="v"><small>one third (${fmtN(lv.third)}) at +2R ${fmtN(lv.r2)}</small><small>first stop move at ${fmtN(lv.r1)}</small></span></div>` : ""}
@@ -4393,7 +4429,7 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.14.1";
+  var APP_V = "0.14.2";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -4631,7 +4667,8 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
     if (!g.ok) return `<div class="card">${head}${his}<div class="row2">${h(g.why)}</div></div>`;
     const dir = g.drift > 0 ? "worse" : "better";
     const lines = `<div class="row2">You'd get in <b>${Math.abs(g.drift).toFixed(1)}% ${dir}</b> than him${g.late > 0 ? ` (${g.late.toFixed(1)}R late)` : ""} \xB7 ${g.withTrend === null ? "daily trend not read" : g.withTrend ? "with the daily trend" : "against the daily trend"}</div>
-    <div class="row2">Stop ${fmtN(Number(roundPrice(g.stop, A ? A.szDecimals : 2)))} \xB7 ${g.ownStop ? "his stop isn't visible, so 2\xD7 the daily range" : "his own stop"}</div>`;
+    <div class="row2">Stop ${fmtN(Number(roundPrice(g.stop, A ? A.szDecimals : 2)))} \xB7 ${g.ownStop ? "his stop isn't visible, so 2\xD7 the daily range" : "his own stop"}</div>
+    <div class="row2">${r.tp ? `Target ${fmtN(Number(roundPrice(r.tp, A ? A.szDecimals : 2)))} \xB7 his own, pays ${r.tpR.toFixed(1)}\xD7 the risk` : r.hisTp ? `No target set: his nearest (${fmtN(r.hisTp)}) pays only ${r.tpR.toFixed(1)}\xD7 the risk` : "No target showing: you're out when he closes"}</div>`;
     const other = S.mentors && S.mentors.rows.find((x) => x.coin === r.coin && x.side !== r.side);
     const clash = other ? `<div class="note warn"><div>${h(other.who)} is ${other.side.toLowerCase()} ${h(disp(r.coin))}. The mentors disagree here.</div></div>` : "";
     if (!A || A.delisted) return `<div class="card">${head}${his}${lines}<div class="row2">Not tradable from this page.</div></div>`;
@@ -4641,7 +4678,8 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
       return `<div class="card">${head}${his}${lines}<div class="row2">${hs === r.side ? "You already hold it." : "Conflicts with your open " + hs.toLowerCase() + "."}</div></div>`;
     }
     const stop = Number(roundPrice(g.stop, A.szDecimals));
-    const hash = `#copy-${r.coin}-${r.side}-${String(stop).replace(".", "p")}-${r.tag}-exp${utc12(Date.now() + 36e5)}`;
+    const tgt = r.tp ? Number(roundPrice(r.tp, A.szDecimals)) : null;
+    const hash = `#copy-${r.coin}-${r.side}-${String(stop).replace(".", "p")}-${r.tag}${tgt ? "-tp" + String(tgt).replace(".", "p") : ""}-exp${utc12(Date.now() + 36e5)}`;
     let sized = "";
     try {
       if (S.snap) {
@@ -4651,7 +4689,7 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
     } catch {
     }
     const cool = coolOffUntil(S.fills);
-    const go2 = keyProblem() ? "" : `${cool ? `<div class="note warn"><div>Heads up: you took a loss in the last 24 hours. Cool-off runs until ${h(calTime(new Date(cool)))} Calgary. Your call.</div></div>` : ""}<button class="primary ${r.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}Copy ${r.side.toLowerCase()} now</button><button class="link" data-hash="${h(hash)}">Check it first</button>`;
+    const go2 = keyProblem() ? "" : `${cool ? `<div class="note warn"><div>Heads up: you took a loss in the last 24 hours. Cool-off runs until ${h(calTime(new Date(cool)))} Calgary. Your call.</div></div>` : ""}<button class="primary ${r.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}Copy ${r.side.toLowerCase()} now \xB7 one tap</button><button class="link" data-hash="${h(hash)}">Check it first</button>`;
     return `<div class="card">${head}${his}${lines}${sized}${clash}${go2}</div>`;
   }
   function vTrade() {
@@ -4898,7 +4936,10 @@ button.link.back{display:block;padding:2px 0 8px;font-size:16px}
         return;
       }
       p.snap = S.snap;
-      if (S.ticket && S.ticket.copy) p.tag = "COPY";
+      if (S.ticket && S.ticket.copy) {
+        p.tag = "COPY";
+        if (S.ticket.target) p.target = S.ticket.target;
+      }
       const isLink = !!parseTicket(hash);
       const retire = (on) => {
         if (!isLink) return;
