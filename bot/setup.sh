@@ -21,7 +21,7 @@ if [ ! -f .env ]; then
   read -rsp "API wallet private key (hidden; it can trade, it cannot withdraw): " KEY </dev/tty; echo
   TOPIC="tm-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
   umask 077
-  printf 'HL_ACCOUNT=%s\nHL_AGENT_KEY=%s\nLIVE=0\nNTFY_TOPIC=%s\n' "$ACCT" "$KEY" "$TOPIC" > .env
+  printf 'HL_ACCOUNT=%s\nHL_AGENT_KEY=%s\nLIVE=0\nAUTO_ENTRY=0\nKILL_DD=35\nNTFY_TOPIC=%s\n' "$ACCT" "$KEY" "$TOPIC" > .env
 fi
 chmod 600 .env
 
@@ -49,6 +49,8 @@ cat > /usr/local/bin/manager <<'EOF'
 # manager stop   pause it completely     manager start  run every 5 minutes again
 # manager now    run once and show it    manager log    last 20 runs
 # manager update download the newest manager
+# manager auto on   also enter new system tickets      manager auto off   manage only
+# manager reset     reset the drawdown peak after a deposit or withdrawal
 cd /opt/manager
 case "${1:-}" in
   live)   sed -i 's/^LIVE=.*/LIVE=1/' .env; echo "LIVE: it will send orders from the next run." ;;
@@ -57,8 +59,11 @@ case "${1:-}" in
   start)  systemctl enable --now trade-manager.timer; echo "Running every 5 minutes." ;;
   now)    /usr/bin/node manager.mjs ;;
   log)    journalctl -u trade-manager --no-pager -n 40 -o cat | grep -E "DRY RUN|LIVE|error" | tail -20 ;;
+  auto)   grep -q '^AUTO_ENTRY=' .env || echo AUTO_ENTRY=0 >> .env
+          if [ "${2:-}" = "on" ]; then sed -i 's/^AUTO_ENTRY=.*/AUTO_ENTRY=1/' .env; echo "Auto-entry ON (sends only when live)."; else sed -i 's/^AUTO_ENTRY=.*/AUTO_ENTRY=0/' .env; echo "Auto-entry OFF."; fi ;;
+  reset)  /usr/bin/node manager.mjs reset ;;
   update) curl -fsSL "https://jacobetwotwo-ai.github.io/onetap/bot/manager.mjs?v=$(date +%s)" -o manager.mjs; echo "Updated." ;;
-  *)      sed -n '2,5p' /usr/local/bin/manager ;;
+  *)      sed -n '2,8p' /usr/local/bin/manager ;;
 esac
 EOF
 chmod +x /usr/local/bin/manager

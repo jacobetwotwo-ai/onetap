@@ -2043,6 +2043,9 @@ function orderAction(wires, grouping = "na") {
 function cancelAction(assetId, oids) {
   return { type: "cancel", cancels: oids.map((o) => ({ a: assetId, o })) };
 }
+function leverageAction(assetId, lev, isCross) {
+  return { type: "updateLeverage", asset: assetId, isCross: !!isCross, leverage: lev };
+}
 function assetIdFor(dexIndex, i) {
   return dexIndex === null || dexIndex === void 0 ? i : 11e4 + dexIndex * 1e4 + i;
 }
@@ -2161,6 +2164,12 @@ var HL = class {
     for (const src of [mids, midsx]) if (ok(src)) for (const [k, v] of Object.entries(src)) m[k] = Number(v);
     return { equity, free, upnl, positions, orders, mids: m, errors, ordersRead: ok(oo) && (!hasXyz || ok(oox)) };
   }
+  async fills(since) {
+    const A = this.account;
+    if (!A) throw new Error("main account address not set");
+    const f = await this.info({ type: "userFillsByTime", user: A, startTime: since, aggregateByTime: true });
+    return (Array.isArray(f) ? f : []).sort((a, b2) => a.time - b2.time);
+  }
   async send(action, { dryRun = false } = {}) {
     if (!this.privKey) throw new Error("no API wallet key");
     const nonce = Date.now();
@@ -2202,6 +2211,8 @@ var MARKETS = {
   WLD: "WLD",
   KPEPE: "kPEPE"
 };
+var RISK_CAP = 6.5;
+var LEV_CAP = 10;
 function roundSize(sz2, szDecimals) {
   const f = 10 ** szDecimals;
   return Math.floor(sz2 * f + 1e-9) / f;
@@ -2220,10 +2231,32 @@ function roundPrice(px2, szDecimals) {
 function stopOnLosingSide(side, entry, stop) {
   return side === "LONG" ? stop < entry : stop > entry;
 }
+function sizeOrder({ equity, free, entry, stop, riskPct, maxLev, maintPct, szDecimals }) {
+  if (!(riskPct > 0) || riskPct > RISK_CAP) throw new Error(`risk ${riskPct}% is outside 0 to ${RISK_CAP}%`);
+  if (!(equity > 0)) throw new Error("equity not read");
+  const dist = Math.abs(entry - stop);
+  if (!(dist > 0)) throw new Error("stop equals entry");
+  const risk = equity * riskPct / 100;
+  const units = roundSize(risk / dist, szDecimals);
+  const stopPct = dist / entry;
+  const lev = Math.max(1, Math.min(LEV_CAP, maxLev || LEV_CAP, Math.floor(1 / (2 * stopPct + (maintPct || 0) / 100))));
+  const notional = units * entry;
+  const slider = free > 0 ? Math.max(1, Math.round(notional / (free * lev) * 100)) : null;
+  return { units, risk: units * dist, riskPct: units * dist / equity * 100, stopPct, lev, notional, slider, tooSmall: notional < 10 || units <= 0, overMargin: slider !== null && slider > 100 };
+}
+function breakLevels({ entry, stop, units, szDecimals, side }) {
+  const R = Math.abs(entry - stop);
+  const d = side === "LONG" ? 1 : -1;
+  return { r1: entry + d * R, r2: entry + 2 * d * R, third: roundSize(units / 3, szDecimals) };
+}
 function zonedParts(date, tz) {
   const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour12: false, weekday: "short", hour: "2-digit", minute: "2-digit" });
   const o = Object.fromEntries(f.formatToParts(date).filter((p) => p.type !== "literal").map((p) => [p.type, p.value]));
   return { wd: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(o.weekday), hm: Number(o.hour) % 24 + Number(o.minute) / 60 };
+}
+function isBlackout(date = /* @__PURE__ */ new Date()) {
+  const { wd, hm } = zonedParts(date, "America/Edmonton");
+  return wd <= 4 && hm >= 8.5 && hm < 9;
 }
 function goldHours(date = /* @__PURE__ */ new Date()) {
   const { wd, hm } = zonedParts(date, "America/New_York");
@@ -2264,6 +2297,141 @@ function stopChild(hl, coin, side, stop, units) {
     reduceOnly: true,
     type: { trigger: { isMarket: true, triggerPx: px(hl, coin, stop), tpsl: "sl" } }
   });
+}
+function marketEntry(hl, coin, side, mid, units) {
+  const isBuy = side === "LONG";
+  return orderWire({ assetId: hl.asset(coin).id, isBuy, px: px(hl, coin, mid * (isBuy ? 1 + MKT_SLIP : 1 - MKT_SLIP)), sz: sz(hl, coin, units), reduceOnly: false, type: { limit: { tif: "Ioc" } }, cloid: newCloid() });
+}
+async function setLeverage(hl, coin, lev, snap, out, opts) {
+  const pos = snap.positions.find((p) => p.coin === coin);
+  if (pos && pos.lev === lev && pos.isCross === false) return;
+  const res = await sendKeep(hl, leverageAction(hl.asset(coin).id, lev, false), opts, out);
+  const st = statusAt(res, 0);
+  if (res.status !== "dry" && st.error) throw fail(`leverage rejected: ${st.error}. Nothing was placed.`, out);
+  out.push({ label: `leverage isolated ${lev}x`, res });
+}
+async function ensureStop(hl, coin, side, stop, units, out, opts, why) {
+  try {
+    const res = await hl.send(orderAction([stopChild(hl, coin, side, stop, units)], "positionTpsl"), opts);
+    const st = statusAt(res, 0);
+    if (res.status !== "dry" && st.error) out.push({ label: `${why}: replacement stop ${px(hl, coin, stop)} REJECTED. SET THE STOP BY HAND NOW.`, error: st.error });
+    else out.push({ label: `${why}: replacement stop ${px(hl, coin, stop)} placed on ${sz(hl, coin, units)}`, res, warn: true });
+  } catch (e) {
+    out.push({ label: `${why}: replacement stop FAILED. SET THE STOP BY HAND NOW.`, error: String(e.message || e) });
+  }
+}
+function plan(hl, { kind, coin, side, stop, price, riskPct, snap }) {
+  const a = hl.asset(coin);
+  const mid = snap.mids[coin];
+  if (!(mid > 0)) throw new Error(`no price for ${coin}`);
+  let entry = kind === "d20" || kind === "manual" && price ? price : mid;
+  if (kind === "d20") entry = side === "LONG" ? Math.min(price, mid) : Math.max(price, mid);
+  const s = sizeOrder({ equity: snap.equity, free: snap.free, entry, stop, riskPct, maxLev: a.maxLev, maintPct: 100 / (2 * a.maxLev), szDecimals: a.szDecimals });
+  if (s.overMargin) {
+    s.units = roundSize(snap.free * s.lev / entry * 0.98, a.szDecimals);
+    s.risk = s.units * Math.abs(entry - stop);
+    s.riskPct = s.risk / snap.equity * 100;
+    s.notional = s.units * entry;
+    s.slider = 98;
+    s.tooSmall = s.notional < 10 || s.units <= 0;
+  }
+  const lv = kind === "break" ? breakLevels({ entry, stop, units: s.units, szDecimals: a.szDecimals, side }) : null;
+  return { kind, coin, side, stop, entry, mid, ...s, levels: lv, isMarket: kind === "break" || kind === "manual" && !price };
+}
+async function marketWithStop(hl, p, out, opts) {
+  const entry = marketEntry(hl, p.coin, p.side, p.mid, p.units);
+  const r = await sendKeep(hl, orderAction([entry, stopChild(hl, p.coin, p.side, p.stop, p.units)], "normalTpsl"), opts, out);
+  if (r.status === "dry") {
+    out.push({ label: "market entry with stop", res: r });
+    return "dry";
+  }
+  const e = statusAt(r, 0), st = statusAt(r, 1);
+  if (e.error) throw fail(`entry rejected: ${e.error}. Nothing was placed.`, out);
+  if (!e.filled || !(e.filled.totalSz > 0)) {
+    out.push({ label: "entry did not fill (IOC). Nothing was placed.", res: r, warn: true });
+    return null;
+  }
+  const f = e.filled;
+  const want = sz(hl, p.coin, p.units), got = sz(hl, p.coin, f.totalSz);
+  out.push({ label: `market entry filled ${got} at ${f.avgPx}`, res: r });
+  if (st.error) await ensureStop(hl, p.coin, p.side, p.stop, f.totalSz, out, opts, `stop child rejected (${st.error})`);
+  else if (got !== want) await ensureStop(hl, p.coin, p.side, p.stop, f.totalSz, out, opts, `partial fill ${got} of ${want}, the attached stop was dropped`);
+  else if (!st.resting && !st.filled) await ensureStop(hl, p.coin, p.side, p.stop, f.totalSz, out, opts, `stop child status unclear (${st.other || "unknown"})`);
+  else out.push({ label: `stop ${px(hl, p.coin, p.stop)} attached`, ok: true });
+  return f;
+}
+async function placeBreak(hl, p, opts = {}) {
+  const out = [];
+  await setLeverage(hl, p.coin, p.lev, p.snap, out, opts);
+  let f = await marketWithStop(hl, p, out, opts);
+  if (f === "dry") f = { avgPx: p.entry, totalSz: p.units, dry: true };
+  if (f) {
+    const lv = breakLevels({ entry: f.avgPx, stop: p.stop, units: f.totalSz, szDecimals: hl.asset(p.coin).szDecimals, side: p.side });
+    const third = orderWire({ assetId: hl.asset(p.coin).id, isBuy: p.side === "SHORT", px: px(hl, p.coin, lv.r2), sz: sz(hl, p.coin, lv.third), reduceOnly: true, type: { limit: { tif: "Gtc" } }, cloid: newCloid() });
+    try {
+      const r2 = await hl.send(orderAction([third], "na"), opts);
+      const s2 = statusAt(r2, 0);
+      if (s2.error) out.push({ label: `one third at +2R ${px(hl, p.coin, lv.r2)} rejected: place it by hand`, error: s2.error });
+      else out.push({ label: `one third (${sz(hl, p.coin, lv.third)}) resting at +2R ${px(hl, p.coin, lv.r2)}`, res: r2 });
+    } catch (e) {
+      out.push({ label: "one third at +2R FAILED, place it by hand", error: String(e.message || e) });
+    }
+    out.fill = f;
+    out.levels = lv;
+  }
+  return out;
+}
+async function placeD20(hl, p, opts = {}) {
+  const out = [];
+  await setLeverage(hl, p.coin, p.lev, p.snap, out, opts);
+  const mk = (tif) => orderAction([
+    orderWire({ assetId: hl.asset(p.coin).id, isBuy: p.side === "LONG", px: px(hl, p.coin, p.entry), sz: sz(hl, p.coin, p.units), reduceOnly: false, type: { limit: { tif } }, cloid: newCloid() }),
+    stopChild(hl, p.coin, p.side, p.stop, p.units)
+  ], "normalTpsl");
+  let r = await sendKeep(hl, mk("Alo"), opts, out);
+  let label = "limit entry (post only) with stop";
+  if (r.status === "dry") {
+    out.push({ label, res: r });
+    return out;
+  }
+  let e = statusAt(r, 0);
+  if (e.error && /post.?only|immediately match|would match/i.test(e.error)) {
+    if (isBlackout()) throw fail("the limit would fill at once and it is 8:30 to 9:00 Calgary: no market orders now. Nothing was placed.", out);
+    r = await sendKeep(hl, mk("Gtc"), opts, out);
+    label = "post only rejected, placed as GTC with stop";
+    e = statusAt(r, 0);
+  }
+  if (e.error) throw fail(`entry rejected: ${e.error}. Nothing was placed.`, out);
+  out.push({ label, res: r });
+  const st = statusAt(r, 1);
+  if (e.filled && e.filled.totalSz > 0) {
+    const want = sz(hl, p.coin, p.units), got = sz(hl, p.coin, e.filled.totalSz);
+    if (st.error) await ensureStop(hl, p.coin, p.side, p.stop, e.filled.totalSz, out, opts, `stop child rejected (${st.error})`);
+    else if (got !== want) await ensureStop(hl, p.coin, p.side, p.stop, e.filled.totalSz, out, opts, `partial fill ${got} of ${want}, the attached stop was dropped`);
+  } else if (st.error) await takeDownEntry(hl, p, e.resting && e.resting.oid, st.error, out, opts);
+  return out;
+}
+async function takeDownEntry(hl, p, oid, why, out, opts) {
+  let cs = { error: "no order id" };
+  try {
+    if (oid) cs = statusAt(await hl.send(cancelAction(hl.asset(p.coin).id, [oid]), opts), 0);
+  } catch (x) {
+    cs = { error: String(x.message || x) };
+  }
+  if (!cs.error) {
+    out.push({ label: `stop child rejected (${why}): the resting entry was cancelled. Nothing was placed.`, warn: true });
+    return;
+  }
+  let pos = null;
+  try {
+    if (typeof hl.snapshot === "function") {
+      const sn = await hl.snapshot();
+      pos = sn.positions.find((x) => x.coin === p.coin) || null;
+    }
+  } catch {
+  }
+  if (pos && (p.side === "LONG" && pos.szi > 0 || p.side === "SHORT" && pos.szi < 0)) await ensureStop(hl, p.coin, p.side, p.stop, Math.abs(pos.szi), out, opts, `stop child rejected and the entry had filled (${cs.error})`);
+  else out.push({ label: `stop child rejected (${why}) and the entry could NOT be cancelled (${cs.error}). CHECK STATUS AND SET THE STOP BY HAND if it filled.`, error: cs.error });
 }
 function position(snap, coin) {
   const pos = snap.positions.find((p) => p.coin === coin);
@@ -2505,8 +2673,10 @@ async function liveScan(hl, now = Date.now()) {
 
 // src/coach.js
 var CAP_SYSTEM = 6.5;
-var CAP_OTHER = 5;
+var CAP_COPY = 5;
+var CAP_OFF = 1;
 var HEAT = 24;
+var D20_SAME_DIR = 2;
 var mkt = (coin) => Object.keys(MARKETS).find((k) => MARKETS[k] === coin) || null;
 function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set()) {
   const side = p.szi > 0 ? "LONG" : "SHORT";
@@ -2523,7 +2693,7 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
   let heat = 0;
   for (const p of positions) {
     const side = p.szi > 0 ? "LONG" : "SHORT", size = Math.abs(p.szi), mid = mids[p.coin] ?? p.entry;
-    const K = kindOf(p, mentorRows, systemTickets), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : CAP_OTHER;
+    const K = kindOf(p, mentorRows, systemTickets), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : K.kind === "COPY" ? CAP_COPY : CAP_OFF;
     const st = stopFor(p.coin);
     const risk = st === null ? p.liq ? Math.abs(p.entry - p.liq) * size : Math.abs(p.pv) : Math.max(0, (side === "LONG" ? p.entry - st : st - p.entry) * size);
     heat += risk;
@@ -2536,7 +2706,7 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
     const liqFirst = p.liq && (side === "LONG" ? p.liq > st : p.liq < st);
     if (rp > cap + 0.25) {
       const cut = size * (1 - cap / rp);
-      out.push({ ...base, level: "act", title: `Risk ${rp.toFixed(1)}%, cap is ${cap}%`, detail: `Cut ${fmtU(cut)} of ${fmtU(size)} to bring the loss at the stop to ${cap}% of the account.${liqFirst ? " Liquidation also sits before your stop now." : ""}`, ev: liqFirst ? ["sizing", "ourRisk", "liq"] : ["sizing", "ourRisk"], btn: { q: "cut", units: cut, label: `Cut ${fmtU(cut)}` } });
+      out.push({ ...base, level: "act", title: `Risk ${rp.toFixed(1)}%, cap is ${cap}%`, detail: `Cut ${fmtU(cut)} of ${fmtU(size)} to bring the loss at the stop to ${cap}% of the account.${liqFirst ? " Liquidation also sits before your stop now." : ""}`, ev: [...K.kind === "OFF-PLAN" ? ["guard"] : [], "sizing", "ourRisk", ...liqFirst ? ["liq"] : []], btn: { q: "cut", units: cut, label: `Cut ${fmtU(cut)}` } });
     } else if (liqFirst) {
       out.push({ ...base, level: "act", title: "Liquidation comes before your stop", detail: `Liquidation about ${fmtP(p.liq)}, stop ${fmtP(st)}. Cut a third or add margin so the stop can do its job.`, ev: ["liq", "stop"], btn: { q: "cut", units: size / 3, label: "Cut a third" } });
     }
@@ -2563,6 +2733,10 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
       out.push({ ...base, level: "tighten", title: "Off-plan: no tested edge", detail: "Keep the stop, don't add. Closing it frees risk for the next system ticket.", ev: ["offplan", "overtrade"], btn: { q: "close", label: "Close all" } });
     }
   }
+  for (const s of ["LONG", "SHORT"]) {
+    const d = positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === s && kindOf(p, mentorRows, systemTickets).kind === "D20");
+    if (d.length > D20_SAME_DIR) out.unshift({ coin: null, level: "tighten", title: `${d.length} D20 ${s.toLowerCase()}s open, the tested cap is ${D20_SAME_DIR}`, detail: "Take no new D20 trade this direction. Let the exits bring it back under the cap.", ev: ["corr"] });
+  }
   const hp = heat / equity * 100;
   if (hp > HEAT) out.unshift({ coin: null, level: "act", title: `Total risk ${hp.toFixed(0)}%, cap is ${HEAT}%`, detail: "Cut the positions flagged below first. No new trades until it's under the cap.", ev: ["heat", "ourRisk"] });
   const rank = { act: 0, tighten: 1, hold: 2 };
@@ -2573,6 +2747,9 @@ function fmtU(x) {
 }
 function fmtP(x) {
   return Number(x.toPrecision(6)).toLocaleString("en-US", { maximumFractionDigits: 8 });
+}
+function d20Count(positions, side) {
+  return positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === side && kindOf(p).kind === "D20").length;
 }
 
 // src/mentors.js
@@ -2665,6 +2842,7 @@ async function readMentors(hl, now = Date.now()) {
 }
 
 // bot/manager.js
+var DAY = 864e5;
 function decide(recs, { state, now, positions }) {
   const acts = [], done = /* @__PURE__ */ new Set();
   const today = new Date(now).toISOString().slice(0, 10);
@@ -2702,6 +2880,59 @@ function decide(recs, { state, now, positions }) {
   }
   return acts;
 }
+function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct = 5, heatCap = 24 }) {
+  const calDay = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton" }).format(new Date(ms));
+  const side = (p) => p.szi > 0 ? "LONG" : "SHORT";
+  const today = calDay(now);
+  const lossToday = (fills || []).some((f) => Number(f.closedPnl || 0) !== 0 && Number(f.closedPnl) - Number(f.fee || 0) < 0 && calDay(f.time) === today);
+  const out = [], skipped = [];
+  let heat = openRiskPct, held = positions.slice();
+  for (const x of items.filter((i) => i.kind === "ticket")) {
+    const coin = MARKETS[x.mkt], id = `${x.sys}:${x.mkt}:${x.side}:${x.sys === "BREAK" ? x.bT : x.closeAt}`;
+    const skip = (why) => skipped.push({ id, mkt: x.mkt, side: x.side, why });
+    if ((state.entered || {})[id]) continue;
+    const h = held.find((p) => p.coin === coin);
+    if (h) {
+      skip(side(h) === x.side ? "already held" : "conflicts with the open " + side(h).toLowerCase());
+      continue;
+    }
+    if ((fills || []).some((f) => f.coin === coin && Number(f.closedPnl || 0) !== 0 && now - f.time < 864e5 && (/Close Long/.test(f.dir) ? "LONG" : /Close Short/.test(f.dir) ? "SHORT" : x.side) !== x.side)) {
+      skip("no flip within 24 hours");
+      continue;
+    }
+    if (x.sys === "BREAK") {
+      if (state.breakDay === today) {
+        skip("one BREAK entry a day");
+        continue;
+      }
+      if (lossToday) {
+        skip("loss stop: a loss today");
+        continue;
+      }
+      if (isBlackout(new Date(now))) {
+        skip("8:30 to 9:00 Calgary: no market orders (next run)");
+        continue;
+      }
+    }
+    if (coin.startsWith("xyz:") && goldHours(new Date(now)) !== "open") {
+      skip("gold market closed (next run)");
+      continue;
+    }
+    if (x.sys === "D20" && d20Count(held, x.side) >= D20_SAME_DIR) {
+      skip(`correlation cap: ${D20_SAME_DIR} D20 ${x.side.toLowerCase()}s open`);
+      continue;
+    }
+    if (heat + riskPct > heatCap + 1e-9) {
+      skip("blocked by heat (24% cap)");
+      continue;
+    }
+    out.push({ id, sys: x.sys, mkt: x.mkt, coin, side: x.side, stop: x.S, price: x.sys === "D20" ? x.P : null });
+    heat += riskPct;
+    held.push({ coin, szi: x.side === "LONG" ? 1 : -1, entry: x.P || 1 });
+    if (x.sys === "BREAK") state.breakDay = today;
+  }
+  return { entries: out, skipped };
+}
 function trackCopies(state, positions, mentorRows, mentorsRead) {
   const side = (p) => p.szi > 0 ? "LONG" : "SHORT";
   for (const coin of Object.keys(state.copies)) {
@@ -2733,13 +2964,15 @@ async function main() {
   const state = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : {};
   state.copies ||= {};
   state.acted ||= {};
+  state.entered ||= {};
   await hl.loadMeta();
   let snap = await hl.snapshot();
   if (!snap.ordersRead) {
     log(STATE, { now, note: "orders not read: nothing done this run" });
     return;
   }
-  const [mentors, scan] = await Promise.all([readMentors(hl).catch(() => null), snap.positions.length ? liveScan(hl).catch(() => null) : null]);
+  const AUTO = process.env.AUTO_ENTRY === "1";
+  const [mentors, scan, fills] = await Promise.all([readMentors(hl).catch(() => null), snap.positions.length || AUTO ? liveScan(hl).catch(() => null) : null, hl.fills(now - 2 * DAY).catch(() => null)]);
   const rows = mentors ? mentors.rows : [], mentorsRead = !!mentors && mentors.people.every((p) => !p.error);
   trackCopies(state, snap.positions, rows, mentorsRead);
   const stopFor = (coin) => {
@@ -2782,6 +3015,40 @@ async function main() {
       report.push(`${a.coin.replace(/^xyz:/, "")}: ${a.why} \u2192 NOT DONE: ${String(e.message || e).slice(0, 160)}`);
     }
   }
+  if (AUTO && scan && fills) {
+    state.entered ||= {};
+    state.peak = Math.max(state.peak || 0, snap.equity);
+    const dd = 1 - snap.equity / state.peak, KILL = Number(process.env.KILL_DD || 35) / 100;
+    const riskPct = dd >= KILL ? 1 : 5;
+    if (dd >= KILL && !state.killNoted) {
+      report.push(`KILL SWITCH: ${Math.round(dd * 100)}% below the peak. Auto-entry now risks 1% until you type "manager reset".`);
+      state.killNoted = true;
+    }
+    snap = await hl.snapshot();
+    const openRiskPct = snap.positions.reduce((t, p) => {
+      const st = stopFor(p.coin);
+      const r = st === null ? Math.abs(p.pv) : Math.max(0, (p.szi > 0 ? p.entry - st : st - p.entry) * Math.abs(p.szi));
+      return t + r;
+    }, 0) / snap.equity * 100;
+    const before = state.breakDay;
+    const { entries, skipped } = pickEntries({ items: scan.items, positions: snap.positions, openRiskPct, fills, state, now, riskPct });
+    for (const e of entries) {
+      try {
+        const p = plan(hl, { kind: e.sys === "BREAK" ? "break" : "d20", coin: e.coin, side: e.side, stop: Number(roundPrice(e.stop, hl.asset(e.coin).szDecimals)), price: e.price ? Number(roundPrice(e.price, hl.asset(e.coin).szDecimals)) : null, riskPct, snap });
+        if (p.tooSmall) throw new Error("too small at this account size");
+        p.snap = snap;
+        const steps = e.sys === "BREAK" ? await placeBreak(hl, p, { dryRun: !LIVE }) : await placeD20(hl, p, { dryRun: !LIVE });
+        if (LIVE) state.entered[e.id] = now;
+        report.push(`${LIVE ? "" : "[dry] "}ENTER ${e.sys} ${e.mkt} ${e.side} ${p.units} at ${riskPct}% risk, stop ${p.stop} \u2192 ${steps.map((x) => x.label).join(" / ")}`);
+      } catch (err) {
+        if (e.sys === "BREAK") state.breakDay = before;
+        report.push(`ENTER ${e.sys} ${e.mkt} ${e.side} \u2192 NOT DONE: ${String(err.message || err).slice(0, 160)}`);
+      }
+    }
+    if (!LIVE) state.breakDay = before;
+    for (const k of Object.keys(state.entered)) if (now - state.entered[k] > 7 * DAY) delete state.entered[k];
+    if (skipped.length) log(STATE, { now, skippedTickets: skipped });
+  }
   writeFileSync(STATE, JSON.stringify(state, null, 1));
   log(STATE, { now, live: LIVE, positions: snap.positions.length, recs: recs.map((r) => `${r.level} ${r.coin || "account"}: ${r.title}`), actions: report });
   console.log(`${new Date(now).toISOString()} ${LIVE ? "LIVE" : "DRY RUN"} \xB7 ${snap.positions.length} positions \xB7 ${report.length ? report.join(" | ") : "nothing to do"}`);
@@ -2794,12 +3061,24 @@ function log(stateFile, entry) {
   } catch {
   }
 }
+if (/manager\.m?js$/.test(process.argv[1] || "") && process.argv[2] === "reset") {
+  const f = process.env.STATE_FILE || "./manager-state.json";
+  if (existsSync(f)) {
+    const s = JSON.parse(readFileSync(f, "utf8"));
+    delete s.peak;
+    delete s.killNoted;
+    writeFileSync(f, JSON.stringify(s, null, 1));
+  }
+  console.log("Peak reset. Auto-entry back to normal risk.");
+  process.exit(0);
+}
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("manager.mjs")) main().catch((e) => {
   console.error("manager error:", e.message || e);
   process.exit(1);
 });
 export {
   decide,
+  pickEntries,
   trackCopies
 };
 /*! Bundled license information:
