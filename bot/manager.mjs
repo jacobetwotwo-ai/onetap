@@ -3068,8 +3068,14 @@ async function main() {
   writeFileSync(STATE, JSON.stringify(state, null, 1));
   log(STATE, { now, live: LIVE, positions: snap.positions.length, recs: recs.map((r) => `${r.level} ${r.coin || "account"}: ${r.title}`), actions: report });
   console.log(`${new Date(now).toISOString()} ${LIVE ? "LIVE" : "DRY RUN"} \xB7 ${snap.positions.length} positions \xB7 ${report.length ? report.join(" | ") : "nothing to do"}`);
-  if (report.length && process.env.NTFY_TOPIC) await fetch("https://ntfy.sh/" + process.env.NTFY_TOPIC, { method: "POST", body: report.join("\n"), headers: { Title: "Trade manager" } }).catch(() => {
-  });
+  const msg = report.join("\n");
+  if (report.length && process.env.NTFY_TOPIC && (msg !== state.lastPush || now - (state.lastPushAt || 0) > 6 * 36e5)) {
+    await fetch("https://ntfy.sh/" + process.env.NTFY_TOPIC, { method: "POST", body: msg, headers: { Title: "Trade manager" } }).catch(() => {
+    });
+    state.lastPush = msg;
+    state.lastPushAt = now;
+    writeFileSync(STATE, JSON.stringify(state, null, 1));
+  }
 }
 function log(stateFile, entry) {
   try {
