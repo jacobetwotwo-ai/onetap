@@ -2021,7 +2021,7 @@ function orderWire({ assetId, isBuy, px: px2, sz: sz2, reduceOnly, type, cloid }
   if (cloid) w.c = cloid;
   return w;
 }
-var CLOID_TAG = { BREAK: 1, D20: 2, COPY: 3, MANUAL: 4 };
+var CLOID_TAG = { BREAK: 1, D20: 2, COPY: 3, MANUAL: 4, DISC: 5 };
 function newCloid(tag) {
   const u = new Uint8Array(16);
   globalThis.crypto.getRandomValues(u);
@@ -2030,6 +2030,10 @@ function newCloid(tag) {
     u[1] = CLOID_TAG[tag];
   }
   return "0x" + Array.from(u, (b2) => b2.toString(16).padStart(2, "0")).join("");
+}
+function cloidTag(c) {
+  if (!c || !/^0x5b0[1-5]/i.test(c)) return null;
+  return Object.keys(CLOID_TAG).find((k) => CLOID_TAG[k] === parseInt(c.slice(4, 6), 16)) || null;
 }
 function statusAt(res, i) {
   const st = res && res.response && res.response.data && res.response.data.statuses;
@@ -2077,7 +2081,8 @@ function parseOrders(oo) {
     trig: !!x.isTrigger,
     tpx: x.triggerPx ? Number(x.triggerPx) : null,
     type: x.orderType || null,
-    tif: x.tif ?? null
+    tif: x.tif ?? null,
+    cloid: x.cloid || null
   }));
 }
 var HL = class {
@@ -2292,7 +2297,7 @@ async function sendKeep(hl, action, opts, out) {
     throw e;
   }
 }
-function stopChild(hl, coin, side, stop, units) {
+function stopChild(hl, coin, side, stop, units, cloid) {
   const isBuy = side === "SHORT";
   return orderWire({
     assetId: hl.asset(coin).id,
@@ -2300,7 +2305,8 @@ function stopChild(hl, coin, side, stop, units) {
     px: px(hl, coin, stop * (isBuy ? 1 + STOP_SLIP : 1 - STOP_SLIP)),
     sz: sz(hl, coin, units),
     reduceOnly: true,
-    type: { trigger: { isMarket: true, triggerPx: px(hl, coin, stop), tpsl: "sl" } }
+    type: { trigger: { isMarket: true, triggerPx: px(hl, coin, stop), tpsl: "sl" } },
+    ...cloid ? { cloid } : {}
   });
 }
 function marketEntry(hl, coin, side, mid, units, tag) {
@@ -2457,11 +2463,12 @@ async function cancelTolerant(hl, coin, oids, out, opts, label) {
     out.push({ label: `${label} failed, carrying on`, error: String(e.message || e) });
   }
 }
-async function moveStop(hl, { coin, newStop, snap }, opts = {}) {
+async function moveStop(hl, { coin, newStop, snap, tag }, opts = {}) {
   const pos = position(snap, coin);
   const side = pos.szi > 0 ? "LONG" : "SHORT";
   const out = [];
-  const res = await sendKeep(hl, orderAction([stopChild(hl, coin, side, newStop, Math.abs(pos.szi))], "positionTpsl"), opts, out);
+  const keep = tag || (slOrders(snap, coin).some((o) => cloidTag(o.cloid) === "DISC") ? "DISC" : null);
+  const res = await sendKeep(hl, orderAction([stopChild(hl, coin, side, newStop, Math.abs(pos.szi), keep ? newCloid(keep) : void 0)], "positionTpsl"), opts, out);
   const st = statusAt(res, 0);
   if (res.status !== "dry" && st.error) throw fail(`new stop rejected: ${st.error}. The old stop is still in place.`, out);
   out.push({ label: `stop ${px(hl, coin, newStop)} on the full position`, res });
@@ -2679,12 +2686,14 @@ async function liveScan(hl, now = Date.now()) {
 // src/coach.js
 var CAP_SYSTEM = 6.5;
 var CAP_COPY = 5;
+var CAP_DISC = 5;
 var CAP_OFF = 1;
 var HEAT = 24;
 var D20_SAME_DIR = 2;
 var mkt = (coin) => Object.keys(MARKETS).find((k) => MARKETS[k] === coin) || null;
-function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set()) {
+function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set(), orders = []) {
   const side = p.szi > 0 ? "LONG" : "SHORT";
+  if ((orders || []).some((o) => o.coin === p.coin && o.trig && o.ro && cloidTag(o.cloid) === "DISC")) return { kind: "DISCRETION", m: mkt(p.coin) };
   const m = (mentorRows || []).find((r) => r.coin === p.coin && r.side === side);
   const k = mkt(p.coin);
   if (m && !systemTickets.has(p.coin + ":" + side)) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
@@ -2698,7 +2707,7 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
   let heat = 0;
   for (const p of positions) {
     const side = p.szi > 0 ? "LONG" : "SHORT", size = Math.abs(p.szi), mid = mids[p.coin] ?? p.entry;
-    const K = kindOf(p, mentorRows, systemTickets), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : K.kind === "COPY" ? CAP_COPY : CAP_OFF;
+    const K = kindOf(p, mentorRows, systemTickets, orders), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : K.kind === "COPY" ? CAP_COPY : K.kind === "DISCRETION" ? CAP_DISC : CAP_OFF;
     const st = stopFor(p.coin);
     const risk = st === null ? p.liq ? Math.abs(p.entry - p.liq) * size : Math.abs(p.pv) : Math.max(0, (side === "LONG" ? p.entry - st : st - p.entry) * size);
     heat += risk;
@@ -2732,6 +2741,8 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
       const exit = it && (side === "LONG" && it.exitLong || side === "SHORT" && it.exitShort);
       if (exit) out.push({ ...base, level: "act", title: "D20 exit: close it", detail: "The daily close crossed the 10-day extreme. The system is out.", ev: ["d20", "disposition"], btn: { q: "close", label: "Close all" } });
       else out.push({ ...base, level: "hold", title: "Hold. No stop move, no partial", detail: "D20 is out only on a daily close beyond the 10-day extreme, or the stop.", ev: ["d20", "trend"] });
+    } else if (K.kind === "DISCRETION") {
+      out.push({ ...base, level: "hold", title: "Your call: discretion trade", detail: "You overrode the off-plan rules for this one. Stop stays, risk 5% or less; the Stats tab scores how your calls do.", ev: ["discretion"] });
     } else if (K.kind === "COPY") {
       out.push({ ...base, level: "hold", title: `Hold while ${K.mentor} holds`, detail: `Close when ${K.mentor} closes; the scan tells you. Keep risk at 5% or less.`, ev: ["copy"] });
     } else {
@@ -2739,7 +2750,7 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
     }
   }
   for (const s of ["LONG", "SHORT"]) {
-    const d = positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === s && kindOf(p, mentorRows, systemTickets).kind === "D20");
+    const d = positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === s && kindOf(p, mentorRows, systemTickets, orders).kind === "D20");
     if (d.length > D20_SAME_DIR) out.unshift({ coin: null, level: "tighten", title: `${d.length} D20 ${s.toLowerCase()}s open, the tested cap is ${D20_SAME_DIR}`, detail: "Take no new D20 trade this direction. Let the exits bring it back under the cap.", ev: ["corr"] });
   }
   const hp = heat / equity * 100;
