@@ -14,28 +14,15 @@
 <meta name="claude:search" content="A phone-sized order page for Hyperliquid perpetuals. It reads an account's equity and positions, sizes a BREAK, D20 or manual order from a stop price and a risk percent, attaches the stop, and places it with one tap after a confirm screen. It also moves stops, closes a third or all of a position, cancels orders, and keeps a short log. Looks like a compact trading ticket app with status tiles and a big confirm card.">
 <style>
 :root{
-  /* iOS-native feel: SF system type, grouped inset cards on a soft grey canvas, frosted tab bar, one accent, semantic green/red for side and PnL.
-     Layout: scrolling content with a fixed frosted tab bar at the bottom (a left rail on the Duo's inner screen). */
-  --bg:#f2f2f7;--panel:#ffffff;--panel2:#f2f2f7;--ink:#000000;--ink2:#3c3c43;--muted:#8e8e93;--line:rgba(60,60,67,.14);
-  --accent:#007aff;--accent-soft:rgba(0,122,255,.12);--long:#34c759;--long-soft:rgba(52,199,89,.14);--short:#ff3b30;--short-soft:rgba(255,59,48,.14);
-  --warn:#ff9500;--warn-soft:rgba(255,149,0,.14);--good:#34c759;--good-soft:rgba(52,199,89,.14);--bad:#ff3b30;--bad-soft:rgba(255,59,48,.14);
-  --glass:rgba(249,249,249,.78);--shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.06);
+  /* Night drive: deep navy, warm white, gold for money, sunset orange, money green. One theme in light and dark mode. */
+  --bg:#0a0e14;--panel:#131a24;--panel2:#1c2531;--ink:#f6f1e6;--ink2:#e3dccd;--muted:#8e99a8;--line:rgba(255,255,255,.08);--accent:#f4b73a;--accent-soft:rgba(244,183,58,.16);--long:#33d17a;--long-soft:rgba(51,209,122,.16);--short:#ff5c4d;--short-soft:rgba(255,92,77,.16);--warn:#ff9f43;--warn-soft:rgba(255,159,67,.16);--good:#33d17a;--good-soft:rgba(51,209,122,.16);--bad:#ff5c4d;--bad-soft:rgba(255,92,77,.16);--glass:rgba(19,26,36,.82);--shadow:0 1px 0 rgba(255,255,255,.04) inset,0 10px 30px rgba(0,0,0,.45);color-scheme:dark;
   --display:ui-rounded,-apple-system,BlinkMacSystemFont,"SF Pro Rounded","SF Pro Display",system-ui,sans-serif;
   --body:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Helvetica Neue",Arial,sans-serif;
   --r:18px;--tab:84px;
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#000000;--panel:#1c1c1e;--panel2:#2c2c2e;--ink:#ffffff;--ink2:#ebebf5;--muted:#8d8d93;--line:rgba(84,84,88,.55);
-  --accent:#0a84ff;--accent-soft:rgba(10,132,255,.2);--long:#30d158;--long-soft:rgba(48,209,88,.18);--short:#ff453a;--short-soft:rgba(255,69,58,.18);
-  --warn:#ff9f0a;--warn-soft:rgba(255,159,10,.18);--good:#30d158;--good-soft:rgba(48,209,88,.18);--bad:#ff453a;--bad-soft:rgba(255,69,58,.18);
-  --glass:rgba(22,22,24,.72);--shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.35);color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#000000;--panel:#1c1c1e;--panel2:#2c2c2e;--ink:#ffffff;--ink2:#ebebf5;--muted:#8d8d93;--line:rgba(84,84,88,.55);
-  --accent:#0a84ff;--accent-soft:rgba(10,132,255,.2);--long:#30d158;--long-soft:rgba(48,209,88,.18);--short:#ff453a;--short-soft:rgba(255,69,58,.18);
-  --warn:#ff9f0a;--warn-soft:rgba(255,159,10,.18);--good:#30d158;--good-soft:rgba(48,209,88,.18);--bad:#ff453a;--bad-soft:rgba(255,69,58,.18);
-  --glass:rgba(22,22,24,.72);--shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.35);color-scheme:dark}
-
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 var(--body);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
+body{margin:0;background:radial-gradient(120% 60% at 50% -10%,#1d2a3d 0%,rgba(10,14,20,0) 60%),var(--bg);background-attachment:fixed;color:var(--ink);font:16px/1.35 var(--body);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
 #app{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 10px) max(16px,env(safe-area-inset-right)) calc(var(--tab) + env(safe-area-inset-bottom) + 16px) max(16px,env(safe-area-inset-left))}
 main.in{animation:fade .22s ease-out}
 @keyframes fade{from{opacity:0;transform:translateY(4px)}}
@@ -43,7 +30,7 @@ main.in{animation:fade .22s ease-out}
 
 /* top */
 .top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:6px 0 14px}
-.brand{font:700 34px/1.05 var(--display);letter-spacing:-.6px}
+.brand{font:800 34px/1.05 var(--display);letter-spacing:-.6px;background:linear-gradient(90deg,#ffd77a,#f4b73a 45%,#ff9f43);-webkit-background-clip:text;background-clip:text;color:transparent}
 .sub{color:var(--muted);font-size:13px;margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font:600 11.5px var(--body);letter-spacing:.2px;text-transform:uppercase;background:var(--panel2);color:var(--ink2)}
 .pill .dot{width:7px;height:7px;border-radius:50%;background:var(--good)}
@@ -79,8 +66,8 @@ h3{font:600 13px var(--body);text-transform:uppercase;letter-spacing:.4px;color:
 .tile{background:var(--panel);border-radius:var(--r);padding:14px 16px;min-width:0;box-shadow:var(--shadow)}
 .tile .k{font-size:12px;color:var(--muted);font-weight:600}
 .tile .v{font:700 26px/1.1 var(--display);letter-spacing:-.5px;margin-top:4px;overflow-wrap:anywhere}
-.tile.hero{grid-column:1/-1;background:linear-gradient(135deg,var(--accent),#5e5ce6);color:#fff}
-.tile.hero .k{color:rgba(255,255,255,.8)}.tile.hero .v{font-size:40px;letter-spacing:-1px}
+.tile.hero{grid-column:1/-1;background:linear-gradient(135deg,#f9cf6a,#f4a52a 55%,#ff8a3d);color:#1a1205}
+.tile.hero .k{color:rgba(26,18,5,.7)}.tile.hero .v{font-size:40px;letter-spacing:-1px}
 .tile.hero .v small{font:500 14px var(--body);opacity:.85;margin-left:6px;letter-spacing:0}
 
 /* notes */
@@ -108,9 +95,9 @@ select{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.o
 .seg button{padding:11px;border:0;background:none;color:var(--ink);border-radius:9px;font:600 16px var(--body)}
 .seg button.on{background:var(--panel);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .seg button.on.long{color:var(--long)}.seg button.on.short{color:var(--short)}
-button.primary{width:100%;padding:17px;border:0;border-radius:16px;background:var(--accent);color:#fff;font:600 18px var(--body);box-shadow:0 6px 18px rgba(0,122,255,.3)}
-button.primary.long{background:linear-gradient(180deg,#3ad165,var(--long));box-shadow:0 6px 18px rgba(52,199,89,.35)}
-button.primary.short{background:linear-gradient(180deg,#ff5a4f,var(--short));box-shadow:0 6px 18px rgba(255,59,48,.35)}
+button.primary{width:100%;padding:17px;border:0;border-radius:16px;background:linear-gradient(180deg,#ffd36b,var(--accent));color:#1a1205;font:700 18px var(--body);box-shadow:0 6px 20px rgba(244,183,58,.3)}
+button.primary.long{background:linear-gradient(180deg,#4be08e,var(--long));color:#06210f;box-shadow:0 6px 20px rgba(51,209,122,.3)}
+button.primary.short{background:linear-gradient(180deg,#ff7466,var(--short));color:#2a0703;box-shadow:0 6px 20px rgba(255,92,77,.3)}
 button.primary:disabled{opacity:.4;box-shadow:none;cursor:not-allowed}
 button.ghost{background:var(--panel);border:0;color:var(--accent);border-radius:14px;padding:13px 14px;width:100%;box-shadow:var(--shadow)}
 button.danger{background:var(--bad-soft);border:0;color:var(--bad);border-radius:12px;padding:12px 14px;width:100%}
@@ -172,6 +159,18 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
 .quick:disabled{opacity:.5}
 @media (max-width:360px){.quicks{grid-template-columns:1fr 1fr}}
 .grade{font:600 13px var(--body);padding:3px 9px;border-radius:99px}.grade.good{background:var(--good-soft);color:var(--good)}.grade.ok{background:var(--warn-soft);color:var(--warn)}.grade.weak{background:var(--panel2);color:var(--muted)}
+/* game layer */
+.lvl{display:flex;flex-direction:column;gap:8px;background:linear-gradient(135deg,#17202c,#121821);border:1px solid rgba(244,183,58,.22);border-radius:var(--r);padding:14px 16px;margin-bottom:10px}
+.lvl .top1{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.lvl .name{font:800 22px/1 var(--display);color:var(--accent)}.lvl .name small{font:600 13px var(--body);color:var(--muted);margin-left:6px}
+.lvl .streak{font:700 14px var(--body);color:var(--warn);white-space:nowrap}
+.bar{height:10px;border-radius:99px;background:var(--panel2);overflow:hidden}.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#ffd36b,#f4b73a,#ff9f43)}
+.bar.green i{background:linear-gradient(90deg,#1fa862,#33d17a,#9df0b8)}
+.lvl .meta2{font-size:13px;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font:700 11.5px var(--body);letter-spacing:.2px;background:var(--accent-soft);color:var(--accent);text-transform:uppercase}
+.toast.xp{border:1px solid rgba(244,183,58,.4);font-weight:700}
+.toast.xp b{color:var(--accent)}
+.card.vibe{background:linear-gradient(135deg,#1a2230,#131a24);border:1px dashed rgba(244,183,58,.28);text-align:center;color:var(--ink2);font-weight:600}
 
 </style>
 </head>
@@ -1913,7 +1912,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
   }
   var SHA256_S = /* @__PURE__ */ new Int32Array(8);
   function sha256Compress(S2, W) {
-    let A = S2[0], B = S2[1], C = S2[2], D3 = S2[3], E = S2[4], F = S2[5], G2 = S2[6], H = S2[7];
+    let A = S2[0], B = S2[1], C = S2[2], D3 = S2[3], E = S2[4], F = S2[5], G3 = S2[6], H = S2[7];
     let T1 = 0, T2 = 0;
     for (let i = 0; i < 64; i += 2) {
       const j = i & 15;
@@ -1923,11 +1922,11 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
         w0 = (w0 + ((W15 >>> 7 | W15 << 25) ^ (W15 >>> 18 | W15 << 14) ^ W15 >>> 3) | 0) + (W[j + 9 & 15] + ((W2 >>> 17 | W2 << 15) ^ (W2 >>> 19 | W2 << 13) ^ W2 >>> 10) | 0) | 0;
         W[j] = w0;
       }
-      T1 = ((H + SHA256_K[i] | 0) + w0 | 0) + (G2 ^ E & (F ^ G2)) | 0;
+      T1 = ((H + SHA256_K[i] | 0) + w0 | 0) + (G3 ^ E & (F ^ G3)) | 0;
       T1 = T1 + ((E >>> 6 | E << 26) ^ (E >>> 11 | E << 21) ^ (E >>> 25 | E << 7)) | 0;
       T2 = ((A >>> 2 | A << 30) ^ (A >>> 13 | A << 19) ^ (A >>> 22 | A << 10)) + (A & B ^ C & (A ^ B)) | 0;
-      H = G2;
-      G2 = F;
+      H = G3;
+      G3 = F;
       F = E;
       E = D3 + T1 | 0;
       D3 = C;
@@ -1941,11 +1940,11 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
         w1 = (w1 + ((W15 >>> 7 | W15 << 25) ^ (W15 >>> 18 | W15 << 14) ^ W15 >>> 3) | 0) + (W[j1 + 9 & 15] + ((W2 >>> 17 | W2 << 15) ^ (W2 >>> 19 | W2 << 13) ^ W2 >>> 10) | 0) | 0;
         W[j1] = w1;
       }
-      T1 = ((H + SHA256_K[i + 1] | 0) + w1 | 0) + (G2 ^ E & (F ^ G2)) | 0;
+      T1 = ((H + SHA256_K[i + 1] | 0) + w1 | 0) + (G3 ^ E & (F ^ G3)) | 0;
       T1 = T1 + ((E >>> 6 | E << 26) ^ (E >>> 11 | E << 21) ^ (E >>> 25 | E << 7)) | 0;
       T2 = ((A >>> 2 | A << 30) ^ (A >>> 13 | A << 19) ^ (A >>> 22 | A << 10)) + (A & B ^ C & (A ^ B)) | 0;
-      H = G2;
-      G2 = F;
+      H = G3;
+      G3 = F;
       F = E;
       E = D3 + T1 | 0;
       D3 = C;
@@ -1959,7 +1958,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     S2[3] = D3 + S2[3] | 0;
     S2[4] = E + S2[4] | 0;
     S2[5] = F + S2[5] | 0;
-    S2[6] = G2 + S2[6] | 0;
+    S2[6] = G3 + S2[6] | 0;
     S2[7] = H + S2[7] | 0;
   }
   function sha256OneShotCore(input, len, IV, outputLen, W, S2) {
@@ -3130,6 +3129,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       }
       S.snap = await S.hl.snapshot();
       S.stale = false;
+      dayCheck();
     } catch (e) {
       S.err = String(e.message || e);
       S.stale = true;
@@ -3223,7 +3223,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const dry = S.cfg.dry ? `<span class="pill dry">Dry run</span>` : "";
     const re = S.err ? readError() : null;
     $("app").innerHTML = `
-    <header class="top"><div><div class="brand">One tap</div><div class="sub">${net}${dry}<span>${h(calTime())} Calgary</span></div></div>
+    <header class="top"><div><div class="brand">One tap</div><div class="sub"><span class="chip">${h(LEVELS[lvlOf(G2.xp)][0])}${G2.streak ? " \xB7 \u{1F525}" + G2.streak : ""}</span>${net}${dry}<span>${h(calTime())} Calgary</span></div></div>
       <button class="icon-btn" id="refresh" aria-label="Refresh">${ICONS.refresh}</button></header>
     <main class="${animate ? "in" : ""}">${prob && r !== "setup" ? `<div class="note warn"><div>${h(prob)}</div></div>` : ""}${re ? `<div class="note bad"><div><b>${h(re[0])}</b>${h(re[1])}</div></div>` : ""}
     ${cols({ status: vStatus, scan: vScan, ticket: vTicket, confirm: vConfirm, manage: vManage, setup: vSetup, log: vLog }[r]())}</main>
@@ -3307,7 +3307,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const ords = !s || !s.orders.length ? "" : `<h3>Open orders</h3><div class="group">${s.orders.map((o) => orderRow(o)).join("")}</div>`;
     const recent = S.log.slice(0, 3).map((l) => `<div><span class="row2">${h(l.t.replace("T", " ").slice(5, 16))}Z</span> ${h(l.kind)}</div>`).join("");
     return {
-      top: `${equityBar()}${s ? `<div class="meta">${s.ordersRead ? "Orders read" : "Orders not read"}${s.errors.length ? " \xB7 " + h(s.errors.join("; ")) : ""}</div>` : ""}`,
+      top: `${levelCard()}${equityBar()}${roadCard()}${s ? `<div class="meta">${s.ordersRead ? "Orders read" : "Orders not read"}${s.errors.length ? " \xB7 " + h(s.errors.join("; ")) : ""}</div>` : ""}`,
       a: `<h3>Positions</h3>${pos}`,
       b: `${ords}${recent ? `<h3>Recent</h3><div class="group">${recent}</div>` : ""}`,
       stack: true
@@ -3630,6 +3630,77 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const a = `${top}<h3>Tickets</h3>${tickets || `<div class="card thin">No ticket right now.</div>`}${ready ? `<h3>Get ready</h3>${ready}` : ""}${exits ? `<h3>Exits</h3>${exits}` : ""}${skips ? `<h3>Skipped</h3><div class="group">${skips}</div>` : ""}`;
     return { a, b: `${scanWatch(sc)}${scanNote()}`, stack: true };
   }
+  var LEVELS = [["Rookie", 0], ["Hustler", 100], ["Closer", 300], ["Boss", 700], ["Owner", 1500], ["Mogul", 3e3]];
+  var G2 = Object.assign({ xp: 0, keys: {}, streak: 0, lastDay: null }, store.get("game", {}));
+  var VIBE = {
+    break: "Order in. The plan did the work. \u{1F4B0}",
+    d20: "Order in. The plan did the work. \u{1F4B0}",
+    copy: "Copy's on. Stop is set, let it ride.",
+    manual: "Order in with a stop. Protect the bag.",
+    breakeven: "Breakeven. This one can't hurt you now. \u{1F512}",
+    trail: "Stop trailed. Locking it in.",
+    third: "Paid yourself. A third is off. \u{1F34A}",
+    stop: "Stop moved. Protect the bag.",
+    close: "Closed per plan. On to the next one."
+  };
+  var XP_FOR = { break: 50, d20: 50, copy: 15, manual: 10, breakeven: 20, trail: 20, third: 20, stop: 10, close: 10 };
+  function lvlOf(xp) {
+    let i = 0;
+    LEVELS.forEach(([, at], k) => {
+      if (xp >= at) i = k;
+    });
+    return i;
+  }
+  var calDay = (ms = Date.now()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton" }).format(new Date(ms));
+  function xpToast(html) {
+    const n = document.createElement("div");
+    n.className = "toast xp";
+    n.innerHTML = html;
+    document.body.appendChild(n);
+    setTimeout(() => n.remove(), 3200);
+  }
+  function award(key, pts, msg) {
+    if (G2.keys[key]) return;
+    const before = lvlOf(G2.xp);
+    G2.keys[key] = Date.now();
+    G2.xp += pts;
+    for (const k in G2.keys) if (Date.now() - G2.keys[k] > 30 * 864e5) delete G2.keys[k];
+    store.set("game", G2);
+    const after = lvlOf(G2.xp);
+    xpToast(`<b>+${pts} XP</b> \xB7 ${h(msg)}`);
+    if (after > before) setTimeout(() => xpToast(`\u{1F3C6} <b>Level up: ${LEVELS[after][0]}</b> \xB7 keep stacking`), 2e3);
+  }
+  function dayCheck() {
+    if (!S.snap) return;
+    const today = calDay();
+    if (S.snap.positions.some((p) => stopFor(p.coin) === null)) {
+      if (G2.streak) {
+        G2.streak = 0;
+        store.set("game", G2);
+      }
+      return;
+    }
+    if (G2.lastDay === today) return;
+    G2.streak = G2.lastDay === calDay(Date.now() - 864e5) ? G2.streak + 1 : 1;
+    G2.lastDay = today;
+    store.set("game", G2);
+    award("day:" + today, 5, G2.streak > 1 ? `Day ${G2.streak} on plan. Stack the days.` : "Checked in. Every stop is set.");
+  }
+  function levelCard() {
+    const i = lvlOf(G2.xp), [name] = LEVELS[i], next = LEVELS[i + 1], from = LEVELS[i][1];
+    const pct = next ? Math.min(100, (G2.xp - from) / (next[1] - from) * 100) : 100;
+    const naked = S.snap && S.snap.positions.some((p) => stopFor(p.coin) === null);
+    return `<div class="lvl"><div class="top1"><span class="name">${h(name)}<small>Level ${i + 1} \xB7 ${G2.xp} XP</small></span><span class="streak">${naked ? "\u26A0\uFE0F set your stop" : G2.streak ? "\u{1F525} " + G2.streak + "-day streak" : "Start a streak"}</span></div>
+    <div class="bar"><i style="width:${Math.max(2, pct).toFixed(1)}%"></i></div><div class="meta2">${next ? `${next[1] - G2.xp} XP to ${h(next[0])}` : "Top level. Stay locked in."} \xB7 XP comes from discipline, not size</div></div>`;
+  }
+  function roadCard() {
+    if (!S.snap) return "";
+    const eq = S.snap.equity, steps = [1e3, 2500, 5e3, 1e4, 25e3, 5e4, 1e5];
+    const next = steps.find((x) => x > eq) || 1e5, prev = [...steps].reverse().find((x) => x <= eq) || 0;
+    const pct = Math.max(2, Math.min(100, (eq - prev) / (next - prev) * 100));
+    return `<div class="lvl"><div class="top1"><span class="name" style="color:var(--good)">Road to $100K</span><span class="streak" style="color:var(--good)">${fmt$(eq, 0)}</span></div>
+    <div class="bar green"><i style="width:${pct.toFixed(1)}%"></i></div><div class="meta2">Next stop ${fmt$(next, 0)} \xB7 ${fmt$(Math.max(0, next - eq), 0)} to go \xB7 one clean trade at a time</div></div>`;
+  }
   var SCANS_UTC = [3, 15, 19, 23];
   function nextScanAt(now = Date.now()) {
     for (let d = 0; d < 2; d++) for (const hr of SCANS_UTC) {
@@ -3668,6 +3739,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       S.scan = r;
       store.set("scan", r);
       S.mentors = mt;
+      if (!r.items.some((x) => x.kind === "ticket")) award("wait:" + nextScanAt(), 5, "No setup, no trade. Patience is a position.");
       const t = r.items.filter((x) => x.kind === "ticket").length, good = mt.rows.filter((x) => x.rate.ok && x.rate.grade === "good").length;
       log("trade", `${t} ticket${t === 1 ? "" : "s"}, ${mt.rows.length} mentor position${mt.rows.length === 1 ? "" : "s"} (${good} good copies)`);
     } catch (e) {
@@ -3716,17 +3788,17 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     if (!S.scan && !S.mentors) return `<h3>Best trades now</h3><div class="empty">${busy ? "Reading 18 markets and both mentors\u2026" : "Nothing read yet."}</div>${btn}`;
     const sc = S.scan, mt = S.mentors, parts = sc ? scanParts(sc) : null;
     const when = `<div class="meta">Checked ${h(calTime(new Date(Math.min(sc ? sc.at : Infinity, mt ? mt.at : Infinity))))} Calgary \xB7 next scheduled scan ${h(calHM(nextScanAt()))}</div>`;
-    const sys = parts && parts.tickets ? parts.tickets : `<div class="card thin">No system trade right now. Your tested setups are not there, so the best move is to wait.</div>`;
+    const sys = parts && parts.tickets ? parts.tickets : `<div class="card vibe">Nothing clean right now. No setup, no trade. We wait. \u{1F34A}</div>`;
     const rows = mt ? mt.rows : [];
     const notRead = mt ? mt.people.filter((p) => p.error).map((p) => p.name) : [];
     const flat = mt ? mt.people.filter((p) => !p.error && !p.n).map((p) => p.name) : [];
     const live = rows.filter((r) => r.rate.ok && r.rate.grade !== "weak"), weak = rows.filter((r) => !(r.rate.ok && r.rate.grade !== "weak"));
     const weakList = weak.length ? `<h3>Not worth copying now</h3><div class="group">${weak.map((r) => `<div><b>${h(disp(r.coin))} ${h(r.side)}</b> <span class="row2">${h(r.who)} \xB7 ${!r.rate.ok ? h(r.rate.why) : `${Math.abs(r.rate.drift).toFixed(1)}% ${r.rate.drift > 0 ? "worse" : "better"} than him${r.rate.late > 0 ? ", " + r.rate.late.toFixed(1) + "R late" : ""}${r.rate.withTrend === false ? ", against the daily trend" : ""}`}</span></div>`).join("")}</div>` : "";
     const copies = (live.length ? live.map(copyCard).join("") : `<div class="card thin">${mt && mt.error ? "Mentors not read." : rows.length ? "No mentor position is worth copying at today's price." : "Neither mentor holds a position."}</div>`) + weakList + (notRead.length ? `<div class="note warn"><div>Not read: ${h(notRead.join(", "))}</div></div>` : "") + (flat.length ? `<div class="meta">${h(flat.join(", "))}: flat</div>` : "");
-    const a = `<h3>Take now \xB7 tested systems</h3>${sys}<h3>Copy the mentors</h3>${copies}`;
+    const a = `<h3>\u{1F4B0} Money moves \xB7 tested systems</h3>${sys}<h3>\u{1F91D} Ride with the mentors</h3>${copies}`;
     const soon = parts && parts.ready ? `<h3>Coming up</h3>${parts.ready}` : "";
     const exits = parts && parts.exits ? `<h3>Exits</h3>${parts.exits}` : "";
-    return { top: `${btn}${when}`, a: exits + a, b: `${soon}<h3>How this works</h3><div class="card thin">System trades are your BREAK and D20 rules at 5% risk. Mentor copies are ranked. Good means with the daily trend and no more than half a stop away from his price. Copies risk 5% and are not a tested edge yet. When a mentor closes, the scan tells you to close yours.</div>`, stack: true };
+    return { top: `${btn}${when}`, a: exits + a, b: `${soon}<h3>How this works</h3><div class="card thin">System trades are your BREAK and D20 rules at 5% risk. Mentor copies are ranked. Good means with the daily trend and no more than half a stop away from his price. Copies risk 5% and are not a tested edge yet. When a mentor closes, the scan tells you to close yours.</div><h3>How you level up</h3><div class="card thin">XP is for discipline only. System ticket placed +50 \xB7 breakeven, trail or a third off +20 \xB7 copy placed +15 \xB7 a patient pass when nothing's clean +5 \xB7 a day with every stop set +5 and your streak grows. No XP for size or for trading more. Dry runs don't count.</div>`, stack: true };
   }
   function scanWatch(sc) {
     const bw = sc.items.filter((x) => x.sys === "BREAK" && (x.kind === "watch" || x.kind === "old")).map((x) => `<div class="row1"><span><b>${h(x.mkt)}</b> ${h(x.side.toLowerCase())}</span><span class="row2">${x.kind === "watch" ? "breaks on a close " + (x.side === "LONG" ? "above " : "below ") + pshow(x.mkt, x.C) : "break used up"}</span></div>`).join("");
@@ -3752,6 +3824,11 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     S.busy = false;
     S.result = r;
     log(label, (r.ok ? "ok: " : "FAILED: ") + r.steps.map((s) => s.label).join(" / ") + (r.error ? " / " + r.error : ""));
+    if (r.ok && !/\(dry\)/.test(label)) {
+      let k = label.split(" ")[0];
+      if (k === "manual" && S.ticket && S.ticket.copy) k = "copy";
+      if (XP_FOR[k]) award(`act:${label}:${Math.floor(Date.now() / 6e4)}`, XP_FOR[k], VIBE[k]);
+    }
     await refresh();
   }
   function bind() {
