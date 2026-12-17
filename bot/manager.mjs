@@ -2884,13 +2884,18 @@ function entryTags(fills) {
 
 // bot/manager.js
 var DAY = 864e5;
-function decide(recs, { state, now, positions }) {
+function decide(recs, { state, now, positions, hands = /* @__PURE__ */ new Set() }) {
   const acts = [], done = /* @__PURE__ */ new Set();
   const today = new Date(now).toISOString().slice(0, 10);
   const recent = (coin, what) => (state.acted[`${coin}:${what}`] || "") === today;
   for (const r of recs) {
     if (!r.coin || !r.btn || done.has(r.coin)) continue;
     const b2 = r.btn;
+    if (hands.has(r.coin) && b2.q !== "setstop") {
+      if (r.level === "act") acts.push({ coin: r.coin, do: "note", why: r.title, yours: true });
+      done.add(r.coin);
+      continue;
+    }
     if (b2.q === "setstop") {
       acts.push({ coin: r.coin, do: "stop", price: b2.price, why: r.title });
       done.add(r.coin);
@@ -2918,7 +2923,7 @@ function decide(recs, { state, now, positions }) {
     const p = positions.find((x) => x.coin === coin);
     if (!p || (p.szi > 0 ? "LONG" : "SHORT") !== c.side) continue;
     if (c.gone && !done.has(coin)) {
-      acts.push({ coin, do: "close", why: `${c.mentor} closed his ${c.side.toLowerCase()}` });
+      acts.push(hands.has(coin) ? { coin, do: "note", why: `${c.mentor} closed his ${c.side.toLowerCase()}`, yours: true } : { coin, do: "close", why: `${c.mentor} closed his ${c.side.toLowerCase()}` });
       done.add(coin);
     }
   }
@@ -3000,6 +3005,47 @@ function trackDisc(state, positions, orders) {
   for (const p of positions) if (!state.disc[p.coin] && (orders || []).some((o) => o.coin === p.coin && o.trig && o.ro && cloidTag(o.cloid) === "DISC")) state.disc[p.coin] = { side: side(p), since: Date.now() };
   return new Set(Object.keys(state.disc));
 }
+var PLAN_TAGS = /* @__PURE__ */ new Set(["BREAK", "D20", "COPY"]);
+function trackHands(state, positions, orders, tags, stopFor, tagsKnown = true) {
+  state.pos ||= {};
+  const side = (p) => p.szi > 0 ? "LONG" : "SHORT", oids = new Set((orders || []).map((o) => o.oid)), out = /* @__PURE__ */ new Set();
+  for (const coin of Object.keys(state.pos)) {
+    const p = positions.find((x) => x.coin === coin);
+    if (!p || side(p) !== state.pos[coin].side) delete state.pos[coin];
+  }
+  for (const p of positions) {
+    const size = Math.abs(p.szi), stop = stopFor(p.coin);
+    let rec = state.pos[p.coin];
+    if (!rec) {
+      if (!tagsKnown) {
+        out.add(p.coin);
+        continue;
+      }
+      const planned = PLAN_TAGS.has(tags[p.coin]);
+      rec = state.pos[p.coin] = { side: side(p), size, stop, ro: [], hands: !planned, why: planned ? null : "opened by hand" };
+    } else if (!rec.hands) {
+      const filled = size < rec.size && (rec.ro || []).some((o) => !oids.has(o));
+      if (stop !== rec.stop) {
+        rec.hands = true;
+        rec.why = "stop changed by hand";
+      } else if (Math.abs(size - rec.size) > 1e-9 && !filled) {
+        rec.hands = true;
+        rec.why = "size changed by hand";
+      }
+    }
+    if (rec.hands) out.add(p.coin);
+  }
+  return out;
+}
+function recordPositions(state, positions, orders, stopFor) {
+  for (const p of positions) {
+    const rec = state.pos && state.pos[p.coin];
+    if (!rec) continue;
+    rec.size = Math.abs(p.szi);
+    rec.stop = stopFor(p.coin);
+    rec.ro = (orders || []).filter((o) => o.coin === p.coin && o.ro && !o.trig).map((o) => o.oid);
+  }
+}
 function loadEnv(path = ".env") {
   if (!existsSync(path)) return;
   for (const line of readFileSync(path, "utf8").split("\n")) {
@@ -3026,7 +3072,7 @@ async function main() {
     return;
   }
   const AUTO = process.env.AUTO_ENTRY === "1";
-  const [mentors, scan, fills] = await Promise.all([readMentors(hl).catch(() => null), snap.positions.length || AUTO ? liveScan(hl).catch(() => null) : null, hl.fills(now - 2 * DAY).catch(() => null)]);
+  const [mentors, scan, fills] = await Promise.all([readMentors(hl).catch(() => null), snap.positions.length || AUTO ? liveScan(hl).catch(() => null) : null, hl.fills(now - 14 * DAY).catch(() => null)]);
   const rows = mentors ? mentors.rows : [], mentorsRead = !!mentors && mentors.people.every((p) => !p.error);
   const tags = entryTags(fills), disc = trackDisc(state, snap.positions, snap.orders);
   trackCopies(state, snap.positions, rows, mentorsRead, tags);
@@ -3049,12 +3095,13 @@ async function main() {
     mentorsRead,
     swing: (c) => swings2[c] ? { stop: Number(roundPrice(swings2[c].stop, hl.asset(c).szDecimals)) } : null
   });
-  const acts = decide(recs, { state, now, positions: snap.positions });
+  const hands = trackHands(state, snap.positions, snap.orders, tags, stopFor, !!fills);
+  const acts = decide(recs, { state, now, positions: snap.positions, hands });
   const report = [];
   for (const a of acts) {
     snap = await hl.snapshot();
     if (a.do === "note") {
-      report.push(`${a.coin.replace(/^xyz:/, "")}: ${a.why} \u2192 left as is, your call`);
+      report.push(`${a.coin.replace(/^xyz:/, "")}: ${a.why} \u2192 left as is, ${a.yours ? "you manage this one" : "your call"}`);
       continue;
     }
     const p = snap.positions.find((x) => x.coin === a.coin);
@@ -3111,6 +3158,11 @@ async function main() {
     for (const k of Object.keys(state.entered)) if (now - state.entered[k] > 7 * DAY) delete state.entered[k];
     if (skipped.length) log(STATE, { now, skippedTickets: skipped });
   }
+  try {
+    snap = await hl.snapshot();
+    if (snap.ordersRead) recordPositions(state, snap.positions, snap.orders, stopFor);
+  } catch {
+  }
   writeFileSync(STATE, JSON.stringify(state, null, 1));
   log(STATE, { now, live: LIVE, positions: snap.positions.length, recs: recs.map((r) => `${r.level} ${r.coin || "account"}: ${r.title}`), actions: report });
   console.log(`${new Date(now).toISOString()} ${LIVE ? "LIVE" : "DRY RUN"} \xB7 ${snap.positions.length} positions \xB7 ${report.length ? report.join(" | ") : "nothing to do"}`);
@@ -3147,8 +3199,10 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
 export {
   decide,
   pickEntries,
+  recordPositions,
   trackCopies,
-  trackDisc
+  trackDisc,
+  trackHands
 };
 /*! Bundled license information:
 
