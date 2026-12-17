@@ -2691,9 +2691,9 @@ var CAP_OFF = 1;
 var HEAT = 24;
 var D20_SAME_DIR = 2;
 var mkt = (coin) => Object.keys(MARKETS).find((k) => MARKETS[k] === coin) || null;
-function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set(), orders = []) {
+function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set(), orders = [], localDisc = /* @__PURE__ */ new Set()) {
   const side = p.szi > 0 ? "LONG" : "SHORT";
-  if ((orders || []).some((o) => o.coin === p.coin && o.trig && o.ro && cloidTag(o.cloid) === "DISC")) return { kind: "DISCRETION", m: mkt(p.coin) };
+  if (localDisc.has(p.coin) || (orders || []).some((o) => o.coin === p.coin && o.trig && o.ro && cloidTag(o.cloid) === "DISC")) return { kind: "DISCRETION", m: mkt(p.coin) };
   const m = (mentorRows || []).find((r) => r.coin === p.coin && r.side === side);
   const k = mkt(p.coin);
   if (m && !systemTickets.has(p.coin + ":" + side)) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
@@ -2702,12 +2702,12 @@ function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set(), orders
   if (m) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
   return { kind: "OFF-PLAN", m: k };
 }
-function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], scanItems = [], systemTickets = /* @__PURE__ */ new Set(), swing = () => null }) {
+function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], scanItems = [], systemTickets = /* @__PURE__ */ new Set(), localDisc = /* @__PURE__ */ new Set(), swing = () => null }) {
   const out = [];
   let heat = 0;
   for (const p of positions) {
     const side = p.szi > 0 ? "LONG" : "SHORT", size = Math.abs(p.szi), mid = mids[p.coin] ?? p.entry;
-    const K = kindOf(p, mentorRows, systemTickets, orders), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : K.kind === "COPY" ? CAP_COPY : K.kind === "DISCRETION" ? CAP_DISC : CAP_OFF;
+    const K = kindOf(p, mentorRows, systemTickets, orders, localDisc), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : K.kind === "COPY" ? CAP_COPY : K.kind === "DISCRETION" ? CAP_DISC : CAP_OFF;
     const st = stopFor(p.coin);
     const risk = st === null ? p.liq ? Math.abs(p.entry - p.liq) * size : Math.abs(p.pv) : Math.max(0, (side === "LONG" ? p.entry - st : st - p.entry) * size);
     heat += risk;
@@ -2750,7 +2750,7 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
     }
   }
   for (const s of ["LONG", "SHORT"]) {
-    const d = positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === s && kindOf(p, mentorRows, systemTickets, orders).kind === "D20");
+    const d = positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === s && kindOf(p, mentorRows, systemTickets, orders, localDisc).kind === "D20");
     if (d.length > D20_SAME_DIR) out.unshift({ coin: null, level: "tighten", title: `${d.length} D20 ${s.toLowerCase()}s open, the tested cap is ${D20_SAME_DIR}`, detail: "Take no new D20 trade this direction. Let the exits bring it back under the cap.", ev: ["corr"] });
   }
   const hp = heat / equity * 100;
