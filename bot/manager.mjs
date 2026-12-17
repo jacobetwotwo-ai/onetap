@@ -2869,6 +2869,9 @@ function decide(recs, { state, now, positions }) {
     if (b2.q === "setstop") {
       acts.push({ coin: r.coin, do: "stop", price: b2.price, why: r.title });
       done.add(r.coin);
+    } else if (b2.q === "cut" && r.kind === "DISCRETION") {
+      acts.push({ coin: r.coin, do: "note", why: r.title });
+      done.add(r.coin);
     } else if (b2.q === "cut" && !recent(r.coin, "cut")) {
       acts.push({ coin: r.coin, do: "cut", units: b2.units, why: r.title });
       done.add(r.coin);
@@ -3011,6 +3014,10 @@ async function main() {
   const report = [];
   for (const a of acts) {
     snap = await hl.snapshot();
+    if (a.do === "note") {
+      report.push(`${a.coin.replace(/^xyz:/, "")}: ${a.why} \u2192 left as is, your call`);
+      continue;
+    }
     const p = snap.positions.find((x) => x.coin === a.coin);
     if (!p) continue;
     const side = p.szi > 0 ? "LONG" : "SHORT", opts = { dryRun: !LIVE }, dec = hl.asset(a.coin).szDecimals;
