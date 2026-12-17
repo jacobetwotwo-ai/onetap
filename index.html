@@ -1912,7 +1912,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
   }
   var SHA256_S = /* @__PURE__ */ new Int32Array(8);
   function sha256Compress(S2, W) {
-    let A = S2[0], B = S2[1], C = S2[2], D = S2[3], E = S2[4], F = S2[5], G2 = S2[6], H = S2[7];
+    let A = S2[0], B = S2[1], C = S2[2], D2 = S2[3], E = S2[4], F = S2[5], G2 = S2[6], H = S2[7];
     let T1 = 0, T2 = 0;
     for (let i = 0; i < 64; i += 2) {
       const j = i & 15;
@@ -1928,8 +1928,8 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       H = G2;
       G2 = F;
       F = E;
-      E = D + T1 | 0;
-      D = C;
+      E = D2 + T1 | 0;
+      D2 = C;
       C = B;
       B = A;
       A = T1 + T2 | 0;
@@ -1946,8 +1946,8 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       H = G2;
       G2 = F;
       F = E;
-      E = D + T1 | 0;
-      D = C;
+      E = D2 + T1 | 0;
+      D2 = C;
       C = B;
       B = A;
       A = T1 + T2 | 0;
@@ -1955,7 +1955,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     S2[0] = A + S2[0] | 0;
     S2[1] = B + S2[1] | 0;
     S2[2] = C + S2[2] | 0;
-    S2[3] = D + S2[3] | 0;
+    S2[3] = D2 + S2[3] | 0;
     S2[4] = E + S2[4] | 0;
     S2[5] = F + S2[5] | 0;
     S2[6] = G2 + S2[6] | 0;
@@ -2758,9 +2758,9 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const cs = await hl.info({ type: "candleSnapshot", req: { coin, interval: "4h", startTime: now - 20 * 864e5, endTime: now } });
     const cd = (cs || []).filter((x) => x.T < now).map((x) => ({ h: Number(x.h), l: Number(x.l), c: Number(x.c), T: x.T }));
     if (cd.length < 20) throw new Error("not enough 4H candles");
-    let atr = 0;
-    for (let i = cd.length - 14; i < cd.length; i++) atr += Math.max(cd[i].h - cd[i].l, Math.abs(cd[i].h - cd[i - 1].c), Math.abs(cd[i].l - cd[i - 1].c));
-    atr /= 14;
+    let atr2 = 0;
+    for (let i = cd.length - 14; i < cd.length; i++) atr2 += Math.max(cd[i].h - cd[i].l, Math.abs(cd[i].h - cd[i - 1].c), Math.abs(cd[i].l - cd[i - 1].c));
+    atr2 /= 14;
     let sw = null;
     for (let i = cd.length - 3; i >= 2; i--) {
       const ok = side === "LONG" ? [i - 1, i - 2, i + 1, i + 2].every((j) => cd[i].l < cd[j].l) : [i - 1, i - 2, i + 1, i + 2].every((j) => cd[i].h > cd[j].h);
@@ -2770,12 +2770,156 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       }
     }
     if (!sw) throw new Error("no 4H swing found");
-    return { swing: sw.level, atr, stop: side === "LONG" ? sw.level - 0.2 * atr : sw.level + 0.2 * atr, closed: sw.closed };
+    return { swing: sw.level, atr: atr2, stop: side === "LONG" ? sw.level - 0.2 * atr2 : sw.level + 0.2 * atr2, closed: sw.closed };
   }
   async function cancelOrders(hl, { coin, oids }, opts = {}) {
     const out = [];
     await cancelTolerant(hl, coin, oids, out, opts, `cancel ${oids.length}`);
     return out;
+  }
+
+  // src/scan.js
+  var BREAK_MKTS = ["BTC", "GOLD"];
+  var D20_MKTS = ["ETH", "SOL", "XRP", "DOGE", "BNB", "ADA", "LINK", "LTC", "AAVE", "NEAR", "ZEC", "AVAX", "TAO", "ENA", "WLD", "KPEPE"];
+  var D20_NEW_FROM = Date.UTC(2026, 11, 18, 0, 0);
+  var CORE20 = /* @__PURE__ */ new Set(["ETH", "SOL"]);
+  var D = 864e5;
+  var H4 = 144e5;
+  var closed = (a, now) => (a || []).filter((x) => x.T < now).map((x) => ({ t: x.t, T: x.T, o: +x.o, h: +x.h, l: +x.l, c: +x.c }));
+  function atr(cd, n, end = cd.length) {
+    if (end < n + 1) return null;
+    let s = 0;
+    for (let i = end - n; i < end; i++) s += Math.max(cd[i].h - cd[i].l, Math.abs(cd[i].h - cd[i - 1].c), Math.abs(cd[i].l - cd[i - 1].c));
+    return s / n;
+  }
+  function swings(cd) {
+    const hi = [], lo = [];
+    for (let i = 2; i < cd.length - 2; i++) {
+      const nb = [i - 1, i - 2, i + 1, i + 2];
+      if (nb.every((j) => cd[i].h > cd[j].h)) hi.push({ i, p: cd[i].h, T: cd[i].T });
+      if (nb.every((j) => cd[i].l < cd[j].l)) lo.push({ i, p: cd[i].l, T: cd[i].T });
+    }
+    return { hi, lo };
+  }
+  function brk(cd, hi, lo, side) {
+    const pts = side === "LONG" ? lo : hi;
+    if (pts.length < 3) return null;
+    const [p1, p2, p3] = pts.slice(-3);
+    if (!(side === "LONG" ? p1.p < p2.p && p2.p < p3.p : p1.p > p2.p && p2.p > p3.p)) return null;
+    const seg = cd.slice(p2.i, p3.i + 1);
+    const C = side === "LONG" ? Math.max(...seg.map((x) => x.h)) : Math.min(...seg.map((x) => x.l));
+    let bi = -1;
+    for (let i = p3.i + 1; i < cd.length; i++) if (side === "LONG" ? cd[i].c > C : cd[i].c < C) {
+      bi = i;
+      break;
+    }
+    const base = { C, L3: p3.p };
+    if (bi < 0) return { ...base, state: "WATCH" };
+    let inv = false;
+    for (let i = bi + 1; i < cd.length; i++) if (side === "LONG" ? cd[i].c < p3.p : cd[i].c > p3.p) inv = true;
+    return { ...base, state: "BREAK", bc: cd[bi].c, bT: cd[bi].T + 1, closedAfter: cd.length - 1 - bi, invalidated: inv };
+  }
+  function dtrend(d) {
+    const cl = d.map((x) => x.c);
+    if (cl.length < 64) return { cdLong: false, cdShort: false };
+    const c = cl[cl.length - 1], s50 = cl.slice(-50).reduce((a, b2) => a + b2, 0) / 50, m1 = c / cl[cl.length - 22] - 1;
+    return { c, s50, m1, cdLong: c < s50 && m1 < 0, cdShort: c > s50 && m1 > 0 };
+  }
+  function breakStop(b2, side, a4) {
+    let S2 = side === "LONG" ? b2.L3 - 0.2 * a4 : b2.L3 + 0.2 * a4;
+    if (Math.abs(b2.C - S2) < 1.5 * a4) S2 = side === "LONG" ? b2.C - 1.5 * a4 : b2.C + 1.5 * a4;
+    return S2;
+  }
+  function scanBreak(mkt, c4, d, px2, now) {
+    const { hi, lo } = swings(c4), a4 = atr(c4, 14), dt = dtrend(d), out = [];
+    for (const side of ["LONG", "SHORT"]) {
+      const b2 = brk(c4, hi, lo, side);
+      if (!b2 || !a4) continue;
+      const S2 = breakStop(b2, side, a4), item = { sys: "BREAK", mkt, side, C: b2.C, L3: b2.L3, S: S2, px: px2 };
+      if (b2.state === "WATCH") {
+        const beyond = side === "LONG" ? px2 > b2.C : px2 < b2.C;
+        if (beyond) out.push({ ...item, kind: "ready", at: Math.ceil(now / H4) * H4 });
+        else out.push({ ...item, kind: "watch" });
+        continue;
+      }
+      const limit = new Date(b2.bT).getUTCHours() === 8 ? 3 : 2;
+      if (b2.invalidated || b2.closedAfter > limit) {
+        out.push({ ...item, kind: "old", bT: b2.bT });
+        continue;
+      }
+      const why = (side === "LONG" ? dt.cdLong : dt.cdShort) ? "against the daily trend" : mkt === "GOLD" && goldHours(new Date(now)) !== "open" ? "gold closed" : Math.abs(px2 - S2) < 0.5 * a4 || (side === "LONG" ? px2 <= S2 : px2 >= S2) ? "stop too close" : null;
+      out.push({ ...item, kind: why ? "skip" : "ticket", why, bT: b2.bT, late: b2.closedAfter > 0 });
+    }
+    return out;
+  }
+  var atr20 = (cd, i) => {
+    if (i < 20) return null;
+    let s = 0;
+    for (let j = i - 19; j <= i; j++) s += Math.max(cd[j].h - cd[j].l, Math.abs(cd[j].h - cd[j - 1].c), Math.abs(cd[j].l - cd[j - 1].c));
+    return s / 20;
+  };
+  var exitAt = (cl, i, side) => i >= 10 && (side === "LONG" ? cl[i] < Math.min(...cl.slice(i - 10, i)) : cl[i] > Math.max(...cl.slice(i - 10, i)));
+  function scanD20(mkt, cd, px2, now) {
+    if (cd.length < 42) return { sys: "D20", mkt, kind: "err", why: "too few daily candles" };
+    const cl = cd.map((x) => x.c), i = cl.length - 1, a = atr20(cd, i), prev = cl.slice(i - 20, i);
+    const hi20 = Math.max(...prev), lo20 = Math.min(...prev), close = cl[i], closeAt = cd[i].T + 1;
+    const sig = close > hi20 ? "LONG" : close < lo20 ? "SHORT" : null;
+    const nextUp = Math.max(...cl.slice(-20)), nextDown = Math.min(...cl.slice(-20));
+    const base = {
+      sys: "D20",
+      mkt,
+      px: px2,
+      close,
+      closeAt,
+      atr: a,
+      nextUp,
+      nextDown,
+      toUp: px2 ? (nextUp / px2 - 1) * 100 : null,
+      toDown: px2 ? (1 - nextDown / px2) * 100 : null,
+      exitLong: exitAt(cl, i, "LONG"),
+      exitShort: exitAt(cl, i, "SHORT"),
+      exitLongLevel: Math.min(...cl.slice(-10)),
+      exitShortLevel: Math.max(...cl.slice(-10))
+    };
+    if (!sig) return { ...base, kind: "watch" };
+    const P2 = sig === "LONG" ? Math.min(close, px2 || close) : Math.max(close, px2 || close), S2 = sig === "LONG" ? P2 - 2 * a : P2 + 2 * a;
+    const live = now < closeAt + D && (sig === "LONG" ? !(px2 <= S2) : !(px2 >= S2));
+    const started = CORE20.has(mkt) || closeAt >= D20_NEW_FROM;
+    return { ...base, side: sig, P: P2, S: S2, kind: !live ? "watch" : !started ? "before" : "ticket", exp: closeAt + D };
+  }
+  async function liveScan(hl, now = Date.now()) {
+    const jobs = [];
+    for (const m of BREAK_MKTS) {
+      jobs.push(["b4", m, { type: "candleSnapshot", req: { coin: MARKETS[m], interval: "4h", startTime: now - 20 * D, endTime: now } }]);
+      jobs.push(["bd", m, { type: "candleSnapshot", req: { coin: MARKETS[m], interval: "1d", startTime: now - 130 * D, endTime: now } }]);
+    }
+    for (const m of D20_MKTS) jobs.push(["dd", m, { type: "candleSnapshot", req: { coin: MARKETS[m], interval: "1d", startTime: now - 140 * D, endTime: now } }]);
+    const got = {}, errors = [];
+    for (let k = 0; k < jobs.length; k += 4) {
+      if (k) await new Promise((r) => setTimeout(r, 250));
+      await Promise.all(jobs.slice(k, k + 4).map(async ([kind, m, body]) => {
+        for (let tries = 0; ; tries++) {
+          try {
+            got[kind + m] = closed(await hl.info(body), now);
+            break;
+          } catch (e) {
+            if (tries < 2 && / 429:/.test(String(e.message || e))) {
+              await new Promise((r) => setTimeout(r, 2500 * (tries + 1)));
+              continue;
+            }
+            errors.push(m + ": " + String(e.message || e).slice(0, 80));
+            break;
+          }
+        }
+      }));
+    }
+    const [mids, midsx] = await Promise.all([hl.info({ type: "allMids" }), hl.info({ type: "allMids", dex: "xyz" }).catch(() => ({}))]);
+    const mark = (m) => Number((MARKETS[m].startsWith("xyz:") ? midsx : mids)[MARKETS[m]]) || null;
+    const items = [];
+    for (const m of BREAK_MKTS) if (got["b4" + m] && got["bd" + m]) items.push(...scanBreak(m, got["b4" + m], got["bd" + m], mark(m), now));
+    for (const m of D20_MKTS) if (got["dd" + m]) items.push(scanD20(m, got["dd" + m], mark(m), now));
+    const last4 = got.b4BTC && got.b4BTC.length ? got.b4BTC[got.b4BTC.length - 1].T + 1 : null;
+    return { at: now, last4, items, errors };
   }
 
   // src/ui.js
@@ -2823,6 +2967,8 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     snap: null,
     meta: false,
     err: null,
+    scan: store.get("scan", null),
+    scanning: false,
     stale: false,
     ticket: null,
     planned: null,
@@ -2936,7 +3082,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     }
     S.lastHash = hsh;
     const name = hsh.slice(1);
-    return ["status", "ticket", "confirm", "manage", "setup", "log"].includes(name) ? name : "status";
+    return ["status", "scan", "ticket", "confirm", "manage", "setup", "log"].includes(name) ? name : "status";
   }
   function go(name) {
     if (location.hash !== "#" + name) location.hash = name;
@@ -2947,12 +3093,13 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     ticket: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>`,
     manage: `<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="var(--panel)"/><circle cx="15" cy="12" r="2" fill="var(--panel)"/><circle cx="8" cy="17" r="2" fill="var(--panel)"/></svg>`,
     log: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
+    scan: `<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/><path d="M8 12.5l2-3 2 2 2-3"/></svg>`,
     setup: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>`,
     refresh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg>`,
     ok: `<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
     no: `<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>`
   };
-  var LABEL = { status: "Status", ticket: "Trade", manage: "Manage", log: "Log", setup: "Setup" };
+  var LABEL = { status: "Status", scan: "Scan", ticket: "Trade", manage: "Manage", log: "Log", setup: "Setup" };
   function render() {
     const r = route();
     const prob = keyProblem();
@@ -2976,8 +3123,8 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     <header class="top"><div><div class="brand">One tap</div><div class="sub">${net}${dry}<span>${h(calTime())} Calgary</span></div></div>
       <button class="icon-btn" id="refresh" aria-label="Refresh">${ICONS.refresh}</button></header>
     <main class="${animate ? "in" : ""}">${prob && r !== "setup" ? `<div class="note warn"><div>${h(prob)}</div></div>` : ""}${re ? `<div class="note bad"><div><b>${h(re[0])}</b>${h(re[1])}</div></div>` : ""}
-    ${cols({ status: vStatus, ticket: vTicket, confirm: vConfirm, manage: vManage, setup: vSetup, log: vLog }[r]())}</main>
-    <nav class="tabbar">${["status", "ticket", "manage", "log", "setup"].map((n) => `<button data-go="${n}" class="${r === n || r === "confirm" && n === "ticket" ? "on" : ""}" aria-label="${LABEL[n]}">${ICONS[n]}<span>${LABEL[n]}</span></button>`).join("")}</nav>`;
+    ${cols({ status: vStatus, scan: vScan, ticket: vTicket, confirm: vConfirm, manage: vManage, setup: vSetup, log: vLog }[r]())}</main>
+    <nav class="tabbar">${["status", "scan", "ticket", "manage", "log", "setup"].map((n) => `<button data-go="${n}" class="${r === n || r === "confirm" && n === "ticket" ? "on" : ""}" aria-label="${LABEL[n]}">${ICONS[n]}<span>${LABEL[n]}</span></button>`).join("")}</nav>`;
     for (const [id, v] of Object.entries(keep)) {
       const el = $(id);
       if (el && !el.dataset.fresh) {
@@ -3292,6 +3439,86 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
   function vLog() {
     return `<h3>Last actions</h3>${S.log.length ? `<div class="group">${S.log.map((l) => `<div><div class="row2">${h(l.t.replace("T", " ").slice(0, 16))}Z \xB7 ${h(l.kind)}</div>${h(l.text)}</div>`).join("")}</div>` : `<div class="empty">Nothing yet.</div>`}`;
   }
+  var utc12 = (ms) => new Date(ms).toISOString().replace(/[-:T]/g, "").slice(0, 12);
+  function pfmt(m, v) {
+    const a = S.hl && S.hl.assets[MARKETS[m]];
+    return (a ? roundPrice(v, a.szDecimals) : String(Number(v.toPrecision(5)))).replace(".", "p");
+  }
+  function pshow(m, v) {
+    return Number(pfmt(m, v).replace("p", ".")).toLocaleString("en-US", { maximumFractionDigits: 8 });
+  }
+  function hashFor(it, sc) {
+    if (it.sys === "BREAK" && it.kind === "ticket") return `#break-${it.mkt}-${it.side}-${pfmt(it.mkt, it.S)}-exp${utc12(sc.at + 36e5)}`;
+    if (it.sys === "BREAK" && it.kind === "ready") return `#ready-${it.mkt}-${it.side}-${pfmt(it.mkt, it.S)}-c${pfmt(it.mkt, it.C)}-at${utc12(it.at)}`;
+    if (it.sys === "D20" && it.kind === "ticket") return `#d20-${it.mkt}-${it.side}-${pfmt(it.mkt, it.P)}-${pfmt(it.mkt, it.S)}-exp${utc12(it.exp)}`;
+    return null;
+  }
+  async function runScan() {
+    if (S.scanning) return;
+    S.scanning = true;
+    render();
+    try {
+      if (!S.hl) makeHL();
+      if (!S.meta) {
+        await S.hl.loadMeta();
+        S.meta = true;
+      }
+      const r = await liveScan(S.hl);
+      S.scan = r;
+      store.set("scan", r);
+      const t = r.items.filter((x) => x.kind === "ticket").length, g = r.items.filter((x) => x.kind === "ready").length;
+      log("scan", `${t} ticket${t === 1 ? "" : "s"}, ${g} get ready${r.errors.length ? ", " + r.errors.length + " markets not read" : ""}`);
+    } catch (e) {
+      const m = String(e.message || e);
+      alertNote(NET_FAIL.test(m) ? IN_CLAUDE ? "This copy cannot connect. Open your hosted page." : "No connection to Hyperliquid." : "Scan failed: " + m);
+    } finally {
+      S.scanning = false;
+      render();
+    }
+  }
+  function heldSide(m) {
+    const p = S.snap && S.snap.positions.find((x) => x.coin === MARKETS[m]);
+    return p ? p.szi > 0 ? "LONG" : "SHORT" : null;
+  }
+  function vScan() {
+    const sc = S.scan, btn = `<button class="primary" id="scan-now" ${S.scanning ? "disabled" : ""}>${S.scanning ? "Scanning 18 markets\u2026" : "Scan now"}</button>`;
+    if (!sc) return { a: `<h3>Live scan</h3><div class="empty">No scan on this phone yet.</div>${btn}`, b: scanNote() };
+    const age = Date.now() - sc.at, old = age > 36e5;
+    const when = `<div class="meta">Scanned ${h(calTime(new Date(sc.at)))} Calgary${sc.last4 ? " \xB7 4H closed " + h(calHM(sc.last4)) : ""}${old ? ' \xB7 <b class="bad">over an hour old</b>' : ""}</div>`;
+    const it = sc.items.map((x) => {
+      const hs = (x.kind === "ticket" || x.kind === "ready") && heldSide(x.mkt);
+      return hs ? { ...x, kind: "skip", why: hs === x.side ? "you already hold it" : "conflicts with your open " + hs.toLowerCase() } : x;
+    }), card = (title, sub, hash, label, cls = "") => `<div class="card"><div class="row1"><span class="coin">${title}</span></div><div class="row2">${sub}</div>${hash ? `<button class="ghost ${cls}" data-hash="${h(hash)}">${h(label)}</button>` : ""}</div>`;
+    const side = (s) => sideChip(s);
+    const tickets = it.filter((x) => x.kind === "ticket").map((x) => {
+      const held = heldSide(x.mkt), hash = old && x.sys === "BREAK" ? null : hashFor(x, sc);
+      const sub = x.sys === "BREAK" ? `BREAK${x.late ? ", break closed " + h(calHM(x.bT)) : ", confirmed on the " + h(calHM(x.bT)) + " close"} \xB7 market \xB7 stop ${pshow(x.mkt, x.S)}` : `Daily breakout on the ${h(calHM(x.closeAt))} close \xB7 limit ${pshow(x.mkt, x.P)} \xB7 stop ${pshow(x.mkt, x.S)}`;
+      return card(`${h(x.mkt === "KPEPE" ? "kPEPE" : x.mkt)} ${side(x.side)}`, sub + (held ? ` \xB7 <span class="bad">you hold ${h(x.mkt)} ${held}</span>` : "") + (old && x.sys === "BREAK" ? ` \xB7 <span class="bad">scan again first</span>` : ""), hash, "Open ticket");
+    }).join("");
+    const nm = (m) => m === "KPEPE" ? "kPEPE" : m;
+    const dReady = it.filter((x) => x.sys === "D20" && x.kind === "watch" && x.toUp !== null && (x.toUp <= 0 || x.toDown <= 0) && !heldSide(x.mkt)).map((x) => {
+      const up = x.toUp <= 0;
+      return card(`${h(nm(x.mkt))} ${side(up ? "LONG" : "SHORT")}`, `Daily breakout if the 6 pm close stays ${up ? "above " + pshow(x.mkt, x.nextUp) : "below " + pshow(x.mkt, x.nextDown)} \xB7 now ${pshow(x.mkt, x.px)}. The 5:50 pm scan sends the ticket.`, null, "");
+    }).join("");
+    const ready = it.filter((x) => x.kind === "ready").map((x) => card(`${h(x.mkt)} ${side(x.side)}`, `Breaks if the ${h(calHM(x.at))} candle closes ${x.side === "LONG" ? "above" : "below"} ${pshow(x.mkt, x.C)} \xB7 now ${pshow(x.mkt, x.px)}`, hashFor(x, sc), "Get ready")).join("") + dReady;
+    const exits = it.filter((x) => x.sys === "D20" && x.kind !== "err").map((x) => {
+      const hs = heldSide(x.mkt);
+      if (!hs || !(hs === "LONG" && x.exitLong || hs === "SHORT" && x.exitShort)) return "";
+      return card(`${h(x.mkt)} ${side(hs)}`, `D20 exit on the ${h(calHM(x.closeAt))} close: close it all`, `#close-${x.mkt}`, "Close position", "danger");
+    }).join("");
+    const skips = it.filter((x) => x.kind === "skip" || x.kind === "before").map((x) => `<div><b>${h(x.mkt)} ${h(x.side)}</b> <span class="row2">${x.kind === "before" ? "signal before this coin's start (6 pm Dec 17)" : h(x.why)}</span></div>`).join("");
+    const top = `${btn}${when}${sc.errors.length ? `<div class="note warn"><div>Not read: ${h(sc.errors.join("; "))}</div></div>` : ""}`;
+    const a = `${top}<h3>Tickets</h3>${tickets || `<div class="card thin">No ticket right now.</div>`}${ready ? `<h3>Get ready</h3>${ready}` : ""}${exits ? `<h3>Exits</h3>${exits}` : ""}${skips ? `<h3>Skipped</h3><div class="group">${skips}</div>` : ""}`;
+    return { a, b: `${scanWatch(sc)}${scanNote()}`, stack: true };
+  }
+  function scanWatch(sc) {
+    const bw = sc.items.filter((x) => x.sys === "BREAK" && (x.kind === "watch" || x.kind === "old")).map((x) => `<div class="row1"><span><b>${h(x.mkt)}</b> ${h(x.side.toLowerCase())}</span><span class="row2">${x.kind === "watch" ? "breaks on a close " + (x.side === "LONG" ? "above " : "below ") + pshow(x.mkt, x.C) : "break used up"}</span></div>`).join("");
+    const dw = sc.items.filter((x) => x.sys === "D20" && x.kind === "watch" && x.toUp !== null && x.toUp > 0 && x.toDown > 0).map((x) => ({ x, near: Math.min(x.toUp, x.toDown) })).sort((p, q) => p.near - q.near).map(({ x }) => `<div class="row1"><span><b>${h(x.mkt === "KPEPE" ? "kPEPE" : x.mkt)}</b></span><span class="row2">long +${x.toUp.toFixed(1)}% \xB7 short -${x.toDown.toFixed(1)}%</span></div>`).join("");
+    return `<h3>BREAK, BTC and gold</h3><div class="group">${bw || `<div class="row2">No three-swing pattern right now.</div>`}</div><h3>Daily breakout, nearest first</h3><div class="group">${dw || `<div class="row2">Nothing to watch.</div>`}</div>`;
+  }
+  function scanNote() {
+    return `<div class="card thin">Live prices, same rules as your scheduled scan. This screen does not check your daily limits (one BREAK a day, stop after a loss, no flip): the scheduled scan does. Open ticket sizes the order from your equity when you tap.</div>`;
+  }
   async function runSteps(label, fn) {
     if (S.busy) return;
     S.busy = true;
@@ -3323,6 +3550,11 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
         refresh();
       }
     });
+    const sn = $("scan-now");
+    if (sn) sn.addEventListener("click", () => runScan());
+    document.querySelectorAll("[data-hash]").forEach((b2) => b2.addEventListener("click", () => {
+      location.hash = b2.dataset.hash;
+    }));
     const tf = $("tform");
     if (tf) {
       tf.querySelectorAll("[data-side]").forEach((b2) => b2.addEventListener("click", () => {
