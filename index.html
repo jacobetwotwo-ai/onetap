@@ -249,6 +249,13 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
 .pay .big{font:400 44px/1.05 var(--serif);letter-spacing:-1.5px}
 .calhead.card{display:flex;flex-direction:row;align-items:center}.calhead.card>div{flex:1;min-width:0}
 
+.tile.hero .hsub{font:600 13px var(--body);color:rgba(26,18,5,.72);margin-top:8px}.tile.hero .hsub b{color:#1a1205}
+.fold{margin:10px 0}.fold>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--panel);border-radius:14px;padding:14px 16px;font:600 15px var(--body);color:var(--ink2);box-shadow:var(--shadow)}
+.fold>summary::-webkit-details-marker{display:none}.fold>summary::after{content:"›";color:var(--accent);font:700 20px/1 var(--body);transition:transform .15s ease}.fold[open]>summary::after{transform:rotate(90deg)}
+.fold[open]>summary{margin-bottom:10px}
+button.link.more{display:block;margin:6px 0 0 auto;padding:6px 0 0;font-size:15px}
+button.link.back{display:block;padding:2px 0 8px;font-size:16px}
+
 </style>
 </head>
 <body>
@@ -3761,7 +3768,12 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     ok: `<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
     no: `<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>`
   };
-  var LABEL = { status: "Status", scan: "Scan", ticket: "Trade", manage: "Manage", log: "Stats", setup: "Setup" };
+  var LABEL = { status: "Home", ticket: "Trade", log: "Stats", setup: "Setup" };
+  var TAB_OF = { status: "status", manage: "status", ticket: "ticket", confirm: "ticket", scan: "ticket", log: "log", setup: "setup" };
+  var FOLDS = {};
+  function fold(id, title, body, open = false) {
+    return body ? `<details class="fold" data-fold="${id}" ${FOLDS[id] ?? open ? "open" : ""}><summary>${title}</summary>${body}</details>` : "";
+  }
   function render() {
     const r = route();
     const prob = keyProblem();
@@ -3782,11 +3794,11 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const dry = S.cfg.dry ? `<span class="pill dry">Dry run</span>` : "";
     const re = S.err ? readError() : null;
     $("app").innerHTML = `
-    <header class="top"><div><div class="brand">One tap</div><div class="sub"><span class="chip">${h(LEVELS[lvlOf(G2.xp)][0])}${G2.streak ? " \xB7 \u{1F525}" + G2.streak : ""}</span>${net}${dry}<span>${h(calTime())} Calgary</span><span class="ver">v${APP_V}</span></div></div>
+    <header class="top"><div><div class="brand">One tap</div><div class="sub"><span class="chip">${h(LEVELS[lvlOf(G2.xp)][0])}${G2.streak ? " \xB7 \u{1F525}" + G2.streak : ""}</span>${S.cfg.net === "testnet" || S.err ? net : ""}${dry}<span class="ver">v${APP_V}</span></div></div>
       <button class="icon-btn" id="refresh" aria-label="Refresh">${ICONS.refresh}</button></header>
     <main class="${animate ? "in" : ""}">${prob && r !== "setup" ? `<div class="note warn"><div>${h(prob)}</div></div>` : ""}${re ? `<div class="note bad"><div><b>${h(re[0])}</b>${h(re[1])}</div></div>` : ""}
     ${cols({ status: vStatus, scan: vScan, ticket: vTicket, confirm: vConfirm, manage: vManage, setup: vSetup, log: vLog }[r]())}</main>
-    <nav class="tabbar">${["status", "scan", "ticket", "manage", "log", "setup"].map((n) => `<button data-go="${n}" class="${r === n || r === "confirm" && n === "ticket" ? "on" : ""}" aria-label="${LABEL[n]}">${ICONS[n]}<span>${LABEL[n]}</span></button>`).join("")}</nav>`;
+    <nav class="tabbar">${["status", "ticket", "log", "setup"].map((n) => `<button data-go="${n}" class="${TAB_OF[r] === n ? "on" : ""}" aria-label="${LABEL[n]}">${ICONS[n]}<span>${LABEL[n]}</span></button>`).join("")}</nav>`;
     for (const [id, v] of Object.entries(keep)) {
       const el = $(id);
       if (el && !el.dataset.fresh) {
@@ -3830,9 +3842,8 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     if (!S.snap) return `<div class="tiles"><div class="tile hero"><div class="k">Equity</div><div class="v">${S.err || !S.cfg.account ? "\u2013" : "\u2026"}</div></div></div>`;
     const { equity, free, upnl } = S.snap;
     const heat = openRisk() / equity * 100;
-    return `<div class="tiles"><div class="tile hero"><div class="k">Equity</div><div class="v">${fmt$(equity)}<small>${upnl >= 0 ? "+" : ""}${fmt$(upnl)} open</small></div></div>
-    <div class="tile"><div class="k">Free margin</div><div class="v">${fmt$(free, 0)}</div></div>
-    <div class="tile"><div class="k">Open risk</div><div class="v ${heat > HEAT_CAP ? "bad" : ""}">${heat.toFixed(1)}%<small style="font:500 13px var(--body);color:var(--muted)"> of ${HEAT_CAP}</small></div></div></div>`;
+    return `<div class="tiles"><div class="tile hero"><div class="k">Equity</div><div class="v">${fmt$(equity)}<small>${upnl >= 0 ? "+" : ""}${fmt$(upnl)} open</small></div>
+    <div class="hsub">Free ${fmt$(free, 0)} \xB7 open risk <b>${heat.toFixed(1)}%</b> of ${HEAT_CAP}%${heat > HEAT_CAP ? " \xB7 over the limit" : ""}</div></div></div>`;
   }
   function stopFor(coin) {
     const sl = S.snap ? slOrders(S.snap, coin) : [];
@@ -3863,15 +3874,10 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
   }
   function vStatus() {
     const s = S.snap;
-    const pos = !s ? `<div class="empty">${h(noData())}</div>` : s.positions.length === 0 ? `<div class="empty">No open positions.</div>` : s.positions.map((p) => posCard(p)).join("");
-    const ords = !s || !s.orders.length ? "" : `<h3>Open orders</h3><div class="group">${s.orders.map((o) => orderRow(o)).join("")}</div>`;
-    const recent = S.log.slice(0, 3).map((l) => `<div><span class="row2">${h(l.t.replace("T", " ").slice(5, 16))}Z</span> ${h(l.kind)}</div>`).join("");
-    return {
-      top: `${levelCard()}${equityBar()}${roadCard()}${s ? `<div class="meta">${s.ordersRead ? "Orders read" : "Orders not read"}${s.errors.length ? " \xB7 " + h(s.errors.join("; ")) : ""}</div>` : ""}`,
-      a: `${coachBlock()}<h3>Positions</h3>${pos}`,
-      b: `${ords}${recent ? `<h3>Recent</h3><div class="group">${recent}</div>` : ""}`,
-      stack: true
-    };
+    const pos = !s ? `<div class="empty">${h(noData())}</div>` : s.positions.length === 0 ? `<div class="empty">No open positions.</div>` : s.positions.map((p) => posCard(p, `<button class="link more" data-go="manage">Manage \u203A</button>`)).join("");
+    const ords = !s || !s.orders.length ? "" : fold("orders", `Open orders \xB7 ${s.orders.length}`, `<div class="group">${s.orders.map((o) => orderRow(o)).join("")}</div>`);
+    const warn = s && (!s.ordersRead || s.errors.length) ? `<div class="note warn"><div>${s.ordersRead ? "" : "Orders not read. "}${h(s.errors.join("; "))}</div></div>` : "";
+    return { top: `${levelCard()}${equityBar()}${warn}`, a: `${coachBlock()}`, b: `<h3>Positions</h3>${pos}${ords}`, stack: true };
   }
   function help() {
     return `<h3>How it sizes</h3><div class="card thin">Risk is ${h(S.cfg.risk)}% of live equity. UNITS = risk divided by the distance from entry to stop. Leverage comes from the stop distance, capped at 10x. The stop is attached in the same order. BREAK adds a one-third limit at +2R after the fill. D20 is a post-only limit at the daily close with no target.</div>`;
@@ -4014,6 +4020,8 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     ${r.steps.map((s) => `<div class="note ${s.error ? "bad" : s.warn ? "warn" : "good"}"><div>${h(s.label)}${s.error ? ": " + h(s.error) : ""}${s.res && s.res.status === "dry" ? `<pre>${h(JSON.stringify(s.res.payload.action, null, 1))}</pre>` : ""}</div></div>`).join("")}
     ${r.error ? `<div class="note bad"><div>${h(r.error)}</div></div>` : ""}<button class="primary" data-go="${back}">Back to ${back}</button></div>`;
   }
+  var BACK_HOME = `<button class="link back" data-go="status">\u2039 Home</button>`;
+  var BACK_TRADE = `<button class="link back" data-go="ticket">\u2039 Trade</button>`;
   function vManage() {
     if (S.result) return vResult("manage");
     const s = S.snap;
@@ -4038,7 +4046,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
         if (f.a === "close") alertNote(`Tap Close all ${disp(f.coin)} twice.`);
       }, 50);
     }
-    if (!s.positions.length && !s.orders.length) return `<div class="empty">Nothing open.</div>`;
+    if (!s.positions.length && !s.orders.length) return `${BACK_HOME}<div class="empty">Nothing open.</div>`;
     if (!S.fills) loadFills();
     const a = s.positions.map((p) => posCard(p, `
       ${healthBlock(p)}
@@ -4047,7 +4055,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       <div class="acts"><input id="ct-${h(p.coin)}" inputmode="decimal" placeholder="Price, blank = market"><button data-act="third" data-coin="${h(p.coin)}">Close a third</button></div>
       <div class="acts"><button class="danger" data-act="close" data-coin="${h(p.coin)}">Close all ${h(disp(p.coin))}</button></div>`)).join("");
     const b2 = s.orders.length ? `<h3>Open orders</h3><div class="group">${s.orders.map((o) => orderRow(o, `<button class="link" data-act="cancel" data-coin="${h(o.coin)}" data-oid="${o.oid}">Cancel</button>`)).join("")}</div>` : "";
-    return { a: a || `<div class="empty">No position.</div>`, b: b2, stack: true };
+    return { top: BACK_HOME, a: a || `<div class="empty">No position.</div>`, b: b2, stack: true };
   }
   var HC = {};
   async function loadHealth(coin) {
@@ -4125,7 +4133,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     <button class="primary" type="submit">Save</button>
     <button type="button" class="danger" id="forget">Forget key</button>
     ${S.hl && c.key && !keyProblem() ? `<div class="meta">Signing as API wallet ${h(S.hl.agentAddress)}</div>` : ""}</form>`,
-      b: `<h3>About the key</h3><div class="card thin">Make an API wallet at app.hyperliquid.xyz/API (it can trade, it cannot withdraw). Paste its private key here. It stays on this phone and is sent nowhere except as a signature to Hyperliquid. Forget key wipes it; revoking the API wallet on Hyperliquid kills it for good.</div><div class="card thin">Add this page to your home screen (Share, then Add to Home Screen) so it opens full screen like an app.</div>`,
+      b: `${fold("applog", "App log", S.log.slice(0, 12).map((l) => `<div class="card thin"><div class="row2">${h(l.t.replace("T", " ").slice(0, 16))}Z \xB7 ${h(l.kind)}</div>${h(l.text)}</div>`).join(""))}<h3>About the key</h3><div class="card thin">Make an API wallet at app.hyperliquid.xyz/API (it can trade, it cannot withdraw). Paste its private key here. It stays on this phone and is sent nowhere except as a signature to Hyperliquid. Forget key wipes it; revoking the API wallet on Hyperliquid kills it for good.</div><div class="card thin">Add this page to your home screen (Share, then Add to Home Screen) so it opens full screen like an app.</div>`,
       stack: true
     };
   }
@@ -4238,13 +4246,13 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const gc = gameCards();
     const a = !S.fills ? `<div class="empty">${S.cfg.account ? "Reading your trades\u2026" : "Add your account in Setup."}</div>` : `${score}${decLine}<h3>Live results by system</h3>${rows || `<div class="card thin">No closed trades in 90 days.</div>`}<button class="ghost" id="csv">Export trades (CSV) for your accountant</button>`;
     const b2 = `${recent ? `<h3>Last closed trades</h3><div class="group">${recent}</div><div class="meta">Trades placed from this app or the server carry their system in the order. Anything else counts as a hand trade.</div>` : ""}${actions ? `<h3>App actions</h3><div class="group">${actions}</div>` : ""}`;
-    const tab = S.statTab || store.get("statTab", "journal");
-    const seg = `<div class="seg three">${[["journal", "Journal"], ["game", "Game"], ["systems", "Systems"]].map(([k, l]) => `<button data-stab="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+    const tab = (S.statTab || store.get("statTab", "journal")) === "game" ? "game" : "journal";
+    const seg = `<div class="seg" style="margin-bottom:6px">${[["journal", "Journal"], ["game", "Game"]].map(([k, l]) => `<button data-stab="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
     if (!S.fills) return { top: seg, a, b: "", stack: true };
-    if (tab === "game") return { top: seg, a: gc.a, b: gc.b, stack: true };
-    if (tab === "systems") return { top: seg, a, b: b2, stack: true };
+    if (tab === "game") return { top: seg, a: gc.a, b: `${roadCard()}${gc.b}${score}${decLine}`, stack: true };
     const jv = journalView(trades);
-    return { top: seg + jv.top, a: jv.a, b: jv.b, stack: true };
+    const sysFold = fold("systems", "Results by system \xB7 export", `${rows || `<div class="card thin">No closed trades in 90 days.</div>`}<button class="ghost" id="csv">Export trades (CSV) for your accountant</button><div class="meta">Trades placed from this app or the server carry their system in the order. Anything else counts as a hand trade.</div>`);
+    return { top: seg + jv.top, a: jv.a, b: fold("reports", "Reports \xB7 where it was won and lost", jv.b, window.innerWidth >= 600) + sysFold, stack: true };
   }
   var utc12 = (ms) => new Date(ms).toISOString().replace(/[-:T]/g, "").slice(0, 12);
   function pfmt(m, v) {
@@ -4330,12 +4338,12 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
   }
   function vScan() {
     const sc = S.scan, btn = `<button class="primary" id="scan-now" ${S.scanning ? "disabled" : ""}>${S.scanning ? "Scanning 18 markets\u2026" : "Scan now"}</button>`;
-    if (!sc) return { a: `<h3>Live scan</h3><div class="empty">No scan on this phone yet.</div>${btn}`, b: scanNote() };
+    if (!sc) return { top: BACK_TRADE, a: `<h3>Live scan</h3><div class="empty">No scan on this phone yet.</div>${btn}`, b: scanNote() };
     const { tickets, ready, exits, skips, old } = scanParts(sc);
     const when = `<div class="meta">Scanned ${h(calTime(new Date(sc.at)))} Calgary${sc.last4 ? " \xB7 4H closed " + h(calHM(sc.last4)) : ""}${old ? ' \xB7 <b class="bad">over an hour old</b>' : ""}</div>`;
     const top = `${btn}${when}${sc.errors.length ? `<div class="note warn"><div>Not read: ${h(sc.errors.join("; "))}</div></div>` : ""}`;
     const a = `${top}<h3>Tickets</h3>${tickets || `<div class="card thin">No ticket right now.</div>`}${ready ? `<h3>Get ready</h3>${ready}` : ""}${exits ? `<h3>Exits</h3>${exits}` : ""}${skips ? `<h3>Skipped</h3><div class="group">${skips}</div>` : ""}`;
-    return { a, b: `${scanWatch(sc)}${scanNote()}`, stack: true };
+    return { top: BACK_TRADE, a, b: `${scanWatch(sc)}${scanNote()}`, stack: true };
   }
   function coachRecs() {
     if (!S.snap || !S.hl || !S.meta) return null;
@@ -4385,7 +4393,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.13.0";
+  var APP_V = "0.14.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -4401,8 +4409,8 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const recs = coachRecs();
     if (!recs) return "";
     if (!S.snap.positions.length) return `<h3>\u{1F9E0} Coach</h3><div class="card vibe">Flat. Nothing to manage. Clean setups show up on Trade. \u{1F34A}</div>`;
-    const act = recs.filter((r) => r.level !== "hold").length;
-    return `<h3>\u{1F9E0} Coach \xB7 ${act ? act + " to do" : "all on plan"}</h3>${recs.map(recCard).join("")}`;
+    const act = recs.filter((r) => r.level !== "hold"), hold = recs.filter((r) => r.level === "hold");
+    return `<h3>\u{1F9E0} Coach \xB7 ${act.length ? act.length + " to do" : "all on plan"}</h3>${act.map(recCard).join("") || `<div class="card vibe">Nothing to do. Let them work.</div>`}${fold("holds", `On plan \xB7 ${hold.length} holding`, hold.map(recCard).join(""))}`;
   }
   var LEVELS = [["Rookie", 0], ["Hustler", 100], ["Closer", 300], ["Boss", 700], ["Owner", 1500], ["Mogul", 3e3]];
   var G2 = Object.assign({ xp: 0, keys: {}, streak: 0, lastDay: null, days: {}, badges: {}, cleanWeeks: 0 }, store.get("game", {}));
@@ -4661,7 +4669,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
     const a = `<h3>\u{1F4B0} Money moves \xB7 tested systems</h3>${sys}<h3>\u{1F91D} Ride with the mentors</h3>${copies}`;
     const soon = parts && parts.ready ? `<h3>Coming up</h3>${parts.ready}` : "";
     const exits = parts && parts.exits ? `<h3>Exits</h3>${parts.exits}` : "";
-    return { top: `${btn}${when}`, a: exits + a, b: `${soon}<h3>How this works</h3><div class="card thin">System trades are your BREAK and D20 rules at 5% risk. Mentor copies are ranked. Good means with the daily trend and no more than half a stop away from his price. Copies risk 5% and are not a tested edge yet. When a mentor closes, the scan tells you to close yours.</div><h3>How you level up</h3><div class="card thin">XP is for discipline only. System ticket placed +50 \xB7 breakeven, trail or a third off +20 \xB7 copy placed +15 \xB7 a patient pass when nothing's clean +5 \xB7 a day with every stop set +5 and your streak grows. No XP for size or for trading more. Dry runs don't count.</div>`, stack: true };
+    return { top: `${btn}${when}`, a: exits + a, b: `${soon}${fold("tradehow", "How this works", `<div class="card thin">System trades are your BREAK and D20 rules at 5% risk. Mentor copies are ranked. Good means with the daily trend and no more than half a stop away from his price. Copies risk 5% and are not a tested edge yet. When a mentor closes, the scan tells you to close yours.</div><h3>How you level up</h3><div class="card thin">XP is for discipline only. System ticket placed +50 \xB7 breakeven, trail or a third off +20 \xB7 copy placed +15 \xB7 a patient pass when nothing's clean +5 \xB7 a day with every stop set +5 and your streak grows. No XP for size or for trading more. Dry runs don't count.</div>`)}<button class="link more" data-go="scan">See the full scan \u203A</button>`, stack: true };
   }
   function scanWatch(sc) {
     const bw = sc.items.filter((x) => x.sys === "BREAK" && (x.kind === "watch" || x.kind === "old")).map((x) => `<div class="row1"><span><b>${h(x.mkt)}</b> ${h(x.side.toLowerCase())}</span><span class="row2">${x.kind === "watch" ? "breaks on a close " + (x.side === "LONG" ? "above " : "below ") + pshow(x.mkt, x.C) : "break used up"}</span></div>`).join("");
@@ -4743,6 +4751,9 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
       else delete all[d.dataset.jday];
       store.set("jnotes", all);
     });
+    document.querySelectorAll("details[data-fold]").forEach((d) => d.addEventListener("toggle", () => {
+      FOLDS[d.dataset.fold] = d.open;
+    }));
     const rf = $("refresh");
     if (rf) rf.addEventListener("click", () => {
       if (!S.busy) {
