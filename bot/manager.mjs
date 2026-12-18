@@ -2694,10 +2694,10 @@ var mkt = (coin) => Object.keys(MARKETS).find((k) => MARKETS[k] === coin) || nul
 function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set(), orders = [], localDisc = /* @__PURE__ */ new Set(), fillTags = {}) {
   const side = p.szi > 0 ? "LONG" : "SHORT";
   if (localDisc.has(p.coin) || (orders || []).some((o) => o.coin === p.coin && o.trig && o.ro && cloidTag(o.cloid) === "DISC")) return { kind: "DISCRETION", m: mkt(p.coin) };
-  const m = (mentorRows || []).find((r) => r.coin === p.coin && r.side === side);
+  const mAll = (mentorRows || []).find((r) => r.coin === p.coin && r.side === side), m = (mentorRows || []).find((r) => r.coin === p.coin && r.side === side && !r.small);
   const k = mkt(p.coin);
   const ft = fillTags[p.coin];
-  if (ft === "COPY") return { kind: "COPY", m: k, mentor: m ? m.who : null, mentorSl: m ? m.hisSl || null : null };
+  if (ft === "COPY") return { kind: "COPY", m: k, mentor: mAll ? mAll.who : null, mentorSl: mAll ? mAll.hisSl || null : null };
   if (ft === "BREAK" || ft === "D20") return { kind: ft, m: k };
   if (ft === "MANUAL") return { kind: "OFF-PLAN", m: k };
   if (m && !systemTickets.has(p.coin + ":" + side)) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
@@ -2776,10 +2776,14 @@ function d20Count(positions, side) {
 }
 
 // src/mentors.js
+var SWING = { minShare: 0.02, freshH: 8, atr4: 2.5, alert: true, lookD: 3 };
 var MENTORS = [
   { name: "JadeCap", tag: "JC", addr: "0xab18e2c525025d7d447f9a5ac236ed0d85735ddc" },
-  { name: "worldof100x", tag: "100X", addr: "0xeced0f0c7ba03f7e583b56104a42a54f2b8e6210" }
+  { name: "worldof100x", tag: "100X", addr: "0xeced0f0c7ba03f7e583b56104a42a54f2b8e6210" },
+  { name: "Short Seller", tag: "SS", addr: "0x888e000c78b8f1aada5b3c99f880794907b76d77", rule: SWING },
+  { name: "HYPE Sniper", tag: "HS", addr: "0x1e5cf44f64a66dae56104ed91bf15f6147200ac1", rule: SWING }
 ];
+var WHO = Object.fromEntries(MENTORS.map((m) => [m.tag, m.name]));
 var D2 = 864e5;
 function hisStop(orders, coin, side, mid) {
   const sl = orders.filter((o) => o.coin === coin && o.trig && o.tpx && !/take profit/i.test(o.type || "")).map((o) => o.tpx).filter((p) => side === "LONG" ? p < mid : p > mid);
@@ -2791,15 +2795,20 @@ function hisTarget(orders, coin, side, mid) {
   if (!tp.length) return null;
   return side === "LONG" ? Math.min(...tp) : Math.max(...tp);
 }
-function rateCopy({ side, entry, mid, sl, daily }) {
+function rateCopy({ side, entry, mid, sl, daily, c4 = null, rule = null }) {
   const n = daily ? daily.length : 0;
   const a20 = n >= 21 ? atr(daily, 20) : null;
   const s50 = n >= 50 ? daily.slice(-50).reduce((s, x) => s + x.c, 0) / 50 : null;
   const c = n ? daily[n - 1].c : null;
   let stop = sl, own = false;
+  const a4 = rule && rule.atr4 && c4 && c4.length >= 16 ? atr(c4, 14) : null;
+  if (!(stop > 0) && a4) {
+    stop = side === "LONG" ? mid - rule.atr4 * a4 : mid + rule.atr4 * a4;
+    own = "4h";
+  }
   if (!(stop > 0) && a20) {
     stop = side === "LONG" ? mid - 2 * a20 : mid + 2 * a20;
-    own = true;
+    own = "daily";
   }
   if (!(stop > 0)) return { ok: false, why: "no stop: too little price history" };
   const dist = Math.abs(mid - stop);
@@ -2809,7 +2818,7 @@ function rateCopy({ side, entry, mid, sl, daily }) {
   const trend = s50 === null ? null : c > s50 ? "up" : "down";
   const withTrend = trend === null ? null : side === "LONG" === (trend === "up");
   const near = late <= 0.5;
-  const grade = late > 1.5 ? "weak" : withTrend && near ? "good" : withTrend || near ? "ok" : "weak";
+  const grade = late > 1.5 ? "weak" : rule ? near ? "good" : "ok" : withTrend && near ? "good" : withTrend || near ? "ok" : "weak";
   return { ok: true, stop, ownStop: own, dist, drift, late, trend, withTrend, near, grade };
 }
 function openTimes(fills) {
@@ -2822,12 +2831,13 @@ async function readMentors(hl, now = Date.now()) {
   const ok = (x) => x && !x._err;
   const people = [];
   for (const m of MENTORS) {
-    const [ch, chx, oo, oox, fills] = await Promise.all([
+    const [ch, chx, oo, oox, fills, spot] = await Promise.all([
       q({ type: "clearinghouseState", user: m.addr }),
       q({ type: "clearinghouseState", user: m.addr, dex: "xyz" }),
       q({ type: "frontendOpenOrders", user: m.addr }),
       q({ type: "frontendOpenOrders", user: m.addr, dex: "xyz" }),
-      q({ type: "userFillsByTime", user: m.addr, startTime: now - 30 * D2, aggregateByTime: true })
+      q({ type: "userFillsByTime", user: m.addr, startTime: now - (m.rule && m.rule.lookD || 30) * D2, aggregateByTime: true }),
+      m.rule ? q({ type: "spotClearinghouseState", user: m.addr }) : null
     ]);
     if (!ok(ch) && !ok(chx)) {
       people.push({ ...m, error: "not read" });
@@ -2835,40 +2845,79 @@ async function readMentors(hl, now = Date.now()) {
     }
     const positions = [...parsePositions(ok(ch) ? ch : null), ...parsePositions(ok(chx) ? chx : null)];
     const orders = [...parseOrders(ok(oo) ? oo : []), ...parseOrders(ok(oox) ? oox : [])];
-    const acct = [ch, chx].filter(ok).reduce((s, c) => s + Number(c.marginSummary.accountValue), 0);
-    people.push({ ...m, acct, positions, orders, opened: ok(fills) ? openTimes(fills) : {}, ordersRead: ok(oo) });
+    let acct = [ch, chx].filter(ok).reduce((s, c) => s + Number(c.marginSummary.accountValue), 0);
+    if (ok(spot)) acct += (spot.balances || []).filter((b2) => b2.coin === "USDC").reduce((s, b2) => s + Number(b2.total), 0);
+    people.push({ ...m, acct, positions, orders, opened: ok(fills) ? openTimes(fills) : {}, fillsRead: ok(fills), ordersRead: ok(oo) });
   }
   const [mids, midsx] = await Promise.all([q({ type: "allMids" }), q({ type: "allMids", dex: "xyz" })]);
   const mid = {};
   for (const src of [mids, midsx]) if (ok(src)) for (const [k, v] of Object.entries(src)) mid[k] = Number(v);
-  const coins = [...new Set(people.flatMap((p) => (p.positions || []).map((x) => x.coin)))];
-  const daily = {};
-  for (let k = 0; k < coins.length; k += 4) {
+  const gate = (p, x) => {
+    const r = p.rule;
+    if (!r) return null;
+    if (Math.abs(x.pv) < r.minShare * p.acct) return "small";
+    const t = p.opened[x.coin];
+    if (!p.fillsRead) return "fills not read";
+    if (!t) return `opened over ${r.lookD} days ago. Copies only paid in the first ${r.freshH} hours`;
+    if (now - t > r.freshH * 36e5) return `opened ${Math.round((now - t) / 36e5)} hours ago. Copies only paid in the first ${r.freshH} hours`;
+    return null;
+  };
+  const want = (p, x) => !gate(p, x);
+  const coins = [...new Set(people.flatMap((p) => (p.positions || []).filter((x) => want(p, x)).map((x) => x.coin)))];
+  const c4coins = new Set(people.filter((p) => p.rule && p.rule.atr4).flatMap((p) => (p.positions || []).filter((x) => want(p, x)).map((x) => x.coin)));
+  const daily = {}, c4 = {};
+  const jobs = [...coins.map((c) => [c, "1d", 80 * D2, daily]), ...[...c4coins].map((c) => [c, "4h", 6 * D2, c4])];
+  for (let k = 0; k < jobs.length; k += 4) {
     if (k) await new Promise((r) => setTimeout(r, 250));
-    await Promise.all(coins.slice(k, k + 4).map(async (c) => {
+    await Promise.all(jobs.slice(k, k + 4).map(async ([c, iv, span, into]) => {
       try {
-        daily[c] = closed(await hl.info({ type: "candleSnapshot", req: { coin: c, interval: "1d", startTime: now - 80 * D2, endTime: now } }), now);
+        into[c] = closed(await hl.info({ type: "candleSnapshot", req: { coin: c, interval: iv, startTime: now - span, endTime: now } }), now);
       } catch {
-        daily[c] = null;
+        into[c] = null;
       }
     }));
   }
   const rows = [];
   for (const p of people) for (const x of p.positions || []) {
-    const side = x.szi > 0 ? "LONG" : "SHORT", m = mid[x.coin] || null;
-    const base = { who: p.name, tag: p.tag, coin: x.coin, side, entry: x.entry, mid: m, pv: Math.abs(x.pv), upnl: x.upnl, lev: x.lev, openedAt: p.opened[x.coin] || null, acct: p.acct };
+    const side = x.szi > 0 ? "LONG" : "SHORT", m = mid[x.coin] || null, g = gate(p, x);
+    const base = { who: p.name, tag: p.tag, coin: x.coin, side, entry: x.entry, mid: m, pv: Math.abs(x.pv), upnl: x.upnl, lev: x.lev, openedAt: p.opened[x.coin] || null, acct: p.acct, swing: !!p.rule };
+    if (g === "small") {
+      rows.push({ ...base, small: true, rate: { ok: false, why: "a small part of his account" } });
+      continue;
+    }
     if (!m) {
       rows.push({ ...base, rate: { ok: false, why: "no price" } });
       continue;
     }
     const sl = p.ordersRead ? hisStop(p.orders, x.coin, side, m) : null;
-    const rate = rateCopy({ side, entry: x.entry, mid: m, sl, daily: daily[x.coin] });
+    if (g) {
+      rows.push({ ...base, hisSl: sl, stale: true, rate: { ok: false, why: g } });
+      continue;
+    }
+    const rate = rateCopy({ side, entry: x.entry, mid: m, sl, daily: daily[x.coin], c4: c4[x.coin], rule: p.rule || null });
     const hisTp = p.ordersRead ? hisTarget(p.orders, x.coin, side, m) : null, tpR = hisTp && rate.ok ? Math.abs(hisTp - m) / rate.dist : null;
     rows.push({ ...base, hisSl: sl, hisTp, tpR, tp: tpR !== null && tpR >= 1 ? hisTp : null, rate });
   }
   const score = (r) => (!r.rate.ok ? 9 : { good: 0, ok: 1, weak: 2 }[r.rate.grade]) * 1e3 + (r.rate.ok ? r.rate.late : 0);
   rows.sort((a, b2) => score(a) - score(b2) || b2.pv - a.pv);
   return { at: now, people: people.map(({ name, tag, error, acct, positions }) => ({ name, tag, error: error || null, acct: acct || null, n: positions ? positions.length : 0 })), rows };
+}
+function copyAlerts(rows, state, now = Date.now(), round = (c, x) => x) {
+  state.alerted ||= {};
+  const out = [];
+  for (const r of rows || []) {
+    if (!r.swing || r.small || r.stale || !r.rate || !r.rate.ok || r.rate.grade === "weak" || !r.openedAt) continue;
+    const key = `${r.tag}:${r.coin}:${r.side}:${r.openedAt}`;
+    if (state.alerted[key]) continue;
+    state.alerted[key] = now;
+    const stop = round(r.coin, r.rate.stop), mins = Math.max(1, Math.round((now - r.openedAt) / 6e4));
+    const exp = new Date(now + 36e5).toISOString().replace(/[-T:]/g, "").slice(0, 12);
+    const hash = `#copy-${r.coin}-${r.side}-${String(stop).replace(".", "p")}-${r.tag}-exp${exp}`;
+    const usd = r.pv >= 1e6 ? "$" + (r.pv / 1e6).toFixed(1) + "M" : "$" + Math.round(r.pv / 1e3) + "K";
+    out.push({ key, hash, text: `COPY: ${r.who} opened ${r.coin.replace(/^xyz:/, "")} ${r.side} ~${usd} at ${r.entry}, ${mins < 120 ? mins + " min" : Math.round(mins / 60) + " h"} ago (now ${r.mid}). Stop ${stop}${r.rate.ownStop ? " (his isn't visible)" : " (his)"}. Tap to copy at 5%, out when he's out.` });
+  }
+  for (const k of Object.keys(state.alerted)) if (now - state.alerted[k] > 7 * D2) delete state.alerted[k];
+  return out;
 }
 
 // src/stats.js
@@ -3098,6 +3147,8 @@ async function main() {
   const hands = trackHands(state, snap.positions, snap.orders, tags, stopFor, !!fills);
   const acts = decide(recs, { state, now, positions: snap.positions, hands });
   const report = [];
+  const alerts = mentors ? copyAlerts(rows, state, now, (c, x) => Number(roundPrice(x, hl.assets[c] ? hl.assets[c].szDecimals : 2))) : [];
+  for (const a of alerts) report.push(a.text);
   for (const a of acts) {
     snap = await hl.snapshot();
     if (a.do === "note") {
@@ -3168,7 +3219,8 @@ async function main() {
   console.log(`${new Date(now).toISOString()} ${LIVE ? "LIVE" : "DRY RUN"} \xB7 ${snap.positions.length} positions \xB7 ${report.length ? report.join(" | ") : "nothing to do"}`);
   const msg = report.join("\n");
   if (report.length && process.env.NTFY_TOPIC && (msg !== state.lastPush || now - (state.lastPushAt || 0) > 6 * 36e5)) {
-    await fetch("https://ntfy.sh/" + process.env.NTFY_TOPIC, { method: "POST", body: msg, headers: { Title: "Trade manager" } }).catch(() => {
+    const head = alerts.length ? { Title: "Mentor copy", Click: (process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/") + alerts[0].hash, Priority: "high" } : { Title: "Trade manager" };
+    await fetch("https://ntfy.sh/" + process.env.NTFY_TOPIC, { method: "POST", body: msg, headers: head }).catch(() => {
     });
     state.lastPush = msg;
     state.lastPushAt = now;
