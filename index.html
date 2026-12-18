@@ -2445,24 +2445,50 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
       if (!r.ok) throw new Error(`${path} ${r.status}: ${text.slice(0, 200)}`);
       return j;
     }
-    async info(body) {
-      try {
-        return await this.post("/info", body);
-      } catch (e) {
-        if (!/ 429:/.test(String(e.message || e))) throw e;
-        await new Promise((r) => setTimeout(r, 1500));
-        return this.post("/info", body);
+    /** Reads only, through a small queue so a burst of background reads can't trip Hyperliquid's per-device rate limit.
+     *  At most 3 reads at once; the account reads (hi) jump the queue. A rate-limited read waits and tries again, up to 3 times (1.5, 3, 6 s). Sends never retry. */
+    info(body, hi = false) {
+      return new Promise((resolve, reject) => {
+        const job = { body, resolve, reject };
+        this._q || (this._q = []);
+        this._run || (this._run = 0);
+        if (hi) this._q.unshift(job);
+        else this._q.push(job);
+        this._pump();
+      });
+    }
+    _pump() {
+      while (this._run < 3 && this._q.length) {
+        const job = this._q.shift();
+        this._run++;
+        (async () => {
+          for (let k = 0; ; k++) {
+            try {
+              job.resolve(await this.post("/info", job.body));
+              break;
+            } catch (e) {
+              if (!/ 429:/.test(String(e.message || e)) || k >= 3) {
+                job.reject(e);
+                break;
+              }
+              await new Promise((r) => setTimeout(r, 1500 * 2 ** k + Math.random() * 400));
+            }
+          }
+        })().finally(() => {
+          this._run--;
+          this._pump();
+        });
       }
     }
     async loadMeta() {
-      const [meta, dexes] = await Promise.all([this.info({ type: "meta" }), this.info({ type: "perpDexs" })]);
+      const [meta, dexes] = await Promise.all([this.info({ type: "meta" }, true), this.info({ type: "perpDexs" }, true)]);
       this.dexes = dexes;
       meta.universe.forEach((u, i) => {
         this.assets[u.name] = { id: assetIdFor(null, i), szDecimals: u.szDecimals, maxLev: u.maxLeverage, dex: "", delisted: !!u.isDelisted };
       });
       const xyzIdx = dexes.findIndex((d) => d && d.name === "xyz");
       if (xyzIdx > 0) {
-        const mx = await this.info({ type: "meta", dex: "xyz" });
+        const mx = await this.info({ type: "meta", dex: "xyz" }, true);
         mx.universe.forEach((u, i) => {
           this.assets[u.name] = { id: assetIdFor(xyzIdx - 1, i), szDecimals: u.szDecimals, maxLev: u.maxLeverage, dex: "xyz", delisted: !!u.isDelisted };
         });
@@ -2478,7 +2504,7 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
       const A = this.account;
       if (!A) throw new Error("main account address not set");
       const hasXyz = this.dexes.some((d) => d && d.name === "xyz");
-      const q = (b2) => this.info(b2).catch((e) => ({ _err: String(e.message || e) }));
+      const q = (b2) => this.info(b2, true).catch((e) => ({ _err: String(e.message || e) }));
       const [ch, chx, spot, mids, midsx, oo, oox] = await Promise.all([
         q({ type: "clearinghouseState", user: A }),
         hasXyz ? q({ type: "clearinghouseState", user: A, dex: "xyz" }) : null,
@@ -4934,7 +4960,7 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.20.1";
+  var APP_V = "0.20.2";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -5685,8 +5711,9 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
     if (d && d.ticket) S.ticket = d.ticket;
     makeHL();
     render();
-    refresh();
-    if (["ticket", "status"].includes(route())) refreshTrade();
+    refresh().then(() => {
+      if (["ticket", "status"].includes(route())) setTimeout(refreshTrade, route() === "ticket" ? 0 : 4e3);
+    });
     setInterval(() => {
       if (!S.busy && !S.result && !typing() && ["status", "manage"].includes(route())) refresh();
     }, 3e4);
