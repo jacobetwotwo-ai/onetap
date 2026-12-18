@@ -3295,12 +3295,13 @@ function pushKey(msg) {
 }
 function ticketAlerts(items, positions, state, now = Date.now()) {
   state.ticketed ||= {};
-  const out = [], held = new Set((positions || []).map((p) => (p.coin || "").replace(/^xyz:/, "") + ":" + (p.szi > 0 ? "LONG" : "SHORT")));
+  const out = [], held = new Set((positions || []).map((p) => p.coin));
   const n = (x) => x == null ? "?" : Number(x.toPrecision(5));
   for (const x of items || []) {
     if (x.kind !== "ticket") continue;
     const key = `${x.sys}:${x.mkt}:${x.side}:${x.bT || x.closeAt || ""}`;
-    if (state.ticketed[key] || held.has(x.mkt + ":" + x.side)) continue;
+    if (state.ticketed[key] || held.has(MARKETS[x.mkt] || x.mkt)) continue;
+    if (x.sys === "D20" && d20Count(positions || [], x.side) >= D20_SAME_DIR) continue;
     state.ticketed[key] = now;
     out.push({ key, text: x.sys === "BREAK" ? `TICKET: BREAK ${x.mkt} ${x.side}${x.late ? " (confirmed a candle ago)" : ""}. Market order now, stop ${n(x.S)}. Tap to place at 5% risk. Good for about an hour.` : `TICKET: D20 ${x.mkt} ${x.side}. Limit ${n(x.P)}, stop ${n(x.S)}, no target: hold to the 10-day exit. Tap to place at 5% risk.` });
   }
