@@ -352,6 +352,16 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
 @media (min-width:600px){.cols.mlay{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);column-gap:18px}.cols.mlay .col:first-child .mstruct{gap:10px}.cols.mlay .mlist-h{font-size:12px}}
 .mhead.compact{padding:13px 16px}.mhead.compact .mroe{font-size:21px}.mhead.compact .mh2{margin-top:8px}
 
+.card.week{background:#0b1230;border:1px solid rgba(74,120,255,.25);padding:18px 18px 12px}
+.wr{display:grid;grid-template-columns:1fr auto 74px;gap:10px;align-items:baseline;padding:7px 0;border-top:1px solid rgba(255,255,255,.06);font-size:14px}
+.wr span:nth-child(2){color:var(--muted);font-size:13px}.wr b{text-align:right;font-variant-numeric:tabular-nums}.wr .good{color:var(--good)}.wr .bad{color:var(--bad)}
+.wl{margin:10px 0 2px;padding:10px 12px;border-radius:12px;background:rgba(212,175,55,.08);color:var(--ink);font-size:14px;line-height:1.4;border-left:3px solid var(--accent)}
+.card.week .link{display:block;margin:8px auto 0;color:var(--muted)}
+.card.heat{padding:14px 16px}.hrow{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.hrow b{font:700 22px var(--display);color:var(--ink);letter-spacing:0;text-transform:none}.hrow small{font:500 13px var(--body);color:var(--muted)}
+.hbar{height:6px;border-radius:3px;background:rgba(255,255,255,.08);margin:8px 0 6px;overflow:hidden}.hbar i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+.card.heat.warn .hbar i{background:var(--warn)}.card.heat.bad .hbar i{background:var(--bad)}.card.heat.bad .hrow b{color:var(--bad)}
+
 </style>
 </head>
 <body>
@@ -1601,14 +1611,14 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     }
     static fromBytes(b2, format = SIG_COMPACT) {
       b2 = assertSigLength(b2, format);
-      let rec2;
+      let rec3;
       if (format === SIG_RECOVERED) {
-        rec2 = b2[0];
+        rec3 = b2[0];
         b2 = b2.subarray(1);
       }
       const r = sliceBytesNumBE(b2, 0, L);
       const s = sliceBytesNumBE(b2, L, 64);
-      return new _Signature(r, s, rec2);
+      return new _Signature(r, s, rec3);
     }
     addRecoveryBit(bit) {
       return new _Signature(this.r, this.s, bit);
@@ -2092,7 +2102,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
   }
   var SHA256_S = /* @__PURE__ */ new Int32Array(8);
   function sha256Compress(S2, W) {
-    let A = S2[0], B = S2[1], C = S2[2], D3 = S2[3], E = S2[4], F = S2[5], G3 = S2[6], H2 = S2[7];
+    let A = S2[0], B = S2[1], C = S2[2], D3 = S2[3], E = S2[4], F = S2[5], G3 = S2[6], H3 = S2[7];
     let T1 = 0, T2 = 0;
     for (let i = 0; i < 64; i += 2) {
       const j = i & 15;
@@ -2102,10 +2112,10 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
         w0 = (w0 + ((W15 >>> 7 | W15 << 25) ^ (W15 >>> 18 | W15 << 14) ^ W15 >>> 3) | 0) + (W[j + 9 & 15] + ((W2 >>> 17 | W2 << 15) ^ (W2 >>> 19 | W2 << 13) ^ W2 >>> 10) | 0) | 0;
         W[j] = w0;
       }
-      T1 = ((H2 + SHA256_K[i] | 0) + w0 | 0) + (G3 ^ E & (F ^ G3)) | 0;
+      T1 = ((H3 + SHA256_K[i] | 0) + w0 | 0) + (G3 ^ E & (F ^ G3)) | 0;
       T1 = T1 + ((E >>> 6 | E << 26) ^ (E >>> 11 | E << 21) ^ (E >>> 25 | E << 7)) | 0;
       T2 = ((A >>> 2 | A << 30) ^ (A >>> 13 | A << 19) ^ (A >>> 22 | A << 10)) + (A & B ^ C & (A ^ B)) | 0;
-      H2 = G3;
+      H3 = G3;
       G3 = F;
       F = E;
       E = D3 + T1 | 0;
@@ -2120,10 +2130,10 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
         w1 = (w1 + ((W15 >>> 7 | W15 << 25) ^ (W15 >>> 18 | W15 << 14) ^ W15 >>> 3) | 0) + (W[j1 + 9 & 15] + ((W2 >>> 17 | W2 << 15) ^ (W2 >>> 19 | W2 << 13) ^ W2 >>> 10) | 0) | 0;
         W[j1] = w1;
       }
-      T1 = ((H2 + SHA256_K[i + 1] | 0) + w1 | 0) + (G3 ^ E & (F ^ G3)) | 0;
+      T1 = ((H3 + SHA256_K[i + 1] | 0) + w1 | 0) + (G3 ^ E & (F ^ G3)) | 0;
       T1 = T1 + ((E >>> 6 | E << 26) ^ (E >>> 11 | E << 21) ^ (E >>> 25 | E << 7)) | 0;
       T2 = ((A >>> 2 | A << 30) ^ (A >>> 13 | A << 19) ^ (A >>> 22 | A << 10)) + (A & B ^ C & (A ^ B)) | 0;
-      H2 = G3;
+      H3 = G3;
       G3 = F;
       F = E;
       E = D3 + T1 | 0;
@@ -2139,7 +2149,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     S2[4] = E + S2[4] | 0;
     S2[5] = F + S2[5] | 0;
     S2[6] = G3 + S2[6] | 0;
-    S2[7] = H2 + S2[7] | 0;
+    S2[7] = H3 + S2[7] | 0;
   }
   function sha256OneShotCore(input, len, IV, outputLen, W, S2) {
     S2.set(IV);
@@ -2366,10 +2376,10 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
   async function signL1Action(privKeyHex, action, nonce, isMainnet, vaultAddress = null, expiresAfter = null) {
     const digest = agentDigest(isMainnet ? "a" : "b", actionHash(action, nonce, vaultAddress, expiresAfter));
     const sig = sign(digest, hexToBytes2(privKeyHex), { lowS: true, prehash: false, format: "recovered" });
-    const rec2 = sig[0];
+    const rec3 = sig[0];
     const r = sig.slice(1, 33);
     const s = sig.slice(33, 65);
-    return { r: intHex(r), s: intHex(s), v: 27 + rec2 };
+    return { r: intHex(r), s: intHex(s), v: 27 + rec3 };
   }
   function addressOf(privKeyHex) {
     const pub = getPublicKey(hexToBytes2(privKeyHex), false);
@@ -3548,6 +3558,15 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
   function d20Count(positions, side) {
     return positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === side && kindOf(p).kind === "D20").length;
   }
+  function heatOf(positions, mids, equity, stopFor2) {
+    let usd = 0, noStop = 0;
+    for (const p of positions || []) {
+      const side = p.szi > 0 ? "LONG" : "SHORT", size = Math.abs(p.szi), st = stopFor2(p.coin);
+      if (st === null) noStop++;
+      usd += st === null ? p.liq ? Math.abs(p.entry - p.liq) * size : Math.abs(p.pv) : Math.max(0, (side === "LONG" ? p.entry - st : st - p.entry) * size);
+    }
+    return { usd, pct: equity ? usd / equity * 100 : 0, cap: HEAT, noStop };
+  }
 
   // src/scalein.js
   function pivots(c, n = 2) {
@@ -3682,6 +3701,34 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     return list.map(([id, name, how, now]) => ({ id, name, how, got: !!(have[id] || now) }));
   }
 
+  // src/review.js
+  var H = 36e5;
+  var GROUP = (k) => k === "BREAK" || k === "D20" ? "scan" : k === "COPY" ? "copy" : "hand";
+  var rec = (list) => ({ n: list.length, w: list.filter((t) => t.net > 0).length, net: list.reduce((s, t) => s + t.net, 0) });
+  var money = (x) => (x < 0 ? "\u2212$" : "+$") + Math.abs(x).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  function weekReview({ trades = [], kind = () => "UNTAGGED", now = Date.now(), equity = 0 }) {
+    var _a;
+    const week = weekStart(now), list = trades.filter((t) => t.close && dayOf(t.close) >= week && t.close <= now).sort((a, b2) => a.close - b2.close);
+    const all = rec(list), groups = { scan: rec([]), copy: rec([]), hand: rec([]) };
+    for (const g of Object.keys(groups)) groups[g] = rec(list.filter((t) => GROUP(kind(t)) === g));
+    const losses = trades.filter((t) => t.close && t.net < 0);
+    const chase = rec(list.filter((t) => GROUP(kind(t)) === "hand" && losses.some((l) => l !== t && t.open > l.close && t.open - l.close <= 2 * H)));
+    const byDay2 = {};
+    for (const t of list) (byDay2[_a = dayOf(t.close)] || (byDay2[_a] = [])).push(t);
+    const tiltDays = Object.values(byDay2).filter((d) => {
+      let l = 0;
+      for (let i = 0; i < d.length; i++) {
+        if (d[i].net < 0) l++;
+        if (l >= 2 && i < d.length - 1) return true;
+      }
+      return false;
+    }).length;
+    const best = list.length ? list.reduce((a, b2) => b2.net > a.net ? b2 : a) : null, worst = list.length ? list.reduce((a, b2) => b2.net < a.net ? b2 : a) : null;
+    const sys = groups.scan.net + groups.copy.net, hand = groups.hand.net;
+    const lesson = !list.length ? "No closed trades this week. Waiting for real setups is part of the edge." : hand < 0 && (sys >= 0 || hand < sys) ? `Hand trades cost ${money(hand)}${groups.scan.n + groups.copy.n ? `, scanner and copies ${sys >= 0 ? "made" : "lost"} ${money(sys)}` : ""}. Next week: scanner tickets and copies only.` : chase.n ? `${chase.n} hand ${chase.n === 1 ? "trade" : "trades"} came within 2 hours of a loss (${money(chase.net)}). After a loss, close the app for 2 hours.` : tiltDays ? `You kept trading after 2 losses on ${tiltDays} ${tiltDays === 1 ? "day" : "days"}. Two losses means done for the day.` : all.net >= 0 ? "Green week and no rule breaks. Repeat exactly this." : "Red week with no rule breaks. That is normal variance for a tested edge. Keep taking the tickets.";
+    return { week, ...all, pct: equity ? all.net / equity * 100 : null, groups, chase, tiltDays, best, worst, lesson };
+  }
+
   // src/journal.js
   var hourFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/Edmonton", hour: "numeric", hourCycle: "h23" });
   var wd = (day) => ((/* @__PURE__ */ new Date(day + "T12:00:00Z")).getUTCDay() + 6) % 7;
@@ -3794,36 +3841,36 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
   }
 
   // src/mind.js
-  var H = 36e5;
+  var H2 = 36e5;
   var SYSTEM = /* @__PURE__ */ new Set(["BREAK", "D20"]);
-  var money = (x) => (x < 0 ? "\u2212$" : "+$") + Math.abs(x).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  var money2 = (x) => (x < 0 ? "\u2212$" : "+$") + Math.abs(x).toLocaleString("en-US", { maximumFractionDigits: 0 });
   var pct = (x) => (x < 0 ? "\u2212" : "+") + Math.abs(x).toFixed(1) + "%";
-  var rec = (list) => ({ n: list.length, w: list.filter((t) => t.net > 0).length, net: list.reduce((s, t) => s + t.net, 0) });
-  var line = (label, r) => ({ text: `${label}: ${r.w} of ${r.n} won, ${money(r.net)}`, tone: r.net < 0 ? "bad" : "good" });
+  var rec2 = (list) => ({ n: list.length, w: list.filter((t) => t.net > 0).length, net: list.reduce((s, t) => s + t.net, 0) });
+  var line = (label, r) => ({ text: `${label}: ${r.w} of ${r.n} won, ${money2(r.net)}`, tone: r.net < 0 ? "bad" : "good" });
   function today(trades, now = Date.now()) {
     const d = dayOf(now), list = (trades || []).filter((t) => t.close && dayOf(t.close) === d);
-    return { ...rec(list), losses: list.filter((t) => t.net < 0).length, list };
+    return { ...rec2(list), losses: list.filter((t) => t.net < 0).length, list };
   }
   function mirror({ trades = [], kind = () => "UNTAGGED", side, now = Date.now(), equity = 0 }) {
     const hand = trades.filter((t) => !SYSTEM.has(kind(t))), out = [];
-    const ss = rec(hand.filter((t) => t.side === side));
+    const ss = rec2(hand.filter((t) => t.side === side));
     if (ss.n >= 3) out.push(line(`Your hand ${side.toLowerCase()}s`, ss));
-    const bucket = timeOf({ open: now }), tb = rec(hand.filter((t) => timeOf(t) === bucket));
+    const bucket = timeOf({ open: now }), tb = rec2(hand.filter((t) => timeOf(t) === bucket));
     if (tb.n >= 3) out.push(line(`Hand trades you opened in the ${bucket.replace(/ \(.*/, "").toLowerCase()}`, tb));
     const losses = trades.filter((t) => t.net < 0);
-    const after = rec(hand.filter((t) => losses.some((l) => l !== t && l.close <= t.open && t.open - l.close < 2 * H)));
+    const after = rec2(hand.filter((t) => losses.some((l) => l !== t && l.close <= t.open && t.open - l.close < 2 * H2)));
     if (after.n >= 3) out.push(line("Hand trades within 2 hours of a loss", after));
     const td = today(trades, now);
-    if (td.n) out.push({ text: `Today so far: ${td.n} closed, ${td.losses} lost, ${money(td.net)}${equity ? ` (${pct(td.net / equity * 100)})` : ""}`, tone: td.net < 0 ? "bad" : "good" });
+    if (td.n) out.push({ text: `Today so far: ${td.n} closed, ${td.losses} lost, ${money2(td.net)}${equity ? ` (${pct(td.net / equity * 100)})` : ""}`, tone: td.net < 0 ? "bad" : "good" });
     const last = [...trades].filter((t) => t.close).sort((a, b2) => b2.close - a.close)[0];
-    if (last && last.net < 0 && now - last.close < 2 * H) out.push({ text: `Your last trade lost ${money(last.net).slice(1)} ${Math.max(1, Math.round((now - last.close) / 6e4))} min ago.`, tone: "bad" });
+    if (last && last.net < 0 && now - last.close < 2 * H2) out.push({ text: `Your last trade lost ${money2(last.net).slice(1)} ${Math.max(1, Math.round((now - last.close) / 6e4))} min ago.`, tone: "bad" });
     return out.slice(0, 4);
   }
   function tilt({ trades = [], now = Date.now(), equity = 0 }) {
     const td = today(trades, now), pct2 = equity ? td.net / equity * 100 : 0;
     const on = td.losses >= 2 || equity > 0 && pct2 <= -3;
     const days = {};
-    for (const t of trades) if (t.close && now - t.close < 30 * 24 * H) {
+    for (const t of trades) if (t.close && now - t.close < 30 * 24 * H2) {
       const d = dayOf(t.close);
       days[d] = (days[d] || 0) + t.net;
     }
@@ -4264,6 +4311,21 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
   }
   var tKind = (t) => t.kind || "UNTAGGED";
   var doneToday = () => store.get("doneDay", null) === dayOf(Date.now());
+  function weekCard(home) {
+    const tr = myTrades();
+    if (!tr) return "";
+    const now = Date.now(), sunday = weekStart(now) === shiftDay(dayOf(now), -6);
+    if (home && (!sunday || store.get("reviewSeen", null) === weekStart(now))) return "";
+    const r = weekReview({ trades: tr, kind: tKind, now, equity: S.snap ? S.snap.equity : 0 });
+    const m = (x) => (x < 0 ? "\u2212" : "+") + fmt$(Math.abs(x)), row = (label, g) => g.n ? `<div class="wr"><span>${label}</span><span>${g.w} of ${g.n} won</span><b class="${g.net < 0 ? "bad" : "good"}">${m(g.net)}</b></div>` : "";
+    const nm = (t) => `${h(disp(t.coin))} ${t.side.toLowerCase()} ${m(t.net)}`;
+    return `<div class="card week"><div class="calm-h">${home ? "Weekly review" : "This week so far"}</div>
+    <div class="calm-n ${r.net < 0 ? "bad" : ""}">${r.n ? m(r.net) : "No trades"}${r.n ? `<small>${r.n} closed \xB7 ${r.w} won${r.pct !== null ? " \xB7 " + pct(r.pct) + " of the account" : ""}</small>` : ""}</div>
+    ${row("Scanner", r.groups.scan)}${row("Mentor copies", r.groups.copy)}${row("Hand trades", r.groups.hand)}
+    ${r.chase.n || r.tiltDays ? `<div class="row2"><span class="bad">Rule breaks:</span> ${[r.chase.n ? `${r.chase.n} hand ${r.chase.n === 1 ? "trade" : "trades"} within 2h of a loss` : "", r.tiltDays ? `kept going after 2 losses on ${r.tiltDays} ${r.tiltDays === 1 ? "day" : "days"}` : ""].filter(Boolean).join(" \xB7 ")}</div>` : r.n ? `<div class="row2">No rule breaks.</div>` : ""}
+    ${r.n > 1 ? `<div class="row2">${r.best.net > 0 ? `Best ${nm(r.best)} \xB7 ` : ""}${r.worst.net < 0 ? `${r.best.net > 0 ? "biggest" : "Biggest"} loss ${nm(r.worst)}` : ""}</div>` : ""}
+    <div class="wl">${h(r.lesson)}</div>${home ? `<button class="link" data-seen="${r.week}">Got it</button>` : ""}</div>`;
+  }
   function tiltCard() {
     const tr = myTrades();
     if (!tr || !S.snap) return "";
@@ -4332,7 +4394,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     const pos = !s ? `<div class="empty">${h(noData())}</div>` : s.positions.length === 0 ? `<div class="empty">No open positions.</div>` : s.positions.map((p) => posCard(p, `<button class="link more" data-go="manage">Manage \u203A</button>`)).join("");
     const ords = !s || !s.orders.length ? "" : fold("orders", `Open orders \xB7 ${s.orders.length}`, `<div class="group">${s.orders.map((o) => orderRow(o)).join("")}</div>`);
     const warn = s && (!s.ordersRead || s.errors.length) ? `<div class="note warn"><div>${s.ordersRead ? "" : "Orders not read. "}${h(s.errors.join("; "))}</div></div>` : "";
-    return { top: `${levelCard()}${equityBar()}${warn}`, a: `${tiltCard()}${coachBlock()}`, b: `<h3>Positions</h3>${pos}${ords}`, stack: true };
+    return { top: `${levelCard()}${equityBar()}${warn}`, a: `${weekCard(true)}${tiltCard()}${coachBlock()}`, b: `<h3>Positions</h3>${pos}${ords}`, stack: true };
   }
   function help() {
     return `<h3>How it sizes</h3><div class="card thin">Risk is ${h(S.cfg.risk)}% of live equity. UNITS = risk divided by the distance from entry to stop. Leverage comes from the stop distance, capped at 10x. The stop is attached in the same order. BREAK adds a one-third limit at +2R after the fill. D20 is a post-only limit at the daily close with no target.</div>`;
@@ -4670,7 +4732,10 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
         ${posOrders(p)}`)}</div>`;
     const held = new Set(s.positions.map((p) => p.coin)), loose = s.orders.filter((o) => !held.has(o.coin));
     const waiting = loose.length ? fold("mwait", `Waiting orders \xB7 ${loose.length}`, `<div class="group">${loose.map((o) => orderRow(o, `<button class="link" data-act="cancel" data-coin="${h(o.coin)}" data-oid="${o.oid}">Cancel</button>`)).join("")}</div>`) : "";
-    const title = `<h3>${s.positions.length} open \xB7 tap one to manage it</h3>`;
+    const hx = heatOf(s.positions, s.mids || {}, s.equity, stopFor), hp = Math.min(100, hx.pct / hx.cap * 100), tone = hx.pct > hx.cap ? "bad" : hx.pct > hx.cap * 0.75 ? "warn" : "ok";
+    const room = hx.cap - hx.pct, heat = `<div class="card heat ${tone}"><div class="hrow"><span>Total open risk</span><b>${hx.pct.toFixed(1)}%<small> of ${hx.cap}%</small></b></div><div class="hbar"><i style="width:${hp.toFixed(1)}%"></i></div>
+    <div class="row2">${fmt$(hx.usd)} lost if every stop hits${hx.noStop ? ` \xB7 <span class="bad">${hx.noStop} without a stop, counted to liquidation</span>` : ""} \xB7 ${room >= CAP_SYSTEM ? `room for ${Math.floor(room / CAP_SYSTEM) > 1 ? Math.floor(room / CAP_SYSTEM) + " more system trades" : "one more system trade"}` : room > 0 ? "no room for a full system trade" : "over the cap, no new trades"}</div></div>`;
+    const title = `${heat}<h3>${s.positions.length} open \xB7 tap one to manage it</h3>`;
     if (wide) {
       const p = s.positions.find((x) => x.coin === open);
       return {
@@ -4783,15 +4848,15 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
   };
   function lineChart(pts) {
     if (pts.length < 2) return `<div class="row2">Needs two closed trades.</div>`;
-    const W = 320, H2 = 110, vs = pts.map((p) => p.v), lo = Math.min(0, ...vs), hi = Math.max(0, ...vs), span = hi - lo || 1;
-    const x = (i) => (i / (pts.length - 1) * W).toFixed(1), y = (v) => (H2 - 6 - (v - lo) / span * (H2 - 12)).toFixed(1);
+    const W = 320, H3 = 110, vs = pts.map((p) => p.v), lo = Math.min(0, ...vs), hi = Math.max(0, ...vs), span = hi - lo || 1;
+    const x = (i) => (i / (pts.length - 1) * W).toFixed(1), y = (v) => (H3 - 6 - (v - lo) / span * (H3 - 12)).toFixed(1);
     const line2 = pts.map((p, i) => `${x(i)},${y(p.v)}`).join(" "), col = vs[vs.length - 1] >= 0 ? "var(--good)" : "var(--bad)";
-    return `<svg class="plot" viewBox="0 0 ${W} ${H2}" preserveAspectRatio="none" role="img" aria-label="Running total of closed trades"><polygon points="0,${y(0)} ${line2} ${W},${y(0)}" fill="${col}" opacity=".14"/><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/><polyline points="${line2}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+    return `<svg class="plot" viewBox="0 0 ${W} ${H3}" preserveAspectRatio="none" role="img" aria-label="Running total of closed trades"><polygon points="0,${y(0)} ${line2} ${W},${y(0)}" fill="${col}" opacity=".14"/><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/><polyline points="${line2}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
   }
   function barChart(rows) {
     if (!rows.length) return `<div class="row2">No trading days.</div>`;
-    const W = 320, H2 = 110, max = Math.max(...rows.map((r) => Math.abs(r.net))) || 1, bw = W / rows.length, mid = H2 / 2;
-    return `<svg class="plot" viewBox="0 0 ${W} ${H2}" preserveAspectRatio="none" role="img" aria-label="Net result of each trading day"><line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>${rows.map((r, i) => {
+    const W = 320, H3 = 110, max = Math.max(...rows.map((r) => Math.abs(r.net))) || 1, bw = W / rows.length, mid = H3 / 2;
+    return `<svg class="plot" viewBox="0 0 ${W} ${H3}" preserveAspectRatio="none" role="img" aria-label="Net result of each trading day"><line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>${rows.map((r, i) => {
       const hgt = Math.max(1.5, Math.abs(r.net) / max * (mid - 4));
       return `<rect x="${(i * bw + bw * 0.15).toFixed(1)}" width="${(bw * 0.7).toFixed(1)}" y="${(r.net >= 0 ? mid - hgt : mid).toFixed(1)}" height="${hgt.toFixed(1)}" rx="1.5" fill="${r.net >= 0 ? "var(--good)" : "var(--bad)"}"/>`;
     }).join("")}</svg>`;
@@ -4799,7 +4864,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
   function repTable(title, rows, label = (k) => k) {
     if (!rows.length) return "";
     const max = Math.max(...rows.map((r) => Math.abs(r.net))) || 1;
-    return `<h3>${title}</h3><div class="card thin">${rows.map((r) => `<div class="rep"><span class="k">${h(label(r.k))}<small>${r.n !== void 0 ? `${r.n} trade${r.n === 1 ? "" : "s"} \xB7 ${Math.round(r.wins / r.n * 100)}% won` : `${r.days} day${r.days === 1 ? "" : "s"}`}</small></span><div class="b"><i style="width:${Math.max(3, Math.abs(r.net) / max * 100).toFixed(0)}%;background:${r.net >= 0 ? "var(--good)" : "var(--bad)"}"></i></div><span class="v ${r.net >= 0 ? "good" : "bad"}">${money2(r.net)}</span></div>`).join("")}</div>`;
+    return `<h3>${title}</h3><div class="card thin">${rows.map((r) => `<div class="rep"><span class="k">${h(label(r.k))}<small>${r.n !== void 0 ? `${r.n} trade${r.n === 1 ? "" : "s"} \xB7 ${Math.round(r.wins / r.n * 100)}% won` : `${r.days} day${r.days === 1 ? "" : "s"}`}</small></span><div class="b"><i style="width:${Math.max(3, Math.abs(r.net) / max * 100).toFixed(0)}%;background:${r.net >= 0 ? "var(--good)" : "var(--bad)"}"></i></div><span class="v ${r.net >= 0 ? "good" : "bad"}">${money3(r.net)}</span></div>`).join("")}</div>`;
   }
   function journalView(trades) {
     const today2 = dayOf(Date.now()), nowMonth = today2.slice(0, 7), days = byDay(trades);
@@ -4812,22 +4877,22 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     const cell = (d) => {
       if (!d) return `<span class="cal blank"></span>`;
       const x = days[d];
-      return `<button class="cal ${x ? x.net >= 0 ? "up" : "dn" : ""}${d === today2 ? " today" : ""}${d === sel ? " sel" : ""}${notes[d] || (tags[d] || []).length ? " note" : ""}" data-jday="${d}" aria-label="${h(dayLabel(d))}${x ? ", " + money2(x.net) + ", " + x.n + " trades" : ", no trades"}"><span class="d">${Number(d.slice(8))}</span>${x ? `<span class="p">${shortMoney(x.net)}</span><span class="c">${x.n} trade${x.n === 1 ? "" : "s"}</span>` : ""}</button>`;
+      return `<button class="cal ${x ? x.net >= 0 ? "up" : "dn" : ""}${d === today2 ? " today" : ""}${d === sel ? " sel" : ""}${notes[d] || (tags[d] || []).length ? " note" : ""}" data-jday="${d}" aria-label="${h(dayLabel(d))}${x ? ", " + money3(x.net) + ", " + x.n + " trades" : ", no trades"}"><span class="d">${Number(d.slice(8))}</span>${x ? `<span class="p">${shortMoney(x.net)}</span><span class="c">${x.n} trade${x.n === 1 ? "" : "s"}</span>` : ""}</button>`;
     };
     const weeks = monthGrid(month);
     const wkRows = weeks.map((w) => {
       const ds = w.filter((d) => d && days[d]);
       if (!ds.length) return "";
       const real = w.filter(Boolean), net = ds.reduce((s2, d) => s2 + days[d].net, 0), n = ds.reduce((s2, d) => s2 + days[d].n, 0);
-      return `<div class="row1"><span>${h(dayLabel(real[0], { month: "short", day: "numeric" }))} to ${Number(real[real.length - 1].slice(8))} <span class="row2">${n} trade${n === 1 ? "" : "s"} \xB7 ${ds.length} day${ds.length === 1 ? "" : "s"}</span></span><b class="${net >= 0 ? "good" : "bad"}">${money2(net)}</b></div>`;
+      return `<div class="row1"><span>${h(dayLabel(real[0], { month: "short", day: "numeric" }))} to ${Number(real[real.length - 1].slice(8))} <span class="row2">${n} trade${n === 1 ? "" : "s"} \xB7 ${ds.length} day${ds.length === 1 ? "" : "s"}</span></span><b class="${net >= 0 ? "good" : "bad"}">${money3(net)}</b></div>`;
     }).join("");
-    const cal = `<div class="calhead card rings ${ms.n ? ms.net >= 0 ? "up" : "dn" : ""}"><button data-jmonth="${shiftMonth(month, -1)}" ${month <= first ? "disabled" : ""} aria-label="Earlier month">\u2039</button><div><div class="mo">${h(dayLabel(month + "-01", { month: "long", year: "numeric" }))}</div><div class="hero-num ${ms.net >= 0 ? "good" : "bad"}">${money2(ms.net)}</div><div class="sum">${ms.days} trading day${ms.days === 1 ? "" : "s"} \xB7 ${ms.n} trade${ms.n === 1 ? "" : "s"}</div></div><button data-jmonth="${shiftMonth(month, 1)}" ${month >= nowMonth ? "disabled" : ""} aria-label="Later month">\u203A</button></div>
+    const cal = `<div class="calhead card rings ${ms.n ? ms.net >= 0 ? "up" : "dn" : ""}"><button data-jmonth="${shiftMonth(month, -1)}" ${month <= first ? "disabled" : ""} aria-label="Earlier month">\u2039</button><div><div class="mo">${h(dayLabel(month + "-01", { month: "long", year: "numeric" }))}</div><div class="hero-num ${ms.net >= 0 ? "good" : "bad"}">${money3(ms.net)}</div><div class="sum">${ms.days} trading day${ms.days === 1 ? "" : "s"} \xB7 ${ms.n} trade${ms.n === 1 ? "" : "s"}</div></div><button data-jmonth="${shiftMonth(month, 1)}" ${month >= nowMonth ? "disabled" : ""} aria-label="Later month">\u203A</button></div>
     <div class="calgrid">${["M", "T", "W", "T", "F", "S", "S"].map((x) => `<span class="wdh">${x}</span>`).join("")}${weeks.map((w) => w.map(cell).join("")).join("")}</div>${wkRows ? `<h3>Weeks</h3><div class="group">${wkRows}</div>` : ""}`;
     let day = "";
     if (sel) {
       const x = days[sel], tg = tags[sel] || [];
-      day = `<h3>${h(dayLabel(sel, { weekday: "long", month: "short", day: "numeric" }))}</h3><div class="card thin rings ${x ? x.net >= 0 ? "up" : "dn" : ""}"><div class="row1"><span class="coin">${x ? `${x.n} trade${x.n === 1 ? "" : "s"} \xB7 ${x.wins} won` : "No trades closed"}</span>${x ? `<span class="pnlbig ${x.net >= 0 ? "good" : "bad"}">${money2(x.net)}</span>` : ""}</div>
-      ${x ? x.trades.map((t) => `<div class="row1 jt"><span><b>${h(disp(t.coin))}</b> ${h(t.side.toLowerCase())} <span class="row2">${h(KIND_LABEL[t.kind] || t.kind || "")} \xB7 held ${holdText(t)}</span></span><span class="${t.net >= 0 ? "good" : "bad"}">${money2(t.net)}</span></div>`).join("") : ""}
+      day = `<h3>${h(dayLabel(sel, { weekday: "long", month: "short", day: "numeric" }))}</h3><div class="card thin rings ${x ? x.net >= 0 ? "up" : "dn" : ""}"><div class="row1"><span class="coin">${x ? `${x.n} trade${x.n === 1 ? "" : "s"} \xB7 ${x.wins} won` : "No trades closed"}</span>${x ? `<span class="pnlbig ${x.net >= 0 ? "good" : "bad"}">${money3(x.net)}</span>` : ""}</div>
+      ${x ? x.trades.map((t) => `<div class="row1 jt"><span><b>${h(disp(t.coin))}</b> ${h(t.side.toLowerCase())} <span class="row2">${h(KIND_LABEL[t.kind] || t.kind || "")} \xB7 held ${holdText(t)}</span></span><span class="${t.net >= 0 ? "good" : "bad"}">${money3(t.net)}</span></div>`).join("") : ""}
       <div class="tagrow">${J_TAGS.map((g) => `<button class="tg ${tg.includes(g) ? "on" : ""}" data-jtag="${h(g)}">${h(g)}</button>`).join("")}</div>
       <textarea id="jnote" class="jnote" rows="3" placeholder="What happened, what you saw, what you'd do again. Saved on this phone.">${h(notes[sel] || "")}</textarea></div>`;
     }
@@ -4835,12 +4900,12 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     const pct2 = (x) => x === null ? "\u2013" : Math.round(x) + "%";
     const tile = (k, v, sub, cls = "") => `<div class="tile"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="s">${sub}</div></div>`;
     const tiles = `<div class="seg" style="margin-bottom:10px"><button data-jrange="month" class="${range === "month" ? "on" : ""}">${h(dayLabel(month + "-01", { month: "long" }))}</button><button data-jrange="all" class="${range === "all" ? "on" : ""}">Last 90 days</button></div>
-    <div class="tiles jt6">${tile("Net P&L", money2(sm.net), `${sm.n} trade${sm.n === 1 ? "" : "s"} \xB7 fees ${fmt$(sm.fees)}`, sm.net >= 0 ? "good" : "bad")}${tile("Win rate", pct2(sm.winPct), `${sm.wins} won \xB7 ${sm.losses} lost`)}
+    <div class="tiles jt6">${tile("Net P&L", money3(sm.net), `${sm.n} trade${sm.n === 1 ? "" : "s"} \xB7 fees ${fmt$(sm.fees)}`, sm.net >= 0 ? "good" : "bad")}${tile("Win rate", pct2(sm.winPct), `${sm.wins} won \xB7 ${sm.losses} lost`)}
     ${tile("Profit factor", sm.pf === null ? "\u2013" : sm.pf.toFixed(2), "won $ for every $1 lost", sm.pf === null ? "" : sm.pf >= 1 ? "good" : "bad")}${tile("Avg win / loss", `${sm.avgWin === null ? "\u2013" : fmt$(sm.avgWin, 0)} / ${sm.avgLoss === null ? "\u2013" : fmt$(sm.avgLoss, 0)}`, sm.avgWin !== null && sm.avgLoss ? (sm.avgWin / sm.avgLoss).toFixed(2) + " to 1" : "needs a win and a loss")}
-    ${tile("Green days", pct2(sm.dayWinPct), `${sm.greenDays} of ${sm.days} days`)}${tile("Per trade", sm.expectancy === null ? "\u2013" : money2(sm.expectancy), "average result", sm.expectancy === null ? "" : sm.expectancy >= 0 ? "good" : "bad")}</div>
-    ${sm.n ? `<div class="meta">Best day ${money2(sm.bestDay.net)} (${h(dayLabel(sm.bestDay.day, { month: "short", day: "numeric" }))}) \xB7 worst ${money2(sm.worstDay.net)} (${h(dayLabel(sm.worstDay.day, { month: "short", day: "numeric" }))}) \xB7 deepest drop ${fmt$(sm.maxDD)} \xB7 longest losing run ${sm.loseStreak}, winning ${sm.winStreak}</div>` : ""}`;
+    ${tile("Green days", pct2(sm.dayWinPct), `${sm.greenDays} of ${sm.days} days`)}${tile("Per trade", sm.expectancy === null ? "\u2013" : money3(sm.expectancy), "average result", sm.expectancy === null ? "" : sm.expectancy >= 0 ? "good" : "bad")}</div>
+    ${sm.n ? `<div class="meta">Best day ${money3(sm.bestDay.net)} (${h(dayLabel(sm.bestDay.day, { month: "short", day: "numeric" }))}) \xB7 worst ${money3(sm.worstDay.net)} (${h(dayLabel(sm.worstDay.day, { month: "short", day: "numeric" }))}) \xB7 deepest drop ${fmt$(sm.maxDD)} \xB7 longest losing run ${sm.loseStreak}, winning ${sm.winStreak}</div>` : ""}`;
     const dl = Object.entries(byDay(set)).map(([d, x]) => ({ day: d, net: x.net })).sort((a2, b2) => a2.day < b2.day ? -1 : 1);
-    const charts = sm.n ? `<h3>Running total</h3><div class="card thin">${lineChart(curve(set))}<div class="row2">Closed trades in order. Ends at <b class="${sm.net >= 0 ? "good" : "bad"}">${money2(sm.net)}</b>.</div></div>
+    const charts = sm.n ? `<h3>Running total</h3><div class="card thin">${lineChart(curve(set))}<div class="row2">Closed trades in order. Ends at <b class="${sm.net >= 0 ? "good" : "bad"}">${money3(sm.net)}</b>.</div></div>
     <h3>Each trading day</h3><div class="card thin">${barChart(dl)}<div class="row2">${dl.length} day${dl.length === 1 ? "" : "s"}, oldest on the left.</div></div>` : "";
     const reports = !sm.n ? `<div class="card thin">No closed trades in this range.</div>` : repTable("By day of the week", breakdown(set, weekdayOf, WEEKDAYS)) + repTable("By time you got in (Calgary)", breakdown(set, timeOf, TIMES)) + repTable("By market", breakdown(set, (t) => disp(t.coin)).slice(0, 10)) + repTable("Long against short", breakdown(set, (t) => t.side === "LONG" ? "Long" : "Short")) + repTable("By time held", breakdown(set, holdOf, HOLDS)) + repTable("By where the trade came from", breakdown(set, (t) => KIND_LABEL[t.kind] || "Hand trade")) + repTable("By your day tags", tagReport(set, tags));
     return { top: cal + day, a: tiles + charts, b: reports };
@@ -4869,7 +4934,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     if (tab === "game") return { top: seg, a: gc.a, b: `${roadCard()}${gc.b}${score}${decLine}`, stack: true };
     const jv = journalView(trades);
     const sysFold = fold("systems", "Results by system \xB7 export", `${rows || `<div class="card thin">No closed trades in 90 days.</div>`}<button class="ghost" id="csv">Export trades (CSV) for your accountant</button><div class="meta">Trades placed from this app or the server carry their system in the order. Anything else counts as a hand trade.</div>`);
-    return { top: seg + jv.top, a: jv.a, b: fold("reports", "Reports \xB7 where it was won and lost", jv.b, window.innerWidth >= 600) + sysFold, stack: true };
+    return { top: seg + weekCard(false) + jv.top, a: jv.a, b: fold("reports", "Reports \xB7 where it was won and lost", jv.b, window.innerWidth >= 600) + sysFold, stack: true };
   }
   var utc12 = (ms) => new Date(ms).toISOString().replace(/[-:T]/g, "").slice(0, 12);
   function pfmt(m, v) {
@@ -5038,16 +5103,16 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.23.0";
+  var APP_V = "0.24.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
     for (const c of x) v = v * 31 + c.charCodeAt(0) | 0;
     return v;
   }
-  function logDecision(coin, rec2, choice, reason) {
+  function logDecision(coin, rec3, choice, reason) {
     const d = store.get("decisions", []);
-    d.unshift({ t: Date.now(), coin, rec: rec2, choice, reason: reason || null });
+    d.unshift({ t: Date.now(), coin, rec: rec3, choice, reason: reason || null });
     store.set("decisions", d.slice(0, 300));
   }
   function coachBlock() {
@@ -5170,13 +5235,13 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     }
   }
   var BADGE_IC = { first: "1st", combo3: "3x", combo5: "5x", streak7: "7d", streak30: "30d", cleanweek: "CW", paid100: "$100", paid1k: "$1K", call: "GC" };
-  var money2 = (x) => (x >= 0 ? "+" : "\u2212") + fmt$(Math.abs(x));
+  var money3 = (x) => (x >= 0 ? "+" : "\u2212") + fmt$(Math.abs(x));
   function levelCard() {
     const i = lvlOf(G2.xp), [name] = LEVELS[i], next = LEVELS[i + 1], from = LEVELS[i][1];
     const pct2 = next ? Math.min(100, (G2.xp - from) / (next[1] - from) * 100) : 100;
     const naked = S.snap && S.snap.positions.some((p) => stopFor(p.coin) === null);
     const g = gameState();
-    const extra = g ? ` \xB7 ${g.combo ? "Combo \xD7" + g.combo + " \xB7 " : ""}plan paid ${money2(g.paid.week.plan)} this week` : "";
+    const extra = g ? ` \xB7 ${g.combo ? "Combo \xD7" + g.combo + " \xB7 " : ""}plan paid ${money3(g.paid.week.plan)} this week` : "";
     return `<div class="lvl pc" data-go="log" data-stab="game" role="button" aria-label="Open your game"><div class="ovr"><b>${g ? g.skills.ovr : "\u2013"}</b><span>OVR</span></div><div class="pcb">
     <div class="top1"><span class="name">${h(name)}<small>Lv ${i + 1} \xB7 ${G2.xp} XP</small></span><span class="streak">${naked ? "Set your stop" : G2.streak ? G2.streak + "-day streak" : "Start a streak"}</span></div>
     <div class="bar"><i style="width:${Math.max(2, pct2).toFixed(1)}%"></i></div><div class="meta2">${next ? `${next[1] - G2.xp} XP to ${h(next[0])}` : "Top level. Stay locked in."}${extra}</div></div></div>`;
@@ -5189,9 +5254,9 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     ${row("Discipline", k.discipline, "trades from the plan")}${row("Risk", k.risk, "stops set, inside the cap")}${row("Patience", k.patience, "no trades right after a loss")}${row("Payoff", k.payoff, "winners bigger than losers")}
     <div class="meta2">${k.n ? "Rated on how you follow the plan, never on how much you trade." : "No closed trades in 30 days yet. Ratings fill in as trades close."}</div></div>`;
     const p = g.paid, pay = `<div class="lvl pay"><div class="top1"><span class="name" style="color:var(--good)">The plan has paid you</span><span class="streak" style="color:var(--muted)">90 days</span></div>
-    <div class="big ${p.all.plan >= 0 ? "good" : "bad"}">${money2(p.all.plan)}</div>
-    <div class="meta2">This week <b>${money2(p.week.plan)}</b> \xB7 this month <b>${money2(p.month.plan)}</b> \xB7 BREAK and D20 only</div>
-    <div class="meta2">Everything else: <b class="${p.all.other >= 0 ? "good" : "bad"}">${money2(p.all.other)}</b> (hand trades, copies, your calls)</div></div>`;
+    <div class="big ${p.all.plan >= 0 ? "good" : "bad"}">${money3(p.all.plan)}</div>
+    <div class="meta2">This week <b>${money3(p.week.plan)}</b> \xB7 this month <b>${money3(p.month.plan)}</b> \xB7 BREAK and D20 only</div>
+    <div class="meta2">Everything else: <b class="${p.all.other >= 0 ? "good" : "bad"}">${money3(p.all.other)}</b> (hand trades, copies, your calls)</div></div>`;
     const ST = { on: "", done: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>', failed: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>', skipped: "" };
     const mis = `<h3>This week's missions</h3><div class="card thin">${g.missions.map((m) => `<div class="mis ${m.state}"><span class="st">${ST[m.state]}</span><div><b>${h(m.name)}</b><div class="row2">${h(m.how)}</div><div class="row2">${h(m.state === "done" ? "Done" : m.progress)}</div></div><span class="xp">+${m.xp} XP</span></div>`).join("")}<div class="meta2" style="margin-top:6px">New set every Monday. The two clean-week missions pay out when the week ends.</div></div>`;
     const got = g.badges.filter((b2) => b2.got).length;
@@ -5441,6 +5506,11 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     document.querySelectorAll("[data-jump]").forEach((b2) => b2.addEventListener("click", () => {
       const el = $(b2.dataset.jump);
       if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }));
+    document.querySelectorAll("[data-seen]").forEach((b2) => b2.addEventListener("click", () => {
+      store.set("reviewSeen", b2.dataset.seen);
+      award("review:" + b2.dataset.seen, 15, "Weekly review done. Pros grade their week.");
+      render();
     }));
     document.querySelectorAll("[data-done]").forEach((b2) => b2.addEventListener("click", () => {
       const d = dayOf(Date.now());
