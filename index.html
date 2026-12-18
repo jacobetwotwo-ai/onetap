@@ -324,6 +324,15 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
 .col{min-width:0}@media (max-width:599px){.cols{grid-template-columns:minmax(0,1fr)}}
 .av.s{font-size:9px;letter-spacing:-.2px}
 
+/* Market structure on each position: two quiet marks, for or against the trade */
+.mstruct{display:flex;gap:14px;margin-top:8px;font:600 12.5px/1 var(--body);letter-spacing:.02em;color:var(--muted)}
+.ms{display:inline-flex;align-items:center;gap:6px}
+.ms i{width:7px;height:7px;border-radius:50%;background:var(--muted);opacity:.6}
+.ms.with{color:var(--accent)}.ms.with i{background:var(--accent);opacity:1}
+.ms.vs{color:var(--bad)}.ms.vs i{background:var(--bad);opacity:1}
+button.ghost.alt-trail{width:100%;margin-top:8px;display:flex;flex-direction:column;align-items:center;gap:2px}
+button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
+
 </style>
 </head>
 <body>
@@ -2853,21 +2862,29 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
   // src/trail.js
   var TRAIL_BUF = 0.2;
   var TRAIL_ROOM = 0.5;
-  function structure4({ side, c4 }) {
-    const L2 = side === "LONG", dir = L2 ? 1 : -1;
-    if (!c4 || c4.length < 20) return { ok: false, why: "not enough 4-hour history yet" };
+  function trendOf(c) {
+    if (!c || c.length < 12) return null;
+    const { hi, lo } = swings(c);
+    if (hi.length < 2 || lo.length < 2) return "range";
+    const [l1, l2, h1, h2] = [lo[lo.length - 2].p, lo[lo.length - 1].p, hi[hi.length - 2].p, hi[hi.length - 1].p];
+    return l2 > l1 && h2 >= h1 ? "up" : l2 < l1 && h2 <= h1 ? "down" : "range";
+  }
+  var TF = { "4H": "4-hour", D: "daily" };
+  function structure4({ side, c4, tf = "4H" }) {
+    const L2 = side === "LONG", dir = L2 ? 1 : -1, w = TF[tf];
+    if (!c4 || c4.length < 20) return { ok: false, why: `not enough ${w} history yet` };
     const a = atr(c4, 14), { hi, lo } = swings(c4), pull = L2 ? lo : hi, lead = L2 ? hi : lo;
-    if (!a || pull.length < 2) return { ok: false, why: "no clear 4-hour swings yet" };
+    if (!a || pull.length < 2) return { ok: false, why: `no clear ${w} swings yet` };
     const b2 = pull[pull.length - 1], p = pull[pull.length - 2];
-    if ((b2.p - p.p) * dir <= 0) return { ok: false, why: L2 ? "the last 4-hour low is not a higher low" : "the last 4-hour high is not a lower high" };
+    if ((b2.p - p.p) * dir <= 0) return { ok: false, why: L2 ? `the last ${w} low is not a higher low` : `the last ${w} high is not a lower high` };
     const top = [...lead].reverse().find((x) => x.i < b2.i);
-    if (!top) return { ok: false, why: "no clear 4-hour swings yet" };
+    if (!top) return { ok: false, why: `no clear ${w} swings yet` };
     const after = c4.slice(b2.i + 1);
-    if (after.some((x) => (x.c - b2.p) * dir < 0)) return { ok: false, why: "a 4-hour candle closed back through the last swing" };
-    if (!after.some((x) => (x.c - top.p) * dir > 0)) return { ok: false, why: L2 ? "no 4-hour close above the last swing high yet" : "no 4-hour close below the last swing low yet", level: top.p };
+    if (after.some((x) => (x.c - b2.p) * dir < 0)) return { ok: false, why: `a ${w} candle closed back through the last swing` };
+    if (!after.some((x) => (x.c - top.p) * dir > 0)) return { ok: false, why: L2 ? `no ${w} close above the last swing high yet` : `no ${w} close below the last swing low yet`, level: top.p };
     return { ok: true, swing: b2.p, prev: p.p, broke: top.p, stop: b2.p - dir * TRAIL_BUF * a, atr: a, T: b2.T };
   }
-  function trailCheck({ side, kind, entry, mark, stop, size, equity, c4, mentor = null }) {
+  function trailCheck({ side, kind, entry, mark, stop, size, equity, c4, cD = null, mentor = null }) {
     const dir = side === "LONG" ? 1 : -1;
     if (stop === null || stop === void 0) return { ok: false, why: "set a stop first" };
     if (kind === "D20") return { ok: false, rule: true, why: "D20 never moves its stop. It is out on the 10-day close" };
@@ -2880,11 +2897,17 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
     const m = kind === "COPY" && mentor && mentor.sl > 0 ? mentor : null;
     if (m && (mark - m.sl) * dir > 0 && (m.sl - stop) * dir > tol)
       return { ok: true, src: "MENTOR", who: m.who, stop: m.sl, from: stop, moved: m.prev > 0 && (m.sl - m.prev) * dir > 0 ? m.prev : null, lock: lock(m.sl) };
-    const s = structure4({ side, c4 });
-    if (!s.ok) return s;
-    if ((s.stop - stop) * dir <= tol) return { ok: false, why: "your stop is already behind the latest 4-hour swing", swing: s.swing };
-    if ((mark - s.stop) * dir < TRAIL_ROOM * s.atr) return { ok: false, why: "the latest 4-hour swing is too close to price. A stop there gets hit by noise", swing: s.swing };
-    return { ok: true, src: "4H", stop: s.stop, from: stop, swing: s.swing, broke: s.broke, lock: lock(s.stop), pastMentor: m && (s.stop - m.sl) * dir > tol ? { who: m.who, sl: m.sl } : null };
+    const one = (tf, c) => {
+      const s = structure4({ side, c4: c, tf });
+      if (!s.ok) return s;
+      if ((s.stop - stop) * dir <= tol) return { ok: false, why: `your stop is already behind the latest ${TF[tf]} swing`, swing: s.swing };
+      if ((mark - s.stop) * dir < TRAIL_ROOM * s.atr) return { ok: false, why: `the latest ${TF[tf]} swing is too close to price. A stop there gets hit by noise`, swing: s.swing };
+      return { ok: true, src: tf, stop: s.stop, from: stop, swing: s.swing, broke: s.broke, lock: lock(s.stop), pastMentor: m && (s.stop - m.sl) * dir > tol ? { who: m.who, sl: m.sl } : null };
+    };
+    const h4 = one("4H", c4), d1 = cD ? one("D", cD) : { ok: false, why: "no daily read" };
+    if (h4.ok) return d1.ok && Math.abs(d1.stop - h4.stop) > tol ? { ...h4, alt: d1 } : h4;
+    if (d1.ok) return d1;
+    return cD ? { ...h4, whyD: d1.why } : h4;
   }
   function trailWords(t, { side, f = String, usd = (x) => "$" + Math.round(x) }) {
     const L2 = side === "LONG";
@@ -2894,10 +2917,11 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
       detail: `${t.moved ? `${t.who} moved his stop from ${f(t.moved)} to ${f(t.stop)}` : `${t.who}'s stop is at ${f(t.stop)}, tighter than yours`}. ${does}.`,
       sub: `${t.who}'s stop`
     };
+    const w = TF[t.src] || "4-hour";
     return {
       title: `Trail the stop: ${f(t.from)} \u2192 ${f(t.stop)}`,
-      detail: `The 4-hour made a ${L2 ? "higher low" : "lower high"} at ${f(t.swing)}, then closed ${L2 ? "above" : "below"} ${f(t.broke)}. ${does}.${t.pastMentor ? ` This is tighter than ${t.pastMentor.who}'s stop (${f(t.pastMentor.sl)}), so you could be stopped while he still holds.` : ""}`,
-      sub: `behind the 4-hour ${L2 ? "higher low" : "lower high"}`
+      detail: `The ${w} made a ${L2 ? "higher low" : "lower high"} at ${f(t.swing)}, then closed ${L2 ? "above" : "below"} ${f(t.broke)}. ${does}.${t.pastMentor ? ` This is tighter than ${t.pastMentor.who}'s stop (${f(t.pastMentor.sl)}), so you could be stopped while he still holds.` : ""}`,
+      sub: `behind the ${w} ${L2 ? "higher low" : "lower high"}`
     };
   }
 
@@ -4266,7 +4290,17 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
     const roe = p.lev && p.entry ? p.upnl / (Math.abs(p.szi) * p.entry / p.lev) * 100 : null;
     return `<div class="card rings ${p.upnl >= 0 ? "up" : "dn"}"><div class="row1"><span class="coin">${h(disp(p.coin))} ${sideChip(side)}</span><span class="pnlbig ${p.upnl >= 0 ? "good" : "bad"}">${roe === null ? (p.upnl >= 0 ? "+" : "") + fmt$(p.upnl) : (roe >= 0 ? "+" : "\u2212") + Math.abs(roe).toFixed(1) + "%"}${roe === null ? "" : `<small>${p.upnl >= 0 ? "+" : ""}${fmt$(p.upnl)} on margin</small>`}</span></div>
     ${slim ? `<div class="row2">UNITS ${fmtN(Math.abs(p.szi))}${p.lev ? " \xB7 " + p.lev + "x " + (p.isCross ? "cross" : "isolated") : ""}${st !== null ? ` \xB7 risk ${fmt$(risk)} (${(risk / s.equity * 100).toFixed(1)}%)` : ""}</div>` : `<div class="row2">UNITS ${fmtN(Math.abs(p.szi))} \xB7 in ${fmtN(p.entry)} \xB7 now ${mark ? fmtN(mark) : "?"}${p.lev ? " \xB7 " + p.lev + "x " + (p.isCross ? "cross" : "isolated") : ""}</div>
-    <div class="row2">${st !== null ? `Stop ${fmtN(st)} \xB7 risk ${fmt$(risk)} (${(risk / s.equity * 100).toFixed(1)}%)` : `<span class="bad"><b>NO STOP</b> \xB7 risk to liquidation ${fmt$(risk)}</span>`}</div>`}${extra}</div>`;
+    <div class="row2">${st !== null ? `Stop ${fmtN(st)} \xB7 risk ${fmt$(risk)} (${(risk / s.equity * 100).toFixed(1)}%)` : `<span class="bad"><b>NO STOP</b> \xB7 risk to liquidation ${fmt$(risk)}</span>`}</div>`}${structRow(p, side)}${extra}</div>`;
+  }
+  function structRow(p, side) {
+    const hc = HC[p.coin];
+    if (!hc || Date.now() - hc.t > 3e5) loadHealth(p.coin);
+    const one = (tf, c) => {
+      const t = hc && c ? trendOf(c) : null, word = !t ? "\u2026" : t === "up" ? "Up" : t === "down" ? "Down" : "Range";
+      const cls = !t || t === "range" ? "flat" : t === "up" === (side === "LONG") ? "with" : "vs";
+      return `<span class="ms ${cls}" title="${cls === "with" ? "with your trade" : cls === "vs" ? "against your trade" : "no clear trend"}"><i></i>${tf} ${word}</span>`;
+    };
+    return `<div class="mstruct">${one("4H", hc && hc.c4)}${one("1D", hc && hc.d)}</div>`;
   }
   function orderRow(o, action = "") {
     return `<div class="row1"><span>${h(disp(o.coin))} <b>${o.side === "B" ? "buy" : "sell"} ${fmtN(o.sz)}</b> \xB7 ${h(o.type || "Limit")} ${o.trig ? fmtN(o.tpx) : fmtN(o.px)}${o.ro ? " \xB7 reduce only" : ""}</span>${action}</div>`;
@@ -4486,11 +4520,12 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
       const row = S.mentors.rows.find((r) => r.coin === p.coin && r.side === side && r.who === K.mentor), mem = row ? store.get("msl", {})[row.tag + ":" + p.coin + ":" + side] : null;
       m = { who: K.mentor, sl: K.mentorSl, prev: mem ? mem.prev || null : null };
     }
-    const t = trailCheck({ side, kind: K.kind, entry: p.entry, mark, stop: st, size: Math.abs(p.szi), equity: S.snap.equity, c4: hc.c4, mentor: m });
+    const t = trailCheck({ side, kind: K.kind, entry: p.entry, mark, stop: st, size: Math.abs(p.szi), equity: S.snap.equity, c4: hc.c4, cD: hc.d, mentor: m });
     if (!t.ok) return t;
     const dec = S.hl.asset(p.coin).szDecimals, rp = (v) => v > 0 ? Number(roundPrice(v, dec)) : v, stop = rp(t.stop);
     if (!stopOnLosingSide(side, mark, stop) || (side === "LONG" ? stop <= st : stop >= st)) return { ok: false, why: "your stop is already there" };
-    return { ...t, stop, swing: rp(t.swing), broke: rp(t.broke), kind: K.kind, mentor: K.mentor || null, side, go: `${t.src === "MENTOR" ? "Match his stop" : "Trail to"} ${fmtN(stop)} \xB7 one tap` };
+    const alt = t.alt ? { ...t.alt, stop: rp(t.alt.stop), swing: rp(t.alt.swing), broke: rp(t.alt.broke) } : null;
+    return { ...t, alt, stop, swing: rp(t.swing), broke: rp(t.broke), kind: K.kind, mentor: K.mentor || null, side, go: `${t.src === "MENTOR" ? "Match his stop" : "Trail to"} ${fmtN(stop)} \xB7 one tap` };
   }
   function trailRecs() {
     if (!S.snap || !S.hl || !S.meta) return [];
@@ -4504,11 +4539,13 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
   function trailBlock(p) {
     const t = trailFor(p);
     if (!t) return `<div class="scale"><b>Trail:</b> reading the 4-hour chart\u2026</div>`;
-    if (!t.ok) return t.rule ? "" : `<div class="scale"><b>Trail:</b> not now. ${h(t.why.charAt(0).toUpperCase() + t.why.slice(1))}.</div>`;
+    const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+    if (!t.ok) return t.rule ? "" : `<div class="scale"><b>Trail:</b> not now. ${h(cap(t.why))}.${t.whyD ? " " + h(cap(t.whyD)) + "." : ""}</div>`;
     const w = trailWords(t, { side: t.side, f: fmtN, usd: fmt$ });
-    return `<div class="mcall trailc"><div class="row1"><span><b>${h(w.title)}</b></span><span class="tag">${t.src === "MENTOR" ? "MENTOR" : "4H"}</span></div><div class="row2">${h(w.detail)}</div>
+    return `<div class="mcall trailc"><div class="row1"><span><b>${h(w.title)}</b></span><span class="tag">${t.src === "MENTOR" ? "MENTOR" : t.src === "D" ? "1D" : "4H"}</span></div><div class="row2">${h(w.detail)}</div>
     ${keyProblem() ? "" : `<div class="decide solo"><button class="quick yes" data-quick="trail" data-coin="${h(p.coin)}" data-price="${t.stop}" data-decide="yes" data-rec="${h(w.title)}">${S.cfg.dry ? "Dry run: " : ""}${h(t.go)}<small>${h(w.sub)}</small></button></div>`}
-    <div class="row2" style="margin-top:6px">${t.src === "MENTOR" ? "A copy follows the mentor: his stop is the plan." : "A suggestion, not a tested rule for this kind of trade. Trailing gives up some big winners to stop a win turning into a loss."}</div></div>`;
+    ${t.alt && !keyProblem() ? `<button class="ghost alt-trail" data-quick="trail" data-coin="${h(p.coin)}" data-price="${t.alt.stop}" data-decide="yes" data-rec="${h("Daily trail to " + fmtN(t.alt.stop))}">Or give it room: daily trail to ${fmtN(t.alt.stop)}<small>${h(trailWords(t.alt, { side: t.side, f: fmtN, usd: fmt$ }).detail.split(". ").slice(-1)[0] || "")}</small></button>` : ""}
+    <div class="row2" style="margin-top:6px">${t.src === "MENTOR" ? "A copy follows the mentor: his stop is the plan." : `A suggestion, not a tested rule for this kind of trade. The ${t.alt ? "4-hour trail locks more in, the daily one gives the trade more room" : t.src === "D" ? "daily trail gives the trade room" : "4-hour trail locks more in"}. Trailing gives up some big winners to stop a win turning into a loss.`}</div></div>`;
   }
   var M5 = {};
   async function loadM5(coin) {
@@ -4960,7 +4997,7 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.20.2";
+  var APP_V = "0.21.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
