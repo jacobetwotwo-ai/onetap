@@ -2193,8 +2193,8 @@ var HL = class {
     }
     const av = [ch, chx].filter(ok).reduce((s, c) => s + Number(c.marginSummary.accountValue), 0);
     const wd = [ch, chx].filter(ok).reduce((s, c) => s + Number(c.withdrawable), 0);
-    const unified = usdc !== null && usdc + upnl >= av - 1e-6;
-    const equity = unified ? usdc + upnl : av;
+    const unified = usdc !== null && (usdc >= av - 1e-6 || Math.abs(hold - av) <= Math.max(1, 0.02 * av));
+    const equity = unified ? usdc : av;
     const free = unified ? usdc - hold : wd;
     const m = {};
     for (const src of [mids, midsx]) if (ok(src)) for (const [k, v] of Object.entries(src)) m[k] = Number(v);
