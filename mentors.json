@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-18T22:58:36.577Z",
+ "updated": "2026-12-18T23:32:14Z",
  "mentors": [
   {
    "name": "JadeCap",
@@ -28,6 +28,14 @@
    "addr": "0x1e5cf44f64a66dae56104ed91bf15f6147200ac1",
    "swing": true,
    "fails": 0
+  },
+  {
+   "name": "Quick Draw",
+   "tag": "TDC5",
+   "addr": "0xdc519874071cca5457fdf8b3c31760ac1ca16ef7",
+   "swing": true,
+   "fails": 0,
+   "since": 1797636734909
   }
  ],
  "watch": [
@@ -62,11 +70,6 @@
    "name": "BTC Swinger"
   },
   {
-   "addr": "0xdc519874071cca5457fdf8b3c31760ac1ca16ef7",
-   "passes": 1,
-   "name": "Quick Draw"
-  },
-  {
    "addr": "0x61a3a9f991fba2a1ead7dbb091ea37e1871d48bf",
    "passes": 0,
    "name": "Chip Hunter"
@@ -82,5 +85,15 @@
    "name": "Hardware Bull"
   }
  ],
- "log": []
+ "log": [
+  {
+   "t": 1797636734909,
+   "changes": [
+    {
+     "in": "Quick Draw",
+     "why": "added by Jacob after one passing audit (39 server-speed copies at +0.50R, t 2.8)"
+    }
+   ]
+  }
+ ]
 }
