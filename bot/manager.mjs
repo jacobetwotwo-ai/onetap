@@ -1,5 +1,5 @@
 // bot/manager.js
-import { readFileSync, writeFileSync, appendFileSync, existsSync } from "node:fs";
+import { readFileSync as readFileSync2, writeFileSync as writeFileSync2, appendFileSync, existsSync as existsSync2 } from "node:fs";
 
 // node_modules/@noble/hashes/utils.js
 function isBytes(a) {
@@ -1730,7 +1730,7 @@ function setBig32(out, pos, word) {
 }
 var SHA256_S = /* @__PURE__ */ new Int32Array(8);
 function sha256Compress(S, W) {
-  let A = S[0], B = S[1], C = S[2], D3 = S[3], E = S[4], F = S[5], G2 = S[6], H = S[7];
+  let A = S[0], B = S[1], C = S[2], D4 = S[3], E = S[4], F = S[5], G2 = S[6], H3 = S[7];
   let T1 = 0, T2 = 0;
   for (let i = 0; i < 64; i += 2) {
     const j = i & 15;
@@ -1740,14 +1740,14 @@ function sha256Compress(S, W) {
       w0 = (w0 + ((W15 >>> 7 | W15 << 25) ^ (W15 >>> 18 | W15 << 14) ^ W15 >>> 3) | 0) + (W[j + 9 & 15] + ((W2 >>> 17 | W2 << 15) ^ (W2 >>> 19 | W2 << 13) ^ W2 >>> 10) | 0) | 0;
       W[j] = w0;
     }
-    T1 = ((H + SHA256_K[i] | 0) + w0 | 0) + (G2 ^ E & (F ^ G2)) | 0;
+    T1 = ((H3 + SHA256_K[i] | 0) + w0 | 0) + (G2 ^ E & (F ^ G2)) | 0;
     T1 = T1 + ((E >>> 6 | E << 26) ^ (E >>> 11 | E << 21) ^ (E >>> 25 | E << 7)) | 0;
     T2 = ((A >>> 2 | A << 30) ^ (A >>> 13 | A << 19) ^ (A >>> 22 | A << 10)) + (A & B ^ C & (A ^ B)) | 0;
-    H = G2;
+    H3 = G2;
     G2 = F;
     F = E;
-    E = D3 + T1 | 0;
-    D3 = C;
+    E = D4 + T1 | 0;
+    D4 = C;
     C = B;
     B = A;
     A = T1 + T2 | 0;
@@ -1758,14 +1758,14 @@ function sha256Compress(S, W) {
       w1 = (w1 + ((W15 >>> 7 | W15 << 25) ^ (W15 >>> 18 | W15 << 14) ^ W15 >>> 3) | 0) + (W[j1 + 9 & 15] + ((W2 >>> 17 | W2 << 15) ^ (W2 >>> 19 | W2 << 13) ^ W2 >>> 10) | 0) | 0;
       W[j1] = w1;
     }
-    T1 = ((H + SHA256_K[i + 1] | 0) + w1 | 0) + (G2 ^ E & (F ^ G2)) | 0;
+    T1 = ((H3 + SHA256_K[i + 1] | 0) + w1 | 0) + (G2 ^ E & (F ^ G2)) | 0;
     T1 = T1 + ((E >>> 6 | E << 26) ^ (E >>> 11 | E << 21) ^ (E >>> 25 | E << 7)) | 0;
     T2 = ((A >>> 2 | A << 30) ^ (A >>> 13 | A << 19) ^ (A >>> 22 | A << 10)) + (A & B ^ C & (A ^ B)) | 0;
-    H = G2;
+    H3 = G2;
     G2 = F;
     F = E;
-    E = D3 + T1 | 0;
-    D3 = C;
+    E = D4 + T1 | 0;
+    D4 = C;
     C = B;
     B = A;
     A = T1 + T2 | 0;
@@ -1773,11 +1773,11 @@ function sha256Compress(S, W) {
   S[0] = A + S[0] | 0;
   S[1] = B + S[1] | 0;
   S[2] = C + S[2] | 0;
-  S[3] = D3 + S[3] | 0;
+  S[3] = D4 + S[3] | 0;
   S[4] = E + S[4] | 0;
   S[5] = F + S[5] | 0;
   S[6] = G2 + S[6] | 0;
-  S[7] = H + S[7] | 0;
+  S[7] = H3 + S[7] | 0;
 }
 function sha256OneShotCore(input, len, IV, outputLen, W, S) {
   S.set(IV);
@@ -2857,6 +2857,14 @@ var MENTORS = [
   { name: "HYPE Sniper", tag: "HS", addr: "0x1e5cf44f64a66dae56104ed91bf15f6147200ac1", rule: SWING }
 ];
 var WHO = Object.fromEntries(MENTORS.map((m) => [m.tag, m.name]));
+function setMentors(list) {
+  const ok = (list || []).filter((m) => m && /^0x[0-9a-fA-F]{40}$/.test(m.addr) && /^[A-Z0-9]{2,6}$/.test(m.tag) && typeof m.name === "string" && m.name.length <= 32).map((m) => ({ name: m.name, tag: m.tag, addr: m.addr, ...m.swing ? { rule: SWING } : {} }));
+  if (!ok.length || new Set(ok.map((m) => m.tag)).size !== ok.length) return false;
+  MENTORS.splice(0, MENTORS.length, ...ok);
+  for (const k of Object.keys(WHO)) delete WHO[k];
+  for (const m of ok) WHO[m.tag] = m.name;
+  return true;
+}
 var D2 = 864e5;
 function hisStop(orders, coin, side, mid) {
   const sl = orders.filter((o) => o.coin === coin && o.trig && o.tpx && !/take profit/i.test(o.type || "")).map((o) => o.tpx).filter((p) => side === "LONG" ? p < mid : p > mid);
@@ -2891,10 +2899,10 @@ function rateCopy({ side, entry, mid, sl, daily, c4 = null, rule = null }) {
   const trend = s50 === null ? null : c > s50 ? "up" : "down";
   const withTrend = trend === null ? null : side === "LONG" === (trend === "up");
   const near = late <= 0.5;
-  const grade = late > 1.5 ? "weak" : rule ? near ? "good" : "ok" : withTrend && near ? "good" : withTrend || near ? "ok" : "weak";
+  const grade2 = late > 1.5 ? "weak" : rule ? near ? "good" : "ok" : withTrend && near ? "good" : withTrend || near ? "ok" : "weak";
   const sma5 = n >= 6 ? daily.slice(-5).reduce((s, x) => s + x.c, 0) / 5 : null;
   const fade = sma5 === null ? null : side === "LONG" ? mid < sma5 : mid > sma5;
-  return { ok: true, stop, ownStop: own, dist, drift, late, trend, withTrend, near, grade, fade };
+  return { ok: true, stop, ownStop: own, dist, drift, late, trend, withTrend, near, grade: grade2, fade };
 }
 function openTimes(fills) {
   const out = {};
@@ -3020,6 +3028,283 @@ function copyAlerts(rows, state, now = Date.now(), round = (c, x) => x) {
   return out;
 }
 
+// bot/audit.js
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+
+// src/audit.js
+var H = 36e5;
+function tradesFromFills(fills) {
+  const by = {}, out = [];
+  for (const f of [...fills || []].sort((a, b2) => a.time - b2.time)) (by[f.coin] ||= []).push(f);
+  for (const [coin, list] of Object.entries(by)) {
+    if (coin.startsWith("@") || coin.includes("/")) continue;
+    let cur = null;
+    for (const f of list) {
+      const sp = Number(f.startPosition), sz2 = Number(f.sz), af = sp + (f.side === "B" ? sz2 : -sz2), px2 = Number(f.px);
+      if (Math.abs(sp) < 1e-12) cur = { coin, dir: f.side === "B" ? 1 : -1, open: f.time, en: [], ex: [], pnl: 0, fee: 0 };
+      if (!cur) continue;
+      (cur.dir === 1 === (f.side === "B") ? cur.en : cur.ex).push([f.time, px2, sz2]);
+      cur.pnl += Number(f.closedPnl || 0);
+      cur.fee += Number(f.fee || 0);
+      if (Math.abs(af) < 1e-12 || sp * af < 0) {
+        cur.close = f.time;
+        out.push(cur);
+        cur = sp * af < 0 ? { coin, dir: af > 0 ? 1 : -1, open: f.time, en: [[f.time, px2, Math.abs(af)]], ex: [], pnl: 0, fee: 0 } : null;
+      }
+    }
+    if (cur) out.push(cur);
+  }
+  return out.sort((a, b2) => a.open - b2.open);
+}
+function atr4(c, i) {
+  const seg = c.slice(Math.max(0, i - 60), i), bars = [];
+  for (let k = seg.length % 4; k + 4 <= seg.length; k += 4) {
+    const g = seg.slice(k, k + 4);
+    bars.push([Math.max(...g.map((x) => x.h)), Math.min(...g.map((x) => x.l)), g[3].c]);
+  }
+  if (bars.length < 15) return null;
+  let s = 0;
+  for (let k = bars.length - 14; k < bars.length; k++) s += Math.max(bars[k][0] - bars[k][1], Math.abs(bars[k][0] - bars[k - 1][2]), Math.abs(bars[k][1] - bars[k - 1][2]));
+  return s / 14;
+}
+function lateCopyR(tr, candles, late = 4, k = 2.5) {
+  if (!candles || !candles.length || !tr.close) return null;
+  const t0 = tr.open + late * H;
+  if (tr.close <= t0) return "gone";
+  let i = -1;
+  for (let j2 = 0; j2 < candles.length; j2++) if (candles[j2].t <= t0 - H) i = j2;
+  else break;
+  if (i < 60) return null;
+  const a = atr4(candles, i + 1);
+  if (!a) return null;
+  const e = candles[i].c, d = tr.dir, sd = k * a, stop = e - d * sd, fee = 9e-4 * e / sd;
+  let j = i + 1;
+  for (; j < candles.length && candles[j].t + H <= tr.close; j++) if (d > 0 ? candles[j].l <= stop : candles[j].h >= stop) return -1 - fee;
+  if (j < candles.length && (d > 0 ? candles[j].l <= stop : candles[j].h >= stop)) return -1 - fee;
+  const x = candles[Math.min(j, candles.length) - 1].c;
+  return (x - e) * d / sd - fee;
+}
+var mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+var tstat = (a) => {
+  if (a.length < 3) return 0;
+  const m = mean(a), sd = Math.sqrt(mean(a.map((x) => (x - m) ** 2)));
+  return sd > 0 ? m / (sd / Math.sqrt(a.length)) : 0;
+};
+var median = (a) => {
+  const s = [...a].sort((x, y) => x - y);
+  return s.length ? s[Math.floor(s.length / 2)] : null;
+};
+function scoreWallet({ fills, candles, equity, now = Date.now(), days = 120, late = 4 }) {
+  const tr = tradesFromFills(fills).filter((t) => t.close && t.en.length && t.ex.length), wk = days / 7;
+  const holds = tr.map((t) => (t.close - t.open) / H), rs = [];
+  for (const t of tr) {
+    const t0 = t.open + late * H;
+    if (t.close <= t0) continue;
+    if (t.en.filter((e) => e[0] <= t0).reduce((s, e) => s + e[1] * e[2], 0) < 0.02 * equity) continue;
+    const r2 = lateCopyR(t, candles[t.coin], late);
+    if (typeof r2 === "number") rs.push([t.open, r2]);
+  }
+  const mid = now - days * 864e5 / 2, r = rs.map((x) => x[1]), a = rs.filter((x) => x[0] < mid).map((x) => x[1]), b2 = rs.filter((x) => x[0] >= mid).map((x) => x[1]);
+  return {
+    trades: tr.length,
+    perwk: tr.length / wk,
+    hold: median(holds),
+    short4: holds.length ? holds.filter((x) => x < 4).length / holds.length : null,
+    n: r.length,
+    avg: r.length ? mean(r) : null,
+    t: tstat(r),
+    n1: a.length,
+    h1: a.length ? mean(a) : null,
+    n2: b2.length,
+    h2: b2.length ? mean(b2) : null
+  };
+}
+var BAR = { n: 12, avg: 0.4, t: 1.5, minEq: 25e4, maxPerWk: 10, minHold: 12, maxShort4: 0.3, watchN: 5, watchAvg: 0.3 };
+function grade(s, { equity, month }) {
+  const why = [];
+  if (!(equity >= 5e4)) return { g: "fail", why: ["account under $50K"] };
+  if (s.perwk > 15 || s.short4 !== null && s.short4 > 0.4) return { g: "fail", why: ["trades too fast to copy"] };
+  const style = s.perwk <= BAR.maxPerWk && (s.hold === null || s.hold >= BAR.minHold) && (s.short4 === null || s.short4 <= BAR.maxShort4);
+  const halves = s.n1 >= 4 && s.n2 >= 4 ? s.h1 > 0 && s.h2 > 0 : (s.h2 ?? s.avg) > 0;
+  if (s.n >= BAR.n && s.avg >= BAR.avg && s.t >= BAR.t && halves && month > 0 && equity >= BAR.minEq && style) return { g: "best", why: [] };
+  if (s.n >= 6 && s.avg !== null && s.avg < 0) why.push(`copies lost ${s.avg.toFixed(2)}R over ${s.n}`);
+  if (s.n2 >= 4 && s.h2 < -0.2) why.push(`copies lost ${s.h2.toFixed(2)}R in the last 60 days`);
+  if (why.length) return { g: "fail", why };
+  if (s.n >= BAR.watchN && s.avg >= BAR.watchAvg && style && month > 0) {
+    const miss = [s.n < BAR.n && `${s.n} of ${BAR.n} copies`, s.avg < BAR.avg && `+${s.avg.toFixed(2)}R of +${BAR.avg}R`, s.t < BAR.t && `t ${s.t.toFixed(1)} of ${BAR.t}`, !halves && "not positive in both halves", equity < BAR.minEq && "account under $250K"].filter(Boolean);
+    return { g: "watch", why: [`${s.n} copies at +${s.avg.toFixed(2)}R; short of the bar: ${miss.join(", ")}`] };
+  }
+  return { g: "none", why: [] };
+}
+function decide(list, graded, { held = /* @__PURE__ */ new Set(), max = 6 } = {}) {
+  const changes = [], mentors = [], watch = [];
+  for (const m of list.mentors) {
+    const g = graded[m.addr.toLowerCase()];
+    if (!g || !m.swing) {
+      mentors.push({ ...m, fails: 0 });
+      continue;
+    }
+    const fails = g.g === "fail" ? (m.fails || 0) + 1 : 0, gone = g.why.includes("account under $50K");
+    if ((fails >= 2 || gone) && !held.has(m.tag)) changes.push({ out: m.name, why: g.why.join("; ") });
+    else mentors.push({ ...m, fails });
+  }
+  let added = false;
+  for (const w of list.watch || []) {
+    const g = graded[w.addr.toLowerCase()];
+    if (!g) {
+      watch.push(w);
+      continue;
+    }
+    const passes = g.g === "best" ? (w.passes || 0) + 1 : 0;
+    if (passes >= 2 && !added && mentors.length < max && !mentors.some((m) => m.addr.toLowerCase() === w.addr.toLowerCase())) {
+      const tag = tagFor(w.addr, mentors);
+      mentors.push({ name: w.name || "Trader " + w.addr.slice(2, 6).toUpperCase(), tag, addr: w.addr, swing: true, fails: 0, since: Date.now() });
+      changes.push({ in: w.name || tag, why: "cleared the bar two audits in a row" });
+      added = true;
+    } else if (g.g === "best" || g.g === "watch") watch.push({ ...w, passes });
+  }
+  for (const [addr, g] of Object.entries(graded)) if ((g.g === "best" || g.g === "watch") && !mentors.some((m) => m.addr.toLowerCase() === addr) && !watch.some((w) => w.addr.toLowerCase() === addr)) watch.push({ addr, passes: g.g === "best" ? 1 : 0 });
+  return { mentors, watch: watch.slice(0, 12), changes };
+}
+function tagFor(addr, mentors) {
+  for (let n = 3; n <= 5; n++) {
+    const t = "T" + addr.slice(2, 2 + n).toUpperCase();
+    if (!mentors.some((m) => m.tag === t)) return t;
+  }
+  return "T" + addr.slice(-5).toUpperCase();
+}
+
+// bot/audit.js
+var API = "https://api.hyperliquid.xyz/info";
+var LB = "https://stats-data.hyperliquid.xyz/Mainnet/leaderboard";
+var D3 = 864e5;
+var H2 = 36e5;
+var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function post(b2) {
+  for (let a = 0; a < 6; a++) {
+    try {
+      const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b2) });
+      if (r.status === 429 || r.status >= 500) {
+        await sleep(4e3 * (a + 1));
+        continue;
+      }
+      return await r.json();
+    } catch {
+      await sleep(3e3 * (a + 1));
+    }
+  }
+  throw new Error("Hyperliquid not answering");
+}
+var listFile = () => process.env.MENTORS_FILE || "./mentors.json";
+async function loadList() {
+  try {
+    if (existsSync(listFile())) {
+      const j = JSON.parse(readFileSync(listFile(), "utf8"));
+      if (setMentors(j.mentors)) return j;
+    }
+  } catch {
+  }
+  try {
+    const app = process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/";
+    const j = await (await fetch(app + "mentors.json?x=" + Date.now())).json();
+    if (setMentors(j.mentors)) return j;
+  } catch {
+  }
+  return { mentors: MENTORS.map((m) => ({ name: m.name, tag: m.tag, addr: m.addr, swing: !!m.rule })), watch: [], log: [] };
+}
+async function wallet(addr, now, candleCache) {
+  const [ch, chx, sp, pf] = await Promise.all([post({ type: "clearinghouseState", user: addr }), post({ type: "clearinghouseState", user: addr, dex: "xyz" }), post({ type: "spotClearinghouseState", user: addr }), post({ type: "portfolio", user: addr })]);
+  const equity = [ch, chx].reduce((s2, c) => s2 + Number(c?.marginSummary?.accountValue || 0), 0) + (sp?.balances || []).filter((b2) => b2.coin === "USDC").reduce((s2, b2) => s2 + Number(b2.total), 0);
+  const ph = (Object.fromEntries(pf || []).month || {}).pnlHistory || [], month = ph.length ? Number(ph.at(-1)[1]) - Number(ph[0][1]) : 0;
+  if (equity < 5e4) return { equity, month, score: null, graded: grade({}, { equity, month }) };
+  const fills = [];
+  let s = now - 120 * D3, capped = true;
+  for (let k = 0; k < 12; k++) {
+    const f = await post({ type: "userFillsByTime", user: addr, startTime: s, aggregateByTime: true }) || [];
+    fills.push(...f);
+    if (f.length < 2e3) {
+      capped = false;
+      break;
+    }
+    s = Math.max(...f.map((x) => x.time)) + 1;
+    await sleep(300);
+  }
+  if (capped) return { equity, month, score: null, graded: { g: "fail", why: ["trades too fast to copy"] } };
+  for (const c of new Set(fills.map((f) => f.coin))) {
+    if (c.startsWith("@") || c.includes("/") || candleCache[c]) continue;
+    const a = await post({ type: "candleSnapshot", req: { coin: c, interval: "1h", startTime: now - 122 * D3, endTime: now } }).catch(() => []);
+    candleCache[c] = (a || []).map((x) => ({ t: x.t, h: +x.h, l: +x.l, c: +x.c })).filter((x) => x.t + H2 <= now);
+    await sleep(250);
+  }
+  const score = scoreWallet({ fills, candles: candleCache, equity, now });
+  return { equity, month, score, graded: grade(score, { equity, month }) };
+}
+async function candidates(skip, n = 25) {
+  const j = await (await fetch(LB)).json(), W = (r) => Object.fromEntries(r.windowPerformances.map(([k, v]) => [k, { pnl: +v.pnl, roi: +v.roi, vlm: +v.vlm }]));
+  return j.leaderboardRows.map((r) => ({ a: r.ethAddress.toLowerCase(), name: r.displayName || null, av: +r.accountValue, ...W(r) })).filter((x) => !skip.has(x.a) && x.av >= 2e5 && x.month.pnl > 0 && x.month.roi >= 0.02 && x.month.vlm / x.av <= 40 && (x.allTime.pnl >= 1e6 || x.allTime.pnl >= 3e5 && x.allTime.roi > 0.3) && x.allTime.pnl / Math.max(1, x.allTime.vlm) >= 2e-3).sort((p, q) => q.month.pnl - p.month.pnl).slice(0, n);
+}
+async function runAudit({ state = {}, now = Date.now(), tell = async () => {
+} } = {}) {
+  const list = await loadList(), cache = {}, graded = {}, notes = {};
+  const mentorAddrs = list.mentors.filter((m) => m.swing).map((m) => m.addr.toLowerCase()), watchAddrs = (list.watch || []).map((w) => w.addr.toLowerCase());
+  const known = /* @__PURE__ */ new Set([...list.mentors.map((m) => m.addr.toLowerCase()), ...watchAddrs]);
+  let cands = [];
+  try {
+    cands = await candidates(known);
+  } catch (e) {
+    notes.lb = "leaderboard not read: " + String(e.message || e).slice(0, 60);
+  }
+  for (const addr of [.../* @__PURE__ */ new Set([...mentorAddrs, ...watchAddrs, ...cands.map((c) => c.a)])]) {
+    try {
+      const w = await wallet(addr, now, cache);
+      graded[addr] = w.graded;
+      notes[addr] = w;
+    } catch (e) {
+      notes[addr] = { error: String(e.message || e) };
+    }
+  }
+  const names = Object.fromEntries(cands.filter((c) => c.name).map((c) => [c.a, c.name.slice(0, 24)]));
+  const watchIn = [...(list.watch || []).map((w) => ({ ...w, name: w.name || names[w.addr.toLowerCase()] }))];
+  const held = new Set(Object.values(state.copies || {}).map((c) => (list.mentors.find((m) => m.name === c.mentor) || {}).tag).filter(Boolean));
+  const out = decide({ mentors: list.mentors, watch: watchIn }, graded, { held });
+  for (const w of out.watch) if (!w.name && names[w.addr]) w.name = names[w.addr];
+  const file = { updated: new Date(now).toISOString(), mentors: out.mentors, watch: out.watch, log: [...list.log || [], ...out.changes.length ? [{ t: now, changes: out.changes }] : []].slice(-30) };
+  writeFileSync(listFile(), JSON.stringify(file, null, 1));
+  setMentors(file.mentors);
+  let synced = "";
+  if (process.env.ONETAP_GITHUB_TOKEN) synced = await pushToRepo(file).then(() => " App list updated.").catch((e) => " App list NOT updated: " + String(e.message || e).slice(0, 80));
+  const fmt = (a) => {
+    const s = notes[a.toLowerCase()]?.score;
+    return s && s.n ? `${s.n} copies at ${s.avg >= 0 ? "+" : ""}${s.avg.toFixed(2)}R` : "no copyable trades";
+  };
+  const lines = [
+    `Mentor audit: ${cands.length} leaderboard traders checked.`,
+    ...out.mentors.filter((m) => m.swing).map((m) => `Kept ${m.name}: ${fmt(m.addr)}${m.fails ? " (warning 1 of 2: " + (graded[m.addr.toLowerCase()]?.why || []).join("; ") + ")" : ""}`),
+    ...out.changes.map((c) => c.in ? `ADDED ${c.in}: ${c.why}.` : `REMOVED ${c.out}: ${c.why}.`),
+    `Watching ${out.watch.length}${out.watch.length ? ": " + out.watch.slice(0, 4).map((w) => `${w.name || "Trader " + w.addr.slice(2, 6).toUpperCase()} (${fmt(w.addr)}${w.passes ? ", passed " + w.passes + " of 2" : ""})`).join(", ") : ""}.`,
+    notes.lb || ""
+  ].filter(Boolean);
+  const text = lines.join("\n") + synced;
+  await tell(text);
+  return text;
+}
+async function pushToRepo(file) {
+  const repo = process.env.GITHUB_REPO || "jacobetwotwo-ai/onetap", url = `https://api.github.com/repos/${repo}/contents/mentors.json`;
+  const h = { Authorization: `Bearer ${process.env.ONETAP_GITHUB_TOKEN}`, Accept: "application/vnd.github+json", "User-Agent": "trade-manager" };
+  const cur = await fetch(url, { headers: h });
+  const sha = cur.ok ? (await cur.json()).sha : void 0;
+  const r = await fetch(url, { method: "PUT", headers: h, body: JSON.stringify({ message: "Mentor audit " + file.updated.slice(0, 10), content: Buffer.from(JSON.stringify(file, null, 1)).toString("base64"), sha }) });
+  if (!r.ok) throw new Error("GitHub " + r.status);
+}
+function auditDue(state, now = Date.now()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Edmonton", weekday: "short", hour: "numeric", hour12: false, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(now)).map((x) => [x.type, x.value]));
+  const week = `${p.year}-${p.month}-${p.day}`;
+  return p.weekday === "Sun" && Number(p.hour) >= 16 && state.auditWeek !== week ? week : null;
+}
+
+// bot/manager.js
+import { spawn } from "node:child_process";
+
 // src/stats.js
 function entryTags(fills) {
   const at = {}, out = {};
@@ -3033,7 +3318,7 @@ function entryTags(fills) {
 
 // bot/manager.js
 var DAY = 864e5;
-function decide(recs, { state, now, positions, hands = /* @__PURE__ */ new Set() }) {
+function decide2(recs, { state, now, positions, hands = /* @__PURE__ */ new Set() }) {
   const acts = [], done = /* @__PURE__ */ new Set();
   const today = new Date(now).toISOString().slice(0, 10);
   const recent = (coin, what) => (state.acted[`${coin}:${what}`] || "") === today;
@@ -3196,8 +3481,8 @@ function recordPositions(state, positions, orders, stopFor) {
   }
 }
 function loadEnv(path = ".env") {
-  if (!existsSync(path)) return;
-  for (const line of readFileSync(path, "utf8").split("\n")) {
+  if (!existsSync2(path)) return;
+  for (const line of readFileSync2(path, "utf8").split("\n")) {
     const m = /^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/.exec(line);
     if (m && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
   }
@@ -3210,10 +3495,11 @@ async function main() {
   const hl = new HL({ baseUrl: MAINNET, isMainnet: true, privKey: key || "0x" + "01".repeat(32), account: acct });
   if (LIVE && !key) throw new Error("LIVE=1 needs HL_AGENT_KEY");
   if (key && hl.agentAddress.toLowerCase() === acct.toLowerCase()) throw new Error("that is the main account key. Use an API wallet key.");
-  const state = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : {};
+  const state = existsSync2(STATE) ? JSON.parse(readFileSync2(STATE, "utf8")) : {};
   state.copies ||= {};
   state.acted ||= {};
   state.entered ||= {};
+  await loadList();
   await hl.loadMeta();
   let snap = await hl.snapshot();
   if (!snap.ordersRead) {
@@ -3245,7 +3531,7 @@ async function main() {
     swing: (c) => swings2[c] ? { stop: Number(roundPrice(swings2[c].stop, hl.asset(c).szDecimals)) } : null
   });
   const hands = trackHands(state, snap.positions, snap.orders, tags, stopFor, !!fills);
-  const acts = decide(recs, { state, now, positions: snap.positions, hands });
+  const acts = decide2(recs, { state, now, positions: snap.positions, hands });
   const report = [], quiet = [];
   const alerts = mentors ? copyAlerts(rows, state, now, (c, x) => Number(roundPrice(x, hl.assets[c] ? hl.assets[c].szDecimals : 2))) : [];
   for (const a of alerts) report.push(a.text);
@@ -3367,7 +3653,7 @@ async function main() {
     if (snap.ordersRead) recordPositions(state, snap.positions, snap.orders, stopFor);
   } catch {
   }
-  writeFileSync(STATE, JSON.stringify(state, null, 1));
+  writeFileSync2(STATE, JSON.stringify(state, null, 1));
   log(STATE, { now, live: LIVE, positions: snap.positions.length, recs: recs.map((r) => `${r.level} ${r.coin || "account"}: ${r.title}`), actions: report, notes: quiet });
   console.log(`${new Date(now).toISOString()} ${LIVE ? "LIVE" : "DRY RUN"} \xB7 ${snap.positions.length} positions \xB7 ${[...report, ...quiet].join(" | ") || "nothing to do"}`);
   const msg = report.join("\n"), pkey = pushKey(msg);
@@ -3391,8 +3677,29 @@ ${msg}`, disable_web_page_preview: true, reply_markup: { inline_keyboard: [[{ te
     state.lastPush = msg;
     state.lastPushKey = pkey;
     state.lastPushAt = now;
-    writeFileSync(STATE, JSON.stringify(state, null, 1));
+    writeFileSync2(STATE, JSON.stringify(state, null, 1));
   }
+  const week = auditDue(state, now);
+  if (week) {
+    state.auditWeek = week;
+    writeFileSync2(STATE, JSON.stringify(state, null, 1));
+    spawn(process.execPath, [process.argv[1], "audit"], { detached: true, stdio: "ignore", cwd: process.cwd(), env: process.env }).unref();
+  }
+}
+async function tg(text) {
+  if (!process.env.TELEGRAM_TOKEN || !process.env.TELEGRAM_CHAT) return;
+  const app = process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/";
+  await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_TOKEN}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT, text, disable_web_page_preview: true, reply_markup: { inline_keyboard: [[{ text: "Open the app", url: app + "?t=" + Date.now() + "#ticket" }]] } })
+  }).catch(() => {
+  });
+}
+async function auditMain() {
+  loadEnv();
+  const STATE = process.env.STATE_FILE || "./manager-state.json", state = existsSync2(STATE) ? JSON.parse(readFileSync2(STATE, "utf8")) : {};
+  console.log(await runAudit({ state, tell: tg }));
 }
 function log(stateFile, entry) {
   try {
@@ -3402,16 +3709,16 @@ function log(stateFile, entry) {
 }
 if (/manager\.m?js$/.test(process.argv[1] || "") && process.argv[2] === "reset") {
   const f = process.env.STATE_FILE || "./manager-state.json";
-  if (existsSync(f)) {
-    const s = JSON.parse(readFileSync(f, "utf8"));
+  if (existsSync2(f)) {
+    const s = JSON.parse(readFileSync2(f, "utf8"));
     delete s.peak;
     delete s.killNoted;
-    writeFileSync(f, JSON.stringify(s, null, 1));
+    writeFileSync2(f, JSON.stringify(s, null, 1));
   }
   console.log("Peak reset. Auto-entry back to normal risk.");
   process.exit(0);
 }
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("manager.mjs")) main().catch((e) => {
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("manager.mjs")) (process.argv[2] === "audit" ? auditMain() : main()).catch((e) => {
   console.error("manager error:", e.message || e);
   process.exit(1);
 });
@@ -3434,7 +3741,7 @@ function ticketAlerts(items, positions, state, now = Date.now()) {
   return out;
 }
 export {
-  decide,
+  decide2 as decide,
   pickEntries,
   pushKey,
   recordPositions,
