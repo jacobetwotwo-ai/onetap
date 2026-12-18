@@ -362,6 +362,13 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
 .hbar{height:6px;border-radius:3px;background:rgba(255,255,255,.08);margin:8px 0 6px;overflow:hidden}.hbar i{display:block;height:100%;border-radius:3px;background:var(--accent)}
 .card.heat.warn .hbar i{background:var(--warn)}.card.heat.bad .hbar i{background:var(--bad)}.card.heat.bad .hrow b{color:var(--bad)}
 
+.card.why{background:#0b1230;border:1px solid rgba(74,120,255,.25);padding:18px 18px 12px}
+.card.why .row1{display:flex;justify-content:space-between;align-items:center}.card.why .row1 b.good{color:var(--good)}.card.why .row1 b.bad{color:var(--bad)}
+.whys{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 10px}
+.whyb{background:transparent;border:1px solid rgba(255,255,255,.16);color:var(--ink);border-radius:999px;padding:9px 13px;font:500 13.5px var(--body);min-height:40px}
+.whyb.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+#why-note{width:100%;box-sizing:border-box;margin:2px 0 10px}
+
 </style>
 </head>
 <body>
@@ -4313,6 +4320,69 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
   }
   var tKind = (t) => t.kind || "UNTAGGED";
   var doneToday = () => store.get("doneDay", null) === dayOf(Date.now());
+  var WHY = [["mentor", "A mentor went against it"], ["run", "Took profit after a run"], ["structure", "Structure broke"], ["news", "News or event"], ["gut", "Gut feel"], ["auto", "Stop or target hit"]];
+  var WHYL = Object.fromEntries(WHY);
+  var WHYSEL = {};
+  var WHYNOTE = {};
+  var AFTER = {};
+  var whyKey = (t) => t.coin + ":" + t.close;
+  var exitPx = (t) => {
+    const f = (S.fills || []).filter((x) => x.coin === t.coin && x.time === t.close);
+    const q = f.reduce((s, x) => s + Number(x.sz), 0);
+    return q ? f.reduce((s, x) => s + Number(x.px) * Number(x.sz), 0) / q : null;
+  };
+  var signedUsd = (x) => (x < 0 ? "\u2212" : "+") + fmt$(Math.abs(x)).replace("$", "$");
+  function exitCard() {
+    const tr = myTrades();
+    if (!tr) return "";
+    const asked = store.get("whys", {}), t = tr.filter((x) => x.close && x.close > Date.now() - 72 * 36e5 && !asked[whyKey(x)]).sort((a, b2) => b2.close - a.close)[0];
+    if (!t) return "";
+    const k = whyKey(t), sel = WHYSEL[k] || [];
+    return `<div class="card why"><div class="calm-h">Why did you close it?</div>
+    <div class="row1"><span class="coin">${h(disp(t.coin))} ${sideChip(t.side)}</span><b class="${t.net < 0 ? "bad" : "good"}">${signedUsd(t.net)}</b></div>
+    <div class="row2">Closed ${h(calHM(t.close))} Calgary. One tap teaches the coach your edge.</div>
+    <div class="whys">${WHY.map(([id, l]) => `<button class="whyb ${sel.includes(id) ? "on" : ""}" data-why="${h(k)}|${id}">${l}</button>`).join("")}</div>
+    <input id="why-note" data-k="${h(k)}" placeholder="What did you see? (optional)" maxlength="160" value="${h(WHYNOTE[k] || "")}">
+    <div class="quicks two"><button class="primary" data-whysave="${h(k)}" ${sel.length ? "" : "disabled"}>Save</button><button class="ghost" data-whyskip="${h(k)}">Skip</button></div></div>`;
+  }
+  async function loadAfter() {
+    const w = store.get("whys", {}), now = Date.now();
+    for (const [k, x] of Object.entries(w)) {
+      if (x.skip || AFTER[k] !== void 0 || !x.px || now < x.close + 24 * 36e5) continue;
+      AFTER[k] = null;
+      try {
+        const c = await S.hl.info({ type: "candleSnapshot", req: { coin: x.coin, interval: "1h", startTime: x.close + 23 * 36e5, endTime: x.close + 25 * 36e5 } });
+        if (c && c.length) AFTER[k] = Number(c[0].c);
+      } catch {
+      }
+    }
+    if (route() === "log" && !typing()) render();
+  }
+  function exitsCard() {
+    const w = Object.entries(store.get("whys", {})).filter(([, x]) => !x.skip);
+    if (!w.length) return "";
+    if (S.hl) setTimeout(loadAfter, 0);
+    const by = {};
+    for (const [k, x] of w) for (const r of x.reasons) {
+      const g = by[r] || (by[r] = { n: 0, net: 0, scored: 0, left: 0 });
+      g.n++;
+      g.net += x.net;
+      const p = AFTER[k];
+      if (p) {
+        g.scored++;
+        g.left += (p - x.px) * (x.side === "LONG" ? 1 : -1) * x.size;
+      }
+    }
+    const rows = Object.entries(by).sort((a, b2) => b2[1].n - a[1].n).map(([r, g]) => `<div class="wr"><span>${h(WHYL[r] || r)}</span><span>${g.n} ${g.n === 1 ? "exit" : "exits"}</span><b class="${g.scored ? g.left > 0 ? "bad" : "good" : ""}">${g.scored ? g.left > 0 ? "left " + fmt$(g.left) : "saved " + fmt$(-g.left) : "in 24h"}</b></div>`).join("");
+    return `<div class="card week"><div class="calm-h">Your exits</div>${rows}<div class="row2">Left = what holding 24 hours longer would have added. Saved = the drop you avoided. Scored a day after each exit.</div><button class="ghost" id="why-copy">Copy for the coach</button></div>`;
+  }
+  function whyText() {
+    const w = store.get("whys", {});
+    return Object.entries(w).filter(([, x]) => !x.skip).sort((a, b2) => a[1].close - b2[1].close).map(([k, x]) => {
+      const p = AFTER[k];
+      return `${new Date(x.close).toISOString().slice(0, 16).replace("T", " ")} UTC ${disp(x.coin)} ${x.side.toLowerCase()} closed at ${x.px} (${signedUsd(x.net)}). Why: ${x.reasons.map((r) => WHYL[r] || r).join(", ")}${x.note ? ". " + x.note : ""}${p ? `. 24h later ${p} (${(p - x.px) * (x.side === "LONG" ? 1 : -1) * x.size >= 0 ? "holding would have added " : "exit saved "}${fmt$(Math.abs((p - x.px) * (x.side === "LONG" ? 1 : -1) * x.size))})` : ""}`;
+    }).join("\n");
+  }
   function weekCard(home) {
     const tr = myTrades();
     if (!tr) return "";
@@ -4396,7 +4466,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     const pos = !s ? `<div class="empty">${h(noData())}</div>` : s.positions.length === 0 ? `<div class="empty">No open positions.</div>` : s.positions.map((p) => posCard(p, `<button class="link more" data-go="manage">Manage \u203A</button>`)).join("");
     const ords = !s || !s.orders.length ? "" : fold("orders", `Open orders \xB7 ${s.orders.length}`, `<div class="group">${s.orders.map((o) => orderRow(o)).join("")}</div>`);
     const warn = s && (!s.ordersRead || s.errors.length) ? `<div class="note warn"><div>${s.ordersRead ? "" : "Orders not read. "}${h(s.errors.join("; "))}</div></div>` : "";
-    return { top: `${levelCard()}${equityBar()}${warn}`, a: `${weekCard(true)}${tiltCard()}${coachBlock()}`, b: `<h3>Positions</h3>${pos}${ords}`, stack: true };
+    return { top: `${levelCard()}${equityBar()}${warn}`, a: `${weekCard(true)}${exitCard()}${tiltCard()}${coachBlock()}`, b: `<h3>Positions</h3>${pos}${ords}`, stack: true };
   }
   function help() {
     return `<h3>How it sizes</h3><div class="card thin">Risk is ${h(S.cfg.risk)}% of live equity. UNITS = risk divided by the distance from entry to stop. Leverage comes from the stop distance, capped at 10x. The stop is attached in the same order. BREAK adds a one-third limit at +2R after the fill. D20 is a post-only limit at the daily close with no target.</div>`;
@@ -4936,7 +5006,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     if (tab === "game") return { top: seg, a: gc.a, b: `${roadCard()}${gc.b}${score}${decLine}`, stack: true };
     const jv = journalView(trades);
     const sysFold = fold("systems", "Results by system \xB7 export", `${rows || `<div class="card thin">No closed trades in 90 days.</div>`}<button class="ghost" id="csv">Export trades (CSV) for your accountant</button><div class="meta">Trades placed from this app or the server carry their system in the order. Anything else counts as a hand trade.</div>`);
-    return { top: seg + weekCard(false) + jv.top, a: jv.a, b: fold("reports", "Reports \xB7 where it was won and lost", jv.b, window.innerWidth >= 600) + sysFold, stack: true };
+    return { top: seg + weekCard(false) + jv.top, a: exitsCard() + jv.a, b: fold("reports", "Reports \xB7 where it was won and lost", jv.b, window.innerWidth >= 600) + sysFold, stack: true };
   }
   var utc12 = (ms) => new Date(ms).toISOString().replace(/[-:T]/g, "").slice(0, 12);
   function pfmt(m, v) {
@@ -5105,7 +5175,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.24.2";
+  var APP_V = "0.25.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -5509,6 +5579,42 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
       const el = $(b2.dataset.jump);
       if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
     }));
+    document.querySelectorAll("[data-why]").forEach((b2) => b2.addEventListener("click", () => {
+      const [k, id] = b2.dataset.why.split("|");
+      const sel = WHYSEL[k] || (WHYSEL[k] = []);
+      const i = sel.indexOf(id);
+      if (i >= 0) sel.splice(i, 1);
+      else sel.push(id);
+      render();
+    }));
+    const wn = $("why-note");
+    if (wn) wn.addEventListener("input", () => {
+      WHYNOTE[wn.dataset.k] = wn.value;
+    });
+    document.querySelectorAll("[data-whysave]").forEach((b2) => b2.addEventListener("click", () => {
+      const k = b2.dataset.whysave, t = (myTrades() || []).find((x) => whyKey(x) === k);
+      if (!t || !(WHYSEL[k] || []).length) return;
+      const w = store.get("whys", {});
+      w[k] = { coin: t.coin, side: t.side, close: t.close, net: t.net, size: t.size, px: exitPx(t), reasons: WHYSEL[k], note: (WHYNOTE[k] || "").trim() };
+      store.set("whys", w);
+      award("why:" + k, 10, "Reason logged. Your exits get scored against what price did next.");
+      render();
+    }));
+    document.querySelectorAll("[data-whyskip]").forEach((b2) => b2.addEventListener("click", () => {
+      const w = store.get("whys", {});
+      w[b2.dataset.whyskip] = { skip: true };
+      store.set("whys", w);
+      render();
+    }));
+    const wc = $("why-copy");
+    if (wc) wc.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(whyText());
+        alertNote("Copied. Paste it to the coach.");
+      } catch {
+        alertNote("Copy didn't work on this phone.");
+      }
+    });
     document.querySelectorAll("[data-seen]").forEach((b2) => b2.addEventListener("click", () => {
       store.set("reviewSeen", b2.dataset.seen);
       award("review:" + b2.dataset.seen, 15, "Weekly review done. Pros grade their week.");
