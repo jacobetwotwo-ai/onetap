@@ -3244,7 +3244,7 @@ async function main() {
   log(STATE, { now, live: LIVE, positions: snap.positions.length, recs: recs.map((r) => `${r.level} ${r.coin || "account"}: ${r.title}`), actions: report, notes: quiet });
   console.log(`${new Date(now).toISOString()} ${LIVE ? "LIVE" : "DRY RUN"} \xB7 ${snap.positions.length} positions \xB7 ${[...report, ...quiet].join(" | ") || "nothing to do"}`);
   const msg = report.join("\n"), pkey = pushKey(msg);
-  if (report.length && (process.env.NTFY_TOPIC || process.env.BARK_KEY) && (pkey !== state.lastPushKey || now - (state.lastPushAt || 0) > 6 * 36e5)) {
+  if (report.length && (process.env.NTFY_TOPIC || process.env.BARK_KEY || process.env.TELEGRAM_CHAT) && (pkey !== state.lastPushKey || now - (state.lastPushAt || 0) > 6 * 36e5)) {
     const app = process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/", title = alerts.length ? "Mentor copy" : "Trade manager", click = alerts.length ? app + alerts[0].hash : app;
     if (process.env.NTFY_TOPIC) await fetch("https://ntfy.sh/" + process.env.NTFY_TOPIC, { method: "POST", body: msg, headers: { Title: title, Click: click, Priority: "high" } }).catch(() => {
     });
@@ -3252,6 +3252,13 @@ async function main() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title, body: msg, url: click, level: "timeSensitive", group: "trading", sound: "minuet" })
+    }).catch(() => {
+    });
+    if (process.env.TELEGRAM_TOKEN && process.env.TELEGRAM_CHAT) await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_TOKEN}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT, text: `${title}
+${msg}`, disable_web_page_preview: true, reply_markup: { inline_keyboard: [[{ text: alerts.length ? "Open the copy" : "Open the app", url: click }]] } })
     }).catch(() => {
     });
     state.lastPush = msg;
