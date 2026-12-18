@@ -3147,7 +3147,7 @@ async function main() {
     return;
   }
   const AUTO = process.env.AUTO_ENTRY === "1";
-  const [mentors, scan, fills] = await Promise.all([readMentors(hl).catch(() => null), snap.positions.length || AUTO ? liveScan(hl).catch(() => null) : null, hl.fills(now - 14 * DAY).catch(() => null)]);
+  const [mentors, scan, fills] = await Promise.all([readMentors(hl).catch(() => null), liveScan(hl).catch(() => null), hl.fills(now - 14 * DAY).catch(() => null)]);
   const rows = mentors ? mentors.rows : [], mentorsRead = !!mentors && mentors.people.every((p) => !p.error);
   const tags = entryTags(fills), disc = trackDisc(state, snap.positions, snap.orders);
   trackCopies(state, snap.positions, rows, mentorsRead, tags);
@@ -3175,6 +3175,8 @@ async function main() {
   const report = [], quiet = [];
   const alerts = mentors ? copyAlerts(rows, state, now, (c, x) => Number(roundPrice(x, hl.assets[c] ? hl.assets[c].szDecimals : 2))) : [];
   for (const a of alerts) report.push(a.text);
+  const tix = scan ? ticketAlerts(scan.items, snap.positions, state, now) : [];
+  for (const t of tix) report.unshift(t.text);
   for (const a of acts) {
     snap = await hl.snapshot();
     if (a.do === "note") {
@@ -3196,9 +3198,9 @@ async function main() {
       else if (a.do === "third") steps = await closeThird(hl, { coin: a.coin, price: null, snap }, opts);
       else if (a.do === "close") steps = await closeAll(hl, { coin: a.coin, snap }, opts);
       if (LIVE && (a.do === "cut" || a.do === "third")) state.acted[`${a.coin}:${a.do}`] = new Date(now).toISOString().slice(0, 10);
-      report.push(`${LIVE ? "" : "[dry] "}${a.coin.replace(/^xyz:/, "")}: ${a.why} \u2192 ${steps.map((s) => s.label).join(" / ")}`);
+      (LIVE ? report : quiet).push(`${LIVE ? "" : "[dry] "}${a.coin.replace(/^xyz:/, "")}: ${a.why} \u2192 ${steps.map((s) => s.label).join(" / ")}`);
     } catch (e) {
-      report.push(`${a.coin.replace(/^xyz:/, "")}: ${a.why} \u2192 NOT DONE: ${String(e.message || e).slice(0, 160)}`);
+      (LIVE ? report : quiet).push(`${a.coin.replace(/^xyz:/, "")}: ${a.why} \u2192 NOT DONE: ${String(e.message || e).slice(0, 160)}`);
     }
   }
   if (AUTO && scan && fills) {
@@ -3225,7 +3227,7 @@ async function main() {
         p.snap = snap;
         const steps = e.sys === "BREAK" ? await placeBreak(hl, p, { dryRun: !LIVE }) : await placeD20(hl, p, { dryRun: !LIVE });
         if (LIVE) state.entered[e.id] = now;
-        report.push(`${LIVE ? "" : "[dry] "}ENTER ${e.sys} ${e.mkt} ${e.side} ${p.units} at ${riskPct}% risk, stop ${p.stop} \u2192 ${steps.map((x) => x.label).join(" / ")}`);
+        (LIVE ? report : quiet).push(`${LIVE ? "" : "[dry] "}ENTER ${e.sys} ${e.mkt} ${e.side} ${p.units} at ${riskPct}% risk, stop ${p.stop} \u2192 ${steps.map((x) => x.label).join(" / ")}`);
       } catch (err) {
         if (e.sys === "BREAK") state.breakDay = before;
         report.push(`ENTER ${e.sys} ${e.mkt} ${e.side} \u2192 NOT DONE: ${String(err.message || err).slice(0, 160)}`);
@@ -3245,7 +3247,7 @@ async function main() {
   console.log(`${new Date(now).toISOString()} ${LIVE ? "LIVE" : "DRY RUN"} \xB7 ${snap.positions.length} positions \xB7 ${[...report, ...quiet].join(" | ") || "nothing to do"}`);
   const msg = report.join("\n"), pkey = pushKey(msg);
   if (report.length && (process.env.NTFY_TOPIC || process.env.BARK_KEY || process.env.TELEGRAM_CHAT) && (pkey !== state.lastPushKey || now - (state.lastPushAt || 0) > 6 * 36e5)) {
-    const app = process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/", title = alerts.length ? "Mentor copy" : "Trade manager", click = alerts.length ? app + alerts[0].hash : app;
+    const app = process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/", title = tix.length ? "Scanner ticket" : alerts.length ? "Mentor copy" : "Trade manager", click = tix.length ? app + "#ticket" : alerts.length ? app + alerts[0].hash : app;
     if (process.env.NTFY_TOPIC) await fetch("https://ntfy.sh/" + process.env.NTFY_TOPIC, { method: "POST", body: msg, headers: { Title: title, Click: click, Priority: "high" } }).catch(() => {
     });
     if (process.env.BARK_KEY) await fetch("https://api.day.app/" + process.env.BARK_KEY, {
@@ -3258,7 +3260,7 @@ async function main() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT, text: `${title}
-${msg}`, disable_web_page_preview: true, reply_markup: { inline_keyboard: [[{ text: alerts.length ? "Open the copy" : "Open the app", url: click }]] } })
+${msg}`, disable_web_page_preview: true, reply_markup: { inline_keyboard: [[{ text: tix.length ? "Open the ticket" : alerts.length ? "Open the copy" : "Open the app", url: click }]] } })
     }).catch(() => {
     });
     state.lastPush = msg;
@@ -3291,11 +3293,26 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
 function pushKey(msg) {
   return String(msg || "").replace(/[-+]?\$?\d[\d,]*(\.\d+)?%?/g, "#");
 }
+function ticketAlerts(items, positions, state, now = Date.now()) {
+  state.ticketed ||= {};
+  const out = [], held = new Set((positions || []).map((p) => (p.coin || "").replace(/^xyz:/, "") + ":" + (p.szi > 0 ? "LONG" : "SHORT")));
+  const n = (x) => x == null ? "?" : Number(x.toPrecision(5));
+  for (const x of items || []) {
+    if (x.kind !== "ticket") continue;
+    const key = `${x.sys}:${x.mkt}:${x.side}:${x.bT || x.closeAt || ""}`;
+    if (state.ticketed[key] || held.has(x.mkt + ":" + x.side)) continue;
+    state.ticketed[key] = now;
+    out.push({ key, text: x.sys === "BREAK" ? `TICKET: BREAK ${x.mkt} ${x.side}${x.late ? " (confirmed a candle ago)" : ""}. Market order now, stop ${n(x.S)}. Tap to place at 5% risk. Good for about an hour.` : `TICKET: D20 ${x.mkt} ${x.side}. Limit ${n(x.P)}, stop ${n(x.S)}, no target: hold to the 10-day exit. Tap to place at 5% risk.` });
+  }
+  for (const k of Object.keys(state.ticketed)) if (now - state.ticketed[k] > 7 * 864e5) delete state.ticketed[k];
+  return out;
+}
 export {
   decide,
   pickEntries,
   pushKey,
   recordPositions,
+  ticketAlerts,
   trackCopies,
   trackDisc,
   trackHands
