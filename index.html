@@ -14,8 +14,8 @@
 <meta name="claude:search" content="A phone-sized order page for Hyperliquid perpetuals. It reads an account's equity and positions, sizes a BREAK, D20 or manual order from a stop price and a risk percent, attaches the stop, and places it with one tap after a confirm screen. It also moves stops, closes a third or all of a position, cancels orders, and keeps a short log. Looks like a compact trading ticket app with status tiles and a big confirm card.">
 <style>
 :root{
-  /* Graphite and signal lime (2027): warm near-black, off-white ink, one lime accent, mint and coral for direction, steel blue for mentors. Flat colour, no glow. */
-  --bg:#0c0c0b;--panel:#161614;--panel2:#1f1f1c;--ink:#f2f0eb;--ink2:#d4d1c9;--muted:#8e8b83;--line:rgba(255,255,255,.08);--accent:#d4f55a;--accent-ink:#151700;--accent-soft:rgba(212,245,90,.13);--long:#3dd68c;--long-soft:rgba(61,214,140,.14);--short:#ff6b57;--short-soft:rgba(255,107,87,.14);--warn:#f2a93b;--warn-soft:rgba(242,169,59,.14);--good:#3dd68c;--good-soft:rgba(61,214,140,.14);--bad:#ff6b57;--bad-soft:rgba(255,107,87,.14);--mentor:#8fb2ff;--mentor-soft:rgba(143,178,255,.13);--glass:rgba(22,22,20,.86);--shadow:0 0 0 1px rgba(255,255,255,.05) inset;color-scheme:dark;
+  /* Black, royal blue and 24k gold. Black ground, royal blue for actions and longs, gold for highlights, wins and the scanner, platinum for mentors, red for shorts and losses. Flat colour, no glow. */
+  --bg:#000000;--panel:#0d0e12;--panel2:#16181e;--ink:#f4f2ec;--ink2:#d2d0ca;--muted:#878a93;--line:rgba(255,255,255,.08);--accent:#d4af37;--accent-ink:#1a1300;--accent-soft:rgba(212,175,55,.14);--blue:#2a56f5;--blue-soft:rgba(42,86,245,.16);--long:#4a78ff;--long-soft:rgba(74,120,255,.16);--short:#ff4d5e;--short-soft:rgba(255,77,94,.15);--warn:#f0a03c;--warn-soft:rgba(240,160,60,.15);--good:#d4af37;--good-soft:rgba(212,175,55,.14);--bad:#ff4d5e;--bad-soft:rgba(255,77,94,.15);--mentor:#c7ccd6;--mentor-soft:rgba(199,204,214,.12);--glass:rgba(10,11,14,.88);--shadow:0 0 0 1px rgba(255,255,255,.06) inset;color-scheme:dark;
   --display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter",system-ui,sans-serif;
   --body:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Helvetica Neue",Arial,sans-serif;
   --r:18px;--tab:84px;
@@ -66,8 +66,8 @@ h3{font:600 13px var(--body);text-transform:uppercase;letter-spacing:.4px;color:
 .tile{background:var(--panel);border-radius:var(--r);padding:14px 16px;min-width:0;box-shadow:var(--shadow)}
 .tile .k{font-size:12px;color:var(--muted);font-weight:600}
 .tile .v{font:700 26px/1.1 var(--display);letter-spacing:-.5px;margin-top:4px;overflow-wrap:anywhere}
-.tile.hero{grid-column:1/-1;background:var(--accent);color:var(--accent-ink)}
-.tile.hero .k{color:rgba(21,23,0,.7)}.tile.hero .v{font-size:40px;letter-spacing:-1px}
+.tile.hero{grid-column:1/-1;background:var(--blue);color:#fff}
+.tile.hero .k{color:rgba(255,255,255,.75)}.tile.hero .v{font-size:40px;letter-spacing:-1px}
 .tile.hero .v small{font:500 14px var(--body);opacity:.85;margin-left:6px;letter-spacing:0}
 
 /* notes */
@@ -95,9 +95,9 @@ select{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.o
 .seg button{padding:11px;border:0;background:none;color:var(--ink);border-radius:9px;font:600 16px var(--body)}
 .seg button.on{background:var(--panel);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .seg button.on.long{color:var(--long)}.seg button.on.short{color:var(--short)}
-button.primary{width:100%;padding:17px;border:0;border-radius:16px;background:var(--accent);color:var(--accent-ink);font:700 18px var(--body);box-shadow:none}
-button.primary.long{background:var(--long);color:#03170c}
-button.primary.short{background:var(--short);color:#1d0502}
+button.primary{width:100%;padding:17px;border:0;border-radius:16px;background:var(--blue);color:#fff;font:700 18px var(--body);box-shadow:none}
+button.primary.long{background:var(--blue);color:#fff}
+button.primary.short{background:var(--short);color:#fff}
 button.primary:disabled{opacity:.4;box-shadow:none;cursor:not-allowed}
 button.ghost{background:var(--panel);border:0;color:var(--accent);border-radius:14px;padding:13px 14px;width:100%;box-shadow:var(--shadow)}
 button.danger{background:var(--bad-soft);border:0;color:var(--bad);border-radius:12px;padding:12px 14px;width:100%}
@@ -165,10 +165,10 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
 .lvl .name{font:800 22px/1 var(--display);color:var(--accent)}.lvl .name small{font:600 13px var(--body);color:var(--muted);margin-left:6px}
 .lvl .streak{font:700 14px var(--body);color:var(--warn);white-space:nowrap}
 .bar{height:10px;border-radius:99px;background:var(--panel2);overflow:hidden}.bar i{display:block;height:100%;border-radius:99px;background:var(--accent)}
-.bar.green i{background:var(--long)}
+.bar.green i{background:var(--blue)}
 .lvl .meta2{font-size:13px;color:var(--muted)}
 .chip{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font:700 11.5px var(--body);letter-spacing:.2px;background:var(--accent-soft);color:var(--accent);text-transform:uppercase}
-.toast.xp{border:1px solid rgba(212,245,90,.4);font-weight:700}
+.toast.xp{border:1px solid rgba(212,175,55,.4);font-weight:700}
 .toast.xp b{color:var(--accent)}
 .card.vibe{background:var(--panel);border:1px dashed var(--line);text-align:center;color:var(--ink2);font-weight:600}
 .rec{border-left:4px solid var(--muted)}.rec.act{border-left-color:var(--bad)}.rec.tighten{border-left-color:var(--warn)}.rec.hold{border-left-color:var(--good)}
@@ -204,7 +204,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
 .pay .big{font:800 36px/1 var(--display)}
 .mis{display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:start;padding:9px 0;border-top:1px solid var(--line)}.mis:first-child{border-top:0;padding-top:0}
 .mis .st{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:700 13px var(--body);border:2px solid var(--muted);color:var(--muted);margin-top:1px}
-.mis.done .st{background:var(--good);border-color:var(--good);color:#06240f}.mis.failed .st{border-color:var(--bad);color:var(--bad)}.mis.failed b{color:var(--muted)}
+.mis.done .st{background:var(--good);border-color:var(--good);color:var(--accent-ink)}.mis.failed .st{border-color:var(--bad);color:var(--bad)}.mis.failed b{color:var(--muted)}
 .mis .xp{font:700 13px var(--body);color:var(--accent);white-space:nowrap}.mis.failed .xp{color:var(--muted);text-decoration:line-through}
 .badges{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
 .badge{background:var(--panel);border-radius:14px;padding:10px 6px;text-align:center;border:1px solid var(--line)}
@@ -228,7 +228,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
 .cal.blank{visibility:hidden}
 .jt{padding-top:8px;margin-top:8px;border-top:1px solid var(--line)}
 .tagrow{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px}
-.tg{border:1px solid var(--line);background:var(--panel2);color:var(--ink2);border-radius:999px;padding:8px 12px;font:600 13px var(--body)}.tg.on{background:var(--accent-soft);color:var(--accent);border-color:rgba(212,245,90,.5)}
+.tg{border:1px solid var(--line);background:var(--panel2);color:var(--ink2);border-radius:999px;padding:8px 12px;font:600 13px var(--body)}.tg.on{background:var(--accent-soft);color:var(--accent);border-color:rgba(212,175,55,.5)}
 .jnote{width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:16px var(--body);resize:vertical}
 .tiles.jt6 .tile{padding:12px 14px}.tiles.jt6 .v{font-size:21px;letter-spacing:-.4px}.tile .s{font-size:12px;color:var(--muted);margin-top:3px}
 .plot{display:block;width:100%;height:110px;margin-bottom:6px}
@@ -239,8 +239,8 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
 @media (min-width:600px){.cal{min-height:68px}.cal .p{font-size:16px}.cal .c{font-size:11px}.tiles.jt6{grid-template-columns:repeat(2,1fr)}}
 
 :root{--serif:ui-serif,"New York","Iowan Old Style","Palatino Linotype",Georgia,serif}
-.rings{position:relative;overflow:hidden;isolation:isolate;--ring:rgba(212,245,90,.13)}
-.rings.up{--ring:rgba(61,214,140,.2)}.rings.dn{--ring:rgba(255,107,87,.17)}
+.rings{position:relative;overflow:hidden;isolation:isolate;--ring:rgba(212,175,55,.13)}
+.rings.up{--ring:rgba(212,175,55,.2)}.rings.dn{--ring:rgba(255,77,94,.17)}
 .rings::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:repeating-radial-gradient(circle at 90% 50%,transparent 0 9px,var(--ring) 9px 10px);-webkit-mask-image:linear-gradient(90deg,transparent 25%,#000);mask-image:linear-gradient(90deg,transparent 25%,#000)}
 .pnlbig{font:400 30px/1 var(--serif);letter-spacing:-.8px;text-align:right;white-space:nowrap}
 .pnlbig small{display:block;font:500 12px/1.3 var(--body);letter-spacing:0;color:var(--muted);margin-top:3px}
@@ -249,7 +249,7 @@ button.link{background:none;border:0;color:var(--accent);padding:6px 0;font-size
 .pay .big{font:400 44px/1.05 var(--serif);letter-spacing:-1.5px}
 .calhead.card{display:flex;flex-direction:row;align-items:center}.calhead.card>div{flex:1;min-width:0}
 
-.tile.hero .hsub{font:600 13px var(--body);color:rgba(21,23,0,.72);margin-top:8px}.tile.hero .hsub b{color:var(--accent-ink)}
+.tile.hero .hsub{font:600 13px var(--body);color:rgba(255,255,255,.78);margin-top:8px}.tile.hero .hsub b{color:var(--accent)}
 .fold{margin:10px 0}.fold>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--panel);border-radius:14px;padding:14px 16px;font:600 15px var(--body);color:var(--ink2);box-shadow:var(--shadow)}
 .fold>summary::-webkit-details-marker{display:none}.fold>summary::after{content:"›";color:var(--accent);font:700 20px/1 var(--body);transition:transform .15s ease}.fold[open]>summary::after{transform:rotate(90deg)}
 .fold[open]>summary{margin-bottom:10px}
@@ -257,7 +257,7 @@ button.link.more{display:block;margin:6px 0 0 auto;padding:6px 0 0;font-size:15p
 button.link.back{display:block;padding:2px 0 8px;font-size:16px}
 
 .ladder{margin:12px 0 10px}
-.ladder .trk{position:relative;height:10px;border-radius:99px;background:linear-gradient(90deg,rgba(255,107,87,.35) 0 var(--e),rgba(61,214,140,.3) var(--e) 100%)}
+.ladder .trk{position:relative;height:10px;border-radius:99px;background:linear-gradient(90deg,rgba(255,77,94,.35) 0 var(--e),rgba(212,175,55,.3) var(--e) 100%)}
 .ladder .tick{position:absolute;left:var(--e);top:-4px;width:2px;height:18px;margin-left:-1px;background:var(--ink2);border-radius:2px}
 .ladder .dot{position:absolute;left:var(--n);top:50%;width:16px;height:16px;border-radius:50%;transform:translate(-50%,-50%);background:var(--good);border:3px solid var(--panel);box-shadow:0 0 0 1px rgba(255,255,255,.15)}.ladder .dot.dn{background:var(--bad)}
 .ladder .ghost{position:absolute;left:var(--g);top:-5px;width:0;height:20px;margin-left:-1px;border-left:2px dashed var(--warn)}.ladder .ghost::after{content:"";position:absolute;left:-6px;top:-7px;border:5px solid transparent;border-top-color:var(--warn)}
@@ -277,11 +277,11 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
 .scale{margin:8px 0 0;padding:10px 13px;border-radius:12px;background:var(--panel2);font-size:13.5px;color:var(--muted);line-height:1.35}.scale b{color:var(--ink2)}
 
 /* Mind: calm colours for the tilt card (cool blue, no gold), and his own record before a hand trade */
-.card.calm{background:#121820;border:1px solid rgba(143,178,255,.2);padding:18px 18px 12px}
-.calm-h{font:700 13px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--mentor);margin-bottom:8px}
-.calm-n{font:700 30px/1.1 var(--display);margin:2px 0 8px}.calm-n.bad{color:#ff9a8f}.calm-n small{display:block;font:500 13px/1.3 var(--body);color:var(--muted);margin-top:3px}
+.card.calm{background:#0b1230;border:1px solid rgba(74,120,255,.25);padding:18px 18px 12px}
+.calm-h{font:700 13px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;color:#8fa9ff;margin-bottom:8px}
+.calm-n{font:700 30px/1.1 var(--display);margin:2px 0 8px}.calm-n.bad{color:#ff7f8b}.calm-n small{display:block;font:500 13px/1.3 var(--body);color:var(--muted);margin-top:3px}
 .card.calm .row2{color:var(--ink2);margin:6px 0}
-.calm-btn{width:100%;margin:12px 0 4px;background:#2f5e9e !important;color:#fff !important;box-shadow:none}
+.calm-btn{width:100%;margin:12px 0 4px;background:var(--blue) !important;color:#fff !important;box-shadow:none}
 .card.calm .link{display:block;margin:6px auto 0;color:var(--muted)}
 .mirror{margin:12px 0;padding:14px;border-radius:14px;background:var(--panel2);border:1px solid var(--line)}
 .mirror .mh{font:700 12px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
@@ -4934,7 +4934,7 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.20.0";
+  var APP_V = "0.20.1";
   var OV = {};
   function hashStr(x) {
     let v = 0;
