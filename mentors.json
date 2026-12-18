@@ -1,0 +1,52 @@
+{
+ "updated": "2026-12-18T22:27:06.557Z",
+ "mentors": [
+  {
+   "name": "JadeCap",
+   "tag": "JC",
+   "addr": "0xab18e2c525025d7d447f9a5ac236ed0d85735ddc",
+   "swing": false,
+   "fails": 0
+  },
+  {
+   "name": "worldof100x",
+   "tag": "100X",
+   "addr": "0xeced0f0c7ba03f7e583b56104a42a54f2b8e6210",
+   "swing": false,
+   "fails": 0
+  },
+  {
+   "name": "Short Seller",
+   "tag": "SS",
+   "addr": "0x888e000c78b8f1aada5b3c99f880794907b76d77",
+   "swing": true,
+   "fails": 0
+  },
+  {
+   "name": "HYPE Sniper",
+   "tag": "HS",
+   "addr": "0x1e5cf44f64a66dae56104ed91bf15f6147200ac1",
+   "swing": true,
+   "fails": 0
+  }
+ ],
+ "watch": [
+  {
+   "addr": "0xf6f371fb269f8e7c078e340fb8d3a253463247f8",
+   "passes": 0
+  },
+  {
+   "addr": "0x47f5a6397b79deaaca5c456503e7c1a49357b942",
+   "passes": 0
+  },
+  {
+   "addr": "0x519c721de735f7c9e6146d167852e60d60496a47",
+   "passes": 0
+  },
+  {
+   "addr": "0x1ce8ed87b7b4cb60f0cc3664bf1fe216163ff55a",
+   "passes": 0
+  }
+ ],
+ "log": []
+}
