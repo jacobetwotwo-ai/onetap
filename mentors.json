@@ -33,43 +33,53 @@
  "watch": [
   {
    "addr": "0xf6f371fb269f8e7c078e340fb8d3a253463247f8",
-   "passes": 0
+   "passes": 0,
+   "name": "Alt Bear"
   },
   {
    "addr": "0x47f5a6397b79deaaca5c456503e7c1a49357b942",
-   "passes": 0
+   "passes": 0,
+   "name": "Slow Bear"
   },
   {
    "addr": "0x1ce8ed87b7b4cb60f0cc3664bf1fe216163ff55a",
-   "passes": 0
+   "passes": 0,
+   "name": "Majors Bear"
   },
   {
    "addr": "0x8e096995c3e4a3f0bc5b3ea1cba94de2aa4d70c9",
-   "passes": 0
+   "passes": 0,
+   "name": "Stock Sniper"
   },
   {
    "addr": "0xfce053a5e461683454bf37ad66d20344c0e3f4c0",
-   "passes": 0
+   "passes": 0,
+   "name": "BTC Bull"
   },
   {
    "addr": "0x169ba96d963e77a87dbe58922ecdcdd0f0cf3315",
-   "passes": 0
+   "passes": 0,
+   "name": "BTC Swinger"
   },
   {
    "addr": "0xdc519874071cca5457fdf8b3c31760ac1ca16ef7",
-   "passes": 1
+   "passes": 1,
+   "name": "Quick Draw"
   },
   {
    "addr": "0x61a3a9f991fba2a1ead7dbb091ea37e1871d48bf",
-   "passes": 0
+   "passes": 0,
+   "name": "Chip Hunter"
   },
   {
    "addr": "0x4b563051258ade30122940b80f575363baa4445b",
-   "passes": 0
+   "passes": 0,
+   "name": "Index Rider"
   },
   {
    "addr": "0x4272d677491186372f275d0bdd103ec1fc5aa088",
-   "passes": 0
+   "passes": 0,
+   "name": "Hardware Bull"
   }
  ],
  "log": []
