@@ -2554,8 +2554,8 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
       }
       const av = [ch, chx].filter(ok).reduce((s, c) => s + Number(c.marginSummary.accountValue), 0);
       const wd2 = [ch, chx].filter(ok).reduce((s, c) => s + Number(c.withdrawable), 0);
-      const unified = usdc !== null && usdc + upnl >= av - 1e-6;
-      const equity = unified ? usdc + upnl : av;
+      const unified = usdc !== null && (usdc >= av - 1e-6 || Math.abs(hold - av) <= Math.max(1, 0.02 * av));
+      const equity = unified ? usdc : av;
       const free = unified ? usdc - hold : wd2;
       const m = {};
       for (const src of [mids, midsx]) if (ok(src)) for (const [k, v] of Object.entries(src)) m[k] = Number(v);
@@ -5034,7 +5034,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.22.0";
+  var APP_V = "0.22.1";
   var OV = {};
   function hashStr(x) {
     let v = 0;
