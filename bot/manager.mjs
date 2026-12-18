@@ -3244,9 +3244,15 @@ async function main() {
   log(STATE, { now, live: LIVE, positions: snap.positions.length, recs: recs.map((r) => `${r.level} ${r.coin || "account"}: ${r.title}`), actions: report, notes: quiet });
   console.log(`${new Date(now).toISOString()} ${LIVE ? "LIVE" : "DRY RUN"} \xB7 ${snap.positions.length} positions \xB7 ${[...report, ...quiet].join(" | ") || "nothing to do"}`);
   const msg = report.join("\n"), pkey = pushKey(msg);
-  if (report.length && process.env.NTFY_TOPIC && (pkey !== state.lastPushKey || now - (state.lastPushAt || 0) > 6 * 36e5)) {
-    const head = alerts.length ? { Title: "Mentor copy", Click: (process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/") + alerts[0].hash, Priority: "high" } : { Title: "Trade manager", Priority: "high" };
-    await fetch("https://ntfy.sh/" + process.env.NTFY_TOPIC, { method: "POST", body: msg, headers: head }).catch(() => {
+  if (report.length && (process.env.NTFY_TOPIC || process.env.BARK_KEY) && (pkey !== state.lastPushKey || now - (state.lastPushAt || 0) > 6 * 36e5)) {
+    const app = process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/", title = alerts.length ? "Mentor copy" : "Trade manager", click = alerts.length ? app + alerts[0].hash : app;
+    if (process.env.NTFY_TOPIC) await fetch("https://ntfy.sh/" + process.env.NTFY_TOPIC, { method: "POST", body: msg, headers: { Title: title, Click: click, Priority: "high" } }).catch(() => {
+    });
+    if (process.env.BARK_KEY) await fetch("https://api.day.app/" + process.env.BARK_KEY, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title, body: msg, url: click, level: "timeSensitive", group: "trading", sound: "minuet" })
+    }).catch(() => {
     });
     state.lastPush = msg;
     state.lastPushKey = pkey;
