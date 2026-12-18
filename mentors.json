@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-18T22:27:06.557Z",
+ "updated": "2026-12-18T22:58:36.577Z",
  "mentors": [
   {
    "name": "JadeCap",
@@ -40,11 +40,35 @@
    "passes": 0
   },
   {
-   "addr": "0x519c721de735f7c9e6146d167852e60d60496a47",
+   "addr": "0x1ce8ed87b7b4cb60f0cc3664bf1fe216163ff55a",
    "passes": 0
   },
   {
-   "addr": "0x1ce8ed87b7b4cb60f0cc3664bf1fe216163ff55a",
+   "addr": "0x8e096995c3e4a3f0bc5b3ea1cba94de2aa4d70c9",
+   "passes": 0
+  },
+  {
+   "addr": "0xfce053a5e461683454bf37ad66d20344c0e3f4c0",
+   "passes": 0
+  },
+  {
+   "addr": "0x169ba96d963e77a87dbe58922ecdcdd0f0cf3315",
+   "passes": 0
+  },
+  {
+   "addr": "0xdc519874071cca5457fdf8b3c31760ac1ca16ef7",
+   "passes": 1
+  },
+  {
+   "addr": "0x61a3a9f991fba2a1ead7dbb091ea37e1871d48bf",
+   "passes": 0
+  },
+  {
+   "addr": "0x4b563051258ade30122940b80f575363baa4445b",
+   "passes": 0
+  },
+  {
+   "addr": "0x4272d677491186372f275d0bdd103ec1fc5aa088",
    "passes": 0
   }
  ],
