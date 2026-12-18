@@ -2110,24 +2110,50 @@ var HL = class {
     if (!r.ok) throw new Error(`${path} ${r.status}: ${text.slice(0, 200)}`);
     return j;
   }
-  async info(body) {
-    try {
-      return await this.post("/info", body);
-    } catch (e) {
-      if (!/ 429:/.test(String(e.message || e))) throw e;
-      await new Promise((r) => setTimeout(r, 1500));
-      return this.post("/info", body);
+  /** Reads only, through a small queue so a burst of background reads can't trip Hyperliquid's per-device rate limit.
+   *  At most 3 reads at once; the account reads (hi) jump the queue. A rate-limited read waits and tries again, up to 3 times (1.5, 3, 6 s). Sends never retry. */
+  info(body, hi = false) {
+    return new Promise((resolve, reject) => {
+      const job = { body, resolve, reject };
+      this._q ||= [];
+      this._run ||= 0;
+      if (hi) this._q.unshift(job);
+      else this._q.push(job);
+      this._pump();
+    });
+  }
+  _pump() {
+    while (this._run < 3 && this._q.length) {
+      const job = this._q.shift();
+      this._run++;
+      (async () => {
+        for (let k = 0; ; k++) {
+          try {
+            job.resolve(await this.post("/info", job.body));
+            break;
+          } catch (e) {
+            if (!/ 429:/.test(String(e.message || e)) || k >= 3) {
+              job.reject(e);
+              break;
+            }
+            await new Promise((r) => setTimeout(r, 1500 * 2 ** k + Math.random() * 400));
+          }
+        }
+      })().finally(() => {
+        this._run--;
+        this._pump();
+      });
     }
   }
   async loadMeta() {
-    const [meta, dexes] = await Promise.all([this.info({ type: "meta" }), this.info({ type: "perpDexs" })]);
+    const [meta, dexes] = await Promise.all([this.info({ type: "meta" }, true), this.info({ type: "perpDexs" }, true)]);
     this.dexes = dexes;
     meta.universe.forEach((u, i) => {
       this.assets[u.name] = { id: assetIdFor(null, i), szDecimals: u.szDecimals, maxLev: u.maxLeverage, dex: "", delisted: !!u.isDelisted };
     });
     const xyzIdx = dexes.findIndex((d) => d && d.name === "xyz");
     if (xyzIdx > 0) {
-      const mx = await this.info({ type: "meta", dex: "xyz" });
+      const mx = await this.info({ type: "meta", dex: "xyz" }, true);
       mx.universe.forEach((u, i) => {
         this.assets[u.name] = { id: assetIdFor(xyzIdx - 1, i), szDecimals: u.szDecimals, maxLev: u.maxLeverage, dex: "xyz", delisted: !!u.isDelisted };
       });
@@ -2143,7 +2169,7 @@ var HL = class {
     const A = this.account;
     if (!A) throw new Error("main account address not set");
     const hasXyz = this.dexes.some((d) => d && d.name === "xyz");
-    const q = (b2) => this.info(b2).catch((e) => ({ _err: String(e.message || e) }));
+    const q = (b2) => this.info(b2, true).catch((e) => ({ _err: String(e.message || e) }));
     const [ch, chx, spot, mids, midsx, oo, oox] = await Promise.all([
       q({ type: "clearinghouseState", user: A }),
       hasXyz ? q({ type: "clearinghouseState", user: A, dex: "xyz" }) : null,
@@ -3146,13 +3172,13 @@ async function main() {
   });
   const hands = trackHands(state, snap.positions, snap.orders, tags, stopFor, !!fills);
   const acts = decide(recs, { state, now, positions: snap.positions, hands });
-  const report = [];
+  const report = [], quiet = [];
   const alerts = mentors ? copyAlerts(rows, state, now, (c, x) => Number(roundPrice(x, hl.assets[c] ? hl.assets[c].szDecimals : 2))) : [];
   for (const a of alerts) report.push(a.text);
   for (const a of acts) {
     snap = await hl.snapshot();
     if (a.do === "note") {
-      report.push(`${a.coin.replace(/^xyz:/, "")}: ${a.why} \u2192 left as is, ${a.yours ? "you manage this one" : "your call"}`);
+      quiet.push(`${a.coin.replace(/^xyz:/, "")}: ${a.why} \u2192 left as is, ${a.yours ? "you manage this one" : "your call"}`);
       continue;
     }
     const p = snap.positions.find((x) => x.coin === a.coin);
@@ -3215,14 +3241,15 @@ async function main() {
   } catch {
   }
   writeFileSync(STATE, JSON.stringify(state, null, 1));
-  log(STATE, { now, live: LIVE, positions: snap.positions.length, recs: recs.map((r) => `${r.level} ${r.coin || "account"}: ${r.title}`), actions: report });
-  console.log(`${new Date(now).toISOString()} ${LIVE ? "LIVE" : "DRY RUN"} \xB7 ${snap.positions.length} positions \xB7 ${report.length ? report.join(" | ") : "nothing to do"}`);
-  const msg = report.join("\n");
-  if (report.length && process.env.NTFY_TOPIC && (msg !== state.lastPush || now - (state.lastPushAt || 0) > 6 * 36e5)) {
-    const head = alerts.length ? { Title: "Mentor copy", Click: (process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/") + alerts[0].hash, Priority: "high" } : { Title: "Trade manager" };
+  log(STATE, { now, live: LIVE, positions: snap.positions.length, recs: recs.map((r) => `${r.level} ${r.coin || "account"}: ${r.title}`), actions: report, notes: quiet });
+  console.log(`${new Date(now).toISOString()} ${LIVE ? "LIVE" : "DRY RUN"} \xB7 ${snap.positions.length} positions \xB7 ${[...report, ...quiet].join(" | ") || "nothing to do"}`);
+  const msg = report.join("\n"), pkey = pushKey(msg);
+  if (report.length && process.env.NTFY_TOPIC && (pkey !== state.lastPushKey || now - (state.lastPushAt || 0) > 6 * 36e5)) {
+    const head = alerts.length ? { Title: "Mentor copy", Click: (process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/") + alerts[0].hash, Priority: "high" } : { Title: "Trade manager", Priority: "high" };
     await fetch("https://ntfy.sh/" + process.env.NTFY_TOPIC, { method: "POST", body: msg, headers: head }).catch(() => {
     });
     state.lastPush = msg;
+    state.lastPushKey = pkey;
     state.lastPushAt = now;
     writeFileSync(STATE, JSON.stringify(state, null, 1));
   }
@@ -3248,9 +3275,13 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
   console.error("manager error:", e.message || e);
   process.exit(1);
 });
+function pushKey(msg) {
+  return String(msg || "").replace(/[-+]?\$?\d[\d,]*(\.\d+)?%?/g, "#");
+}
 export {
   decide,
   pickEntries,
+  pushKey,
   recordPositions,
   trackCopies,
   trackDisc,
