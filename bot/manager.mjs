@@ -3056,33 +3056,41 @@ function tradesFromFills(fills) {
   }
   return out.sort((a, b2) => a.open - b2.open);
 }
-function atr4(c, i) {
-  const seg = c.slice(Math.max(0, i - 60), i), bars = [];
-  for (let k = seg.length % 4; k + 4 <= seg.length; k += 4) {
-    const g = seg.slice(k, k + 4);
-    bars.push([Math.max(...g.map((x) => x.h)), Math.min(...g.map((x) => x.l)), g[3].c]);
+function atr4(c, i, P2 = H) {
+  const g = Math.round(4 * H / P2), seg = c.slice(Math.max(0, i - 16 * g), i), bars = [];
+  for (let k = seg.length % g; k + g <= seg.length; k += g) {
+    const x = seg.slice(k, k + g);
+    bars.push([Math.max(...x.map((y) => y.h)), Math.min(...x.map((y) => y.l)), x[g - 1].c]);
   }
   if (bars.length < 15) return null;
   let s = 0;
   for (let k = bars.length - 14; k < bars.length; k++) s += Math.max(bars[k][0] - bars[k][1], Math.abs(bars[k][0] - bars[k - 1][2]), Math.abs(bars[k][1] - bars[k - 1][2]));
   return s / 14;
 }
-function lateCopyR(tr, candles, late = 4, k = 2.5) {
+function lateCopyR(tr, candles, lag = 4 * H, k = 2.5, P2 = H) {
   if (!candles || !candles.length || !tr.close) return null;
-  const t0 = tr.open + late * H;
+  const t0 = tr.open + lag;
   if (tr.close <= t0) return "gone";
   let i = -1;
-  for (let j2 = 0; j2 < candles.length; j2++) if (candles[j2].t <= t0 - H) i = j2;
+  for (let j2 = 0; j2 < candles.length; j2++) if (candles[j2].t <= t0 - P2) i = j2;
   else break;
-  if (i < 60) return null;
-  const a = atr4(candles, i + 1);
+  if (i < 16 * Math.round(4 * H / P2)) return null;
+  const a = atr4(candles, i + 1, P2);
   if (!a) return null;
-  const e = candles[i].c, d = tr.dir, sd = k * a, stop = e - d * sd, fee = 9e-4 * e / sd;
+  const e = candles[i].c, d = tr.dir, sd = k * a, stop = e - d * sd, fee = 12e-4 * e / sd;
   let j = i + 1;
-  for (; j < candles.length && candles[j].t + H <= tr.close; j++) if (d > 0 ? candles[j].l <= stop : candles[j].h >= stop) return -1 - fee;
+  for (; j < candles.length && candles[j].t + P2 <= tr.close; j++) if (d > 0 ? candles[j].l <= stop : candles[j].h >= stop) return -1 - fee;
   if (j < candles.length && (d > 0 ? candles[j].l <= stop : candles[j].h >= stop)) return -1 - fee;
-  const x = candles[Math.min(j, candles.length) - 1].c;
+  const x = candles[Math.min(j, candles.length - 1)].c;
   return (x - e) * d / sd - fee;
+}
+function copyLag(tr, equity, react = 15 * 6e4) {
+  let acc = 0;
+  for (const e of tr.en) {
+    acc += e[1] * e[2];
+    if (acc >= 0.02 * equity) return e[0] - tr.open <= 8 * H ? e[0] - tr.open + react : null;
+  }
+  return null;
 }
 var mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
 var tstat = (a) => {
@@ -3094,14 +3102,13 @@ var median = (a) => {
   const s = [...a].sort((x, y) => x - y);
   return s.length ? s[Math.floor(s.length / 2)] : null;
 };
-function scoreWallet({ fills, candles, equity, now = Date.now(), days = 120, late = 4 }) {
+function scoreWallet({ fills, candles, equity, now = Date.now(), days = 120, react = 15 * 6e4, P: P2 = H }) {
   const tr = tradesFromFills(fills).filter((t) => t.close && t.en.length && t.ex.length), wk = days / 7;
   const holds = tr.map((t) => (t.close - t.open) / H), rs = [];
   for (const t of tr) {
-    const t0 = t.open + late * H;
-    if (t.close <= t0) continue;
-    if (t.en.filter((e) => e[0] <= t0).reduce((s, e) => s + e[1] * e[2], 0) < 0.02 * equity) continue;
-    const r2 = lateCopyR(t, candles[t.coin], late);
+    const lag = copyLag(t, equity, react);
+    if (lag === null) continue;
+    const r2 = lateCopyR(t, candles[t.coin], lag, 2.5, P2);
     if (typeof r2 === "number") rs.push([t.open, r2]);
   }
   const mid = now - days * 864e5 / 2, r = rs.map((x) => x[1]), a = rs.filter((x) => x[0] < mid).map((x) => x[1]), b2 = rs.filter((x) => x[0] >= mid).map((x) => x[1]);
@@ -3109,7 +3116,7 @@ function scoreWallet({ fills, candles, equity, now = Date.now(), days = 120, lat
     trades: tr.length,
     perwk: tr.length / wk,
     hold: median(holds),
-    short4: holds.length ? holds.filter((x) => x < 4).length / holds.length : null,
+    short4: holds.length ? holds.filter((x) => x < 1).length / holds.length : null,
     n: r.length,
     avg: r.length ? mean(r) : null,
     t: tstat(r),
@@ -3119,7 +3126,7 @@ function scoreWallet({ fills, candles, equity, now = Date.now(), days = 120, lat
     h2: b2.length ? mean(b2) : null
   };
 }
-var BAR = { n: 12, avg: 0.4, t: 1.5, minEq: 25e4, maxPerWk: 10, minHold: 12, maxShort4: 0.3, watchN: 5, watchAvg: 0.3 };
+var BAR = { n: 12, avg: 0.4, t: 1.5, minEq: 25e4, maxPerWk: 10, minHold: 2, maxShort4: 0.3, watchN: 5, watchAvg: 0.3 };
 function grade(s, { equity, month }) {
   const why = [];
   if (!(equity >= 5e4)) return { g: "fail", why: ["account under $50K"] };
@@ -3198,16 +3205,22 @@ async function post(b2) {
 var listFile = () => process.env.MENTORS_FILE || "./mentors.json";
 async function loadList() {
   try {
-    if (existsSync(listFile())) {
-      const j = JSON.parse(readFileSync(listFile(), "utf8"));
-      if (setMentors(j.mentors)) return j;
+    const app = process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/";
+    const j = await (await fetch(app + "mentors.json?x=" + Date.now(), { signal: AbortSignal.timeout(8e3) })).json();
+    if (setMentors(j.mentors)) {
+      try {
+        writeFileSync(listFile(), JSON.stringify(j, null, 1));
+      } catch {
+      }
+      return j;
     }
   } catch {
   }
   try {
-    const app = process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/";
-    const j = await (await fetch(app + "mentors.json?x=" + Date.now())).json();
-    if (setMentors(j.mentors)) return j;
+    if (existsSync(listFile())) {
+      const j = JSON.parse(readFileSync(listFile(), "utf8"));
+      if (setMentors(j.mentors)) return j;
+    }
   } catch {
   }
   return { mentors: MENTORS.map((m) => ({ name: m.name, tag: m.tag, addr: m.addr, swing: !!m.rule })), watch: [], log: [] };
@@ -3244,12 +3257,13 @@ async function candidates(skip, n = 25) {
   return j.leaderboardRows.map((r) => ({ a: r.ethAddress.toLowerCase(), name: r.displayName || null, av: +r.accountValue, ...W(r) })).filter((x) => !skip.has(x.a) && x.av >= 2e5 && x.month.pnl > 0 && x.month.roi >= 0.02 && x.month.vlm / x.av <= 40 && (x.allTime.pnl >= 1e6 || x.allTime.pnl >= 3e5 && x.allTime.roi > 0.3) && x.allTime.pnl / Math.max(1, x.allTime.vlm) >= 2e-3).sort((p, q) => q.month.pnl - p.month.pnl).slice(0, n);
 }
 async function runAudit({ state = {}, now = Date.now(), tell = async () => {
-} } = {}) {
-  const list = await loadList(), cache = {}, graded = {}, notes = {};
+}, list: listIn = null, cands: candsIn = null, out = listFile() } = {}) {
+  const list = listIn || await loadList(), cache = {}, graded = {}, notes = {};
   const mentorAddrs = list.mentors.filter((m) => m.swing).map((m) => m.addr.toLowerCase()), watchAddrs = (list.watch || []).map((w) => w.addr.toLowerCase());
   const known = /* @__PURE__ */ new Set([...list.mentors.map((m) => m.addr.toLowerCase()), ...watchAddrs]);
   let cands = [];
-  try {
+  if (candsIn) cands = candsIn.filter((c) => !known.has(c.a.toLowerCase())).map((c) => ({ ...c, a: c.a.toLowerCase() }));
+  else try {
     cands = await candidates(known);
   } catch (e) {
     notes.lb = "leaderboard not read: " + String(e.message || e).slice(0, 60);
@@ -3266,10 +3280,10 @@ async function runAudit({ state = {}, now = Date.now(), tell = async () => {
   const names = Object.fromEntries(cands.filter((c) => c.name).map((c) => [c.a, c.name.slice(0, 24)]));
   const watchIn = [...(list.watch || []).map((w) => ({ ...w, name: w.name || names[w.addr.toLowerCase()] }))];
   const held = new Set(Object.values(state.copies || {}).map((c) => (list.mentors.find((m) => m.name === c.mentor) || {}).tag).filter(Boolean));
-  const out = decide({ mentors: list.mentors, watch: watchIn }, graded, { held });
-  for (const w of out.watch) if (!w.name && names[w.addr]) w.name = names[w.addr];
-  const file = { updated: new Date(now).toISOString(), mentors: out.mentors, watch: out.watch, log: [...list.log || [], ...out.changes.length ? [{ t: now, changes: out.changes }] : []].slice(-30) };
-  writeFileSync(listFile(), JSON.stringify(file, null, 1));
+  const res = decide({ mentors: list.mentors, watch: watchIn }, graded, { held });
+  for (const w of res.watch) if (!w.name && names[w.addr]) w.name = names[w.addr];
+  const file = { updated: new Date(now).toISOString(), mentors: res.mentors, watch: res.watch, log: [...list.log || [], ...res.changes.length ? [{ t: now, changes: res.changes }] : []].slice(-30) };
+  writeFileSync(out, JSON.stringify(file, null, 1));
   setMentors(file.mentors);
   let synced = "";
   if (process.env.ONETAP_GITHUB_TOKEN) synced = await pushToRepo(file).then(() => " App list updated.").catch((e) => " App list NOT updated: " + String(e.message || e).slice(0, 80));
@@ -3279,9 +3293,9 @@ async function runAudit({ state = {}, now = Date.now(), tell = async () => {
   };
   const lines = [
     `Mentor audit: ${cands.length} leaderboard traders checked.`,
-    ...out.mentors.filter((m) => m.swing).map((m) => `Kept ${m.name}: ${fmt(m.addr)}${m.fails ? " (warning 1 of 2: " + (graded[m.addr.toLowerCase()]?.why || []).join("; ") + ")" : ""}`),
-    ...out.changes.map((c) => c.in ? `ADDED ${c.in}: ${c.why}.` : `REMOVED ${c.out}: ${c.why}.`),
-    `Watching ${out.watch.length}${out.watch.length ? ": " + out.watch.slice(0, 4).map((w) => `${w.name || "Trader " + w.addr.slice(2, 6).toUpperCase()} (${fmt(w.addr)}${w.passes ? ", passed " + w.passes + " of 2" : ""})`).join(", ") : ""}.`,
+    ...res.mentors.filter((m) => m.swing).map((m) => `Kept ${m.name}: ${fmt(m.addr)}${m.fails ? " (warning 1 of 2: " + (graded[m.addr.toLowerCase()]?.why || []).join("; ") + ")" : ""}`),
+    ...res.changes.map((c) => c.in ? `ADDED ${c.in}: ${c.why}.` : `REMOVED ${c.out}: ${c.why}.`),
+    `Watching ${res.watch.length}${res.watch.length ? ": " + res.watch.slice(0, 4).map((w) => `${w.name || "Trader " + w.addr.slice(2, 6).toUpperCase()} (${fmt(w.addr)}${w.passes ? ", passed " + w.passes + " of 2" : ""})`).join(", ") : ""}.`,
     notes.lb || ""
   ].filter(Boolean);
   const text = lines.join("\n") + synced;
@@ -3296,14 +3310,6 @@ async function pushToRepo(file) {
   const r = await fetch(url, { method: "PUT", headers: h, body: JSON.stringify({ message: "Mentor audit " + file.updated.slice(0, 10), content: Buffer.from(JSON.stringify(file, null, 1)).toString("base64"), sha }) });
   if (!r.ok) throw new Error("GitHub " + r.status);
 }
-function auditDue(state, now = Date.now()) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Edmonton", weekday: "short", hour: "numeric", hour12: false, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(now)).map((x) => [x.type, x.value]));
-  const week = `${p.year}-${p.month}-${p.day}`;
-  return p.weekday === "Sun" && Number(p.hour) >= 16 && state.auditWeek !== week ? week : null;
-}
-
-// bot/manager.js
-import { spawn } from "node:child_process";
 
 // src/stats.js
 function entryTags(fills) {
@@ -3678,12 +3684,6 @@ ${msg}`, disable_web_page_preview: true, reply_markup: { inline_keyboard: [[{ te
     state.lastPushKey = pkey;
     state.lastPushAt = now;
     writeFileSync2(STATE, JSON.stringify(state, null, 1));
-  }
-  const week = auditDue(state, now);
-  if (week) {
-    state.auditWeek = week;
-    writeFileSync2(STATE, JSON.stringify(state, null, 1));
-    spawn(process.execPath, [process.argv[1], "audit"], { detached: true, stdio: "ignore", cwd: process.cwd(), env: process.env }).unref();
   }
 }
 async function tg(text) {
