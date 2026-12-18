@@ -3357,7 +3357,9 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     const withTrend = trend === null ? null : side === "LONG" === (trend === "up");
     const near = late <= 0.5;
     const grade = late > 1.5 ? "weak" : rule ? near ? "good" : "ok" : withTrend && near ? "good" : withTrend || near ? "ok" : "weak";
-    return { ok: true, stop, ownStop: own, dist, drift, late, trend, withTrend, near, grade };
+    const sma5 = n >= 6 ? daily.slice(-5).reduce((s, x) => s + x.c, 0) / 5 : null;
+    const fade = sma5 === null ? null : side === "LONG" ? mid < sma5 : mid > sma5;
+    return { ok: true, stop, ownStop: own, dist, drift, late, trend, withTrend, near, grade, fade };
   }
   function openTimes(fills) {
     const out = {};
@@ -4406,7 +4408,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     const out = [];
     const block = (m) => out.push({ m, block: true }), warn = (m) => out.push({ m, block: false });
     if (p.isMarket && isBlackout()) block("No market orders 8:30 to 9:00 Calgary on weekdays. Wait, or use a limit.");
-    if (p.coin.startsWith("xyz:") && goldHours() !== "open") block(`${disp(p.coin)} is ${goldHours()}. No orders on it now.`);
+    if (p.coin.startsWith("xyz:") && goldHours() !== "open") warn(`${disp(p.coin)}'s home market is closed${goldHours().includes("wknd") ? " for the weekend" : " for its daily break"}. It still trades here, but the book is thinner, the spread wider, and price can jump when it reopens.`);
     if (!stopOnLosingSide(p.side, p.entry, p.stop)) block(`The stop ${fmtN(p.stop)} is on the wrong side of the entry ${fmtN(p.entry)}.`);
     if (p.tooSmall) block("Too small to place at this account size.");
     const handish = S.ticket && (S.ticket.copy || p.kind === "manual");
@@ -5103,7 +5105,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.24.0";
+  var APP_V = "0.24.1";
   var OV = {};
   function hashStr(x) {
     let v = 0;
