@@ -333,6 +333,23 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
 button.ghost.alt-trail{width:100%;margin-top:8px;display:flex;flex-direction:column;align-items:center;gap:2px}
 button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
 
+/* Manage: one row per position, open one at a time (big screen: list left, the open one right) */
+.card.mpos{padding:0;overflow:hidden;margin-bottom:10px}
+.mhead{all:unset;display:block;width:100%;box-sizing:border-box;padding:15px 18px 14px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.mh1{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.mroe{font:500 26px/1 var(--serif);letter-spacing:-.5px}.mroe.good{color:var(--good)}.mroe.bad{color:var(--bad)}
+.mh2{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:7px;font-size:13.5px;color:var(--muted)}
+.mflag{flex:none;font:700 10px/1 var(--display);letter-spacing:.1em;text-transform:uppercase;padding:5px 8px;border-radius:6px;background:var(--panel2);color:var(--muted)}
+.mflag.act{background:var(--bad-soft);color:var(--bad)}.mflag.sug{background:var(--accent-soft);color:var(--accent)}
+.mhead .mstruct{margin-top:10px}
+.card.mpos.open,.card.mpos.sel{box-shadow:0 0 0 1px rgba(212,175,55,.4) inset}
+.mbody{padding:4px 18px 16px;border-top:1px solid var(--line)}
+.mbody .fold{margin-top:12px}
+.mdetail .mhead{cursor:default}
+.quicks.two{grid-template-columns:1fr 1fr}
+@media (min-width:600px){.cols.mlay{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);column-gap:18px}.cols.mlay .col:first-child .mstruct{gap:10px}.cols.mlay .mlist-h{font-size:12px}}
+.mhead.compact{padding:13px 16px}.mhead.compact .mroe{font-size:21px}.mhead.compact .mh2{margin-top:8px}
+
 </style>
 </head>
 <body>
@@ -4225,7 +4242,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
   }
   function cols(v) {
     if (typeof v === "string") return `<div class="cols"><section class="col">${v}</section></div>`;
-    return `${v.top || ""}<div class="cols${v.auxFirst ? " aux-first" : ""}"><section class="col">${v.a}</section><section class="col ${v.stack ? "stack" : "aux"}">${v.b}</section></div>`;
+    return `${v.top || ""}<div class="cols${v.auxFirst ? " aux-first" : ""}${v.cls ? " " + v.cls : ""}"><section class="col">${v.a}</section><section class="col ${v.stack ? "stack" : "aux"}">${v.b}</section></div>`;
   }
   function noData() {
     return S.err ? "Not read." : !S.cfg.account ? "Add your account in Setup." : "Reading\u2026";
@@ -4540,7 +4557,8 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     const t = trailFor(p);
     if (!t) return `<div class="scale"><b>Trail:</b> reading the 4-hour chart\u2026</div>`;
     const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
-    if (!t.ok) return t.rule ? "" : `<div class="scale"><b>Trail:</b> not now. ${h(cap(t.why))}.${t.whyD ? " " + h(cap(t.whyD)) + "." : ""}</div>`;
+    const both = t.whyD && /^your stop is already behind/.test(t.why) && /^your stop is already behind/.test(t.whyD);
+    if (!t.ok) return t.rule ? "" : `<div class="scale"><b>Trail:</b> not now. ${both ? "Your stop is already behind the latest 4-hour and daily swings." : h(cap(t.why)) + "." + (t.whyD ? " " + h(cap(t.whyD)) + "." : "")}</div>`;
     const w = trailWords(t, { side: t.side, f: fmtN, usd: fmt$ });
     return `<div class="mcall trailc"><div class="row1"><span><b>${h(w.title)}</b></span><span class="tag">${t.src === "MENTOR" ? "MENTOR" : t.src === "D" ? "1D" : "4H"}</span></div><div class="row2">${h(w.detail)}</div>
     ${keyProblem() ? "" : `<div class="decide solo"><button class="quick yes" data-quick="trail" data-coin="${h(p.coin)}" data-price="${t.stop}" data-decide="yes" data-rec="${h(w.title)}">${S.cfg.dry ? "Dry run: " : ""}${h(t.go)}<small>${h(w.sub)}</small></button></div>`}
@@ -4598,7 +4616,8 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
       const f = S.prefill;
       S.prefill = null;
       const has = s.positions.some((p) => p.coin === f.coin);
-      FOLDS["more-" + f.coin] = true;
+      FOLDS["tools-" + f.coin] = true;
+      MOPEN = f.coin;
       setTimeout(() => {
         if (!has) {
           alertNote(`No ${disp(f.coin)} position is open.`);
@@ -4617,20 +4636,50 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     }
     if (!s.positions.length && !s.orders.length) return `${BACK_HOME}<div class="empty">Nothing open.</div>`;
     if (!S.fills) loadFills();
-    const recs = coachRecs();
-    const cards = s.positions.map((p) => posCard(p, `
-      ${ladder(p)}${mcall(p, recs)}${trailBlock(p)}${remark(p)}${healthBlock(p)}${quickRow(p)}${scaleBlock(p)}
-      ${fold("more-" + p.coin, "More \xB7 move stop, target, close", `
+    const recs = coachRecs(), wide = window.innerWidth >= 600;
+    const flagOf = (p) => {
+      const mine = (recs || []).filter((r) => r.coin === p.coin), tr = trailFor(p);
+      return mine.some((r) => r.level === "act") ? "act" : mine.some((r) => r.level === "tighten") || tr && tr.ok ? "sug" : "";
+    };
+    let open = s.positions.some((p) => p.coin === MOPEN) ? MOPEN : null;
+    if (!open && (wide || MOPEN === "auto")) {
+      const need = s.positions.find((p) => flagOf(p));
+      open = (need || s.positions[0] || {}).coin || null;
+    }
+    const head = (p, sel, compact = false) => {
+      const side = p.szi > 0 ? "LONG" : "SHORT", st = stopFor(p.coin), risk = riskAt(p), f = flagOf(p);
+      const roe = p.lev && p.entry ? p.upnl / (Math.abs(p.szi) * p.entry / p.lev) * 100 : null;
+      const roeTxt = roe === null ? (p.upnl >= 0 ? "+" : "\u2212") + fmt$(Math.abs(p.upnl)) : (roe >= 0 ? "+" : "\u2212") + Math.abs(roe).toFixed(1) + "%";
+      const flagTxt = `<span class="mflag ${f}">${f === "act" ? "Needs you" : f === "sug" ? "Suggestion" : "On plan"}</span>`;
+      if (compact) return `<button class="mhead compact" data-mopen="${h(p.coin)}" aria-expanded="${sel}"><div class="mh1"><span class="coin">${h(disp(p.coin))}</span><span class="mroe ${p.upnl >= 0 ? "good" : "bad"}">${roeTxt}</span></div><div class="mh2">${sideChip(side)}${flagTxt}</div></button>`;
+      return `<button class="mhead" data-mopen="${h(p.coin)}" aria-expanded="${sel}">
+      <div class="mh1"><span class="coin">${h(disp(p.coin))} ${sideChip(side)}</span><span class="mroe ${p.upnl >= 0 ? "good" : "bad"}">${roe === null ? (p.upnl >= 0 ? "+" : "\u2212") + fmt$(Math.abs(p.upnl)) : (roe >= 0 ? "+" : "\u2212") + Math.abs(roe).toFixed(1) + "%"}</span></div>
+      <div class="mh2"><span>${p.upnl >= 0 ? "+" : "\u2212"}${fmt$(Math.abs(p.upnl))} \xB7 ${st !== null ? `risk ${(risk / s.equity * 100).toFixed(1)}%` : `<b class="bad">no stop</b>`}</span><span class="mflag ${f}">${f === "act" ? "Needs you" : f === "sug" ? "Suggestion" : "On plan"}</span></div>
+      ${structRow(p, side)}</button>`;
+    };
+    const body = (p) => `<div class="mbody">${ladder(p)}${mcall(p, recs)}${trailBlock(p)}${remark(p)}${quickRow(p)}
+      ${fold("tools-" + p.coin, "More \xB7 trade read, scale in, edit, orders", `${healthBlock(p)}${scaleBlock(p)}
         <div class="acts"><input id="ms-${h(p.coin)}" inputmode="decimal" placeholder="New stop"><button data-act="stop" data-coin="${h(p.coin)}">Move stop</button></div>
         <div class="acts"><input id="tg-${h(p.coin)}" inputmode="decimal" placeholder="Target price"><button data-act="target" data-coin="${h(p.coin)}">Set target</button></div>
         <div class="acts"><input id="ct-${h(p.coin)}" inputmode="decimal" placeholder="Price, blank = market"><button data-act="third" data-coin="${h(p.coin)}">Close a third</button></div>
-        <button class="danger wide" data-act="close" data-coin="${h(p.coin)}">Close all ${h(disp(p.coin))}</button>`)}
-      ${posOrders(p)}`, true));
+        <button class="danger wide" data-act="close" data-coin="${h(p.coin)}">Close all ${h(disp(p.coin))}</button>
+        ${posOrders(p)}`)}</div>`;
     const held = new Set(s.positions.map((p) => p.coin)), loose = s.orders.filter((o) => !held.has(o.coin));
-    const waiting = loose.length ? `<h3>Waiting orders</h3><div class="group">${loose.map((o) => orderRow(o, `<button class="link" data-act="cancel" data-coin="${h(o.coin)}" data-oid="${o.oid}">Cancel</button>`)).join("")}</div>` : "";
-    const wide = window.innerWidth >= 600 && cards.length > 1;
-    return { top: BACK_HOME, a: (wide ? cards.filter((_, k) => k % 2 === 0) : cards).join("") || `<div class="empty">No position.</div>`, b: (wide ? cards.filter((_, k) => k % 2 === 1).join("") : "") + waiting, stack: true };
+    const waiting = loose.length ? fold("mwait", `Waiting orders \xB7 ${loose.length}`, `<div class="group">${loose.map((o) => orderRow(o, `<button class="link" data-act="cancel" data-coin="${h(o.coin)}" data-oid="${o.oid}">Cancel</button>`)).join("")}</div>`) : "";
+    const title = `<h3>${s.positions.length} open \xB7 tap one to manage it</h3>`;
+    if (wide) {
+      const p = s.positions.find((x) => x.coin === open);
+      return {
+        top: BACK_HOME,
+        a: `<h3>${s.positions.length} open</h3>` + s.positions.map((x) => `<div class="card mpos ${x.coin === open ? "sel" : ""}">${head(x, x.coin === open, true)}</div>`).join("") + waiting,
+        b: p ? `<div class="card mpos open mdetail">${head(p, true)}${body(p)}</div>` : `<div class="empty">Pick a position.</div>`,
+        stack: true,
+        cls: "mlay"
+      };
+    }
+    return { top: BACK_HOME, a: title + s.positions.map((p) => `<div class="card mpos ${p.coin === open ? "open" : ""}" id="mp-${h(p.coin)}">${head(p, p.coin === open)}${p.coin === open ? body(p) : ""}</div>`).join("") + waiting, b: "", stack: true };
   }
+  var MOPEN = store.get("mopen", "auto");
   var HC = {};
   async function loadHealth(coin) {
     if (HC[coin] && Date.now() - HC[coin].t < 3e5) return;
@@ -4669,20 +4718,8 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     const losing = st !== null && !beDone;
     const R = losing ? Math.abs(p.entry - st) : null;
     const r2 = R ? Number(roundPrice(side === "LONG" ? p.entry + 2 * R : p.entry - 2 * R, sz2)) : null;
-    const sw = SW[p.coin];
-    let trail = "";
-    if (sw && sw.data) {
-      const lvl = Number(roundPrice(sw.data.stop, sz2));
-      const better = st === null || (side === "LONG" ? lvl > st : lvl < st);
-      trail = `<button class="quick" data-quick="trail" data-coin="${h(p.coin)}" data-price="${lvl}" ${better ? "" : "disabled"}>Trail to ${fmtN(lvl)}<small>swing ${fmtN(sw.data.swing)}</small></button>`;
-    } else if (sw && sw.error) trail = `<button class="quick" disabled>Trail<small>${h(sw.error)}</small></button>`;
-    else {
-      trail = `<button class="quick" disabled>Trail<small>reading swings\u2026</small></button>`;
-      loadSwing(p.coin, side);
-    }
-    return `<div class="quicks">
+    return `<div class="quicks two">
     <button class="quick" data-quick="be" data-coin="${h(p.coin)}" data-price="${beAt}" ${beDone || under ? "disabled" : ""}>Breakeven<small>${beDone ? "stop already at or past entry" : under ? "not in profit yet" : "stop to " + fmtN(beAt)}</small></button>
-    ${trail}
     <button class="quick" data-quick="third" data-coin="${h(p.coin)}" data-price="${r2 ?? ""}" ${r2 ? "" : "disabled"}>Third at +2R<small>${r2 ? "BREAK plan: limit " + fmtN(r2) : "needs a stop past entry"}</small></button></div>`;
   }
   async function loadSwing(coin, side) {
@@ -4997,7 +5034,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.21.0";
+  var APP_V = "0.22.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -5386,6 +5423,16 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
       OV[k] = { ...OV[k] || {}, open: box.hidden, msg: null };
       box.hidden = !box.hidden;
       if (!box.hidden) box.querySelector("textarea").focus();
+    }));
+    document.querySelectorAll("[data-mopen]").forEach((b2) => b2.addEventListener("click", () => {
+      const c = b2.dataset.mopen, wide = window.innerWidth >= 600;
+      MOPEN = !wide && b2.getAttribute("aria-expanded") === "true" ? null : c;
+      store.set("mopen", MOPEN);
+      render();
+      if (!wide && MOPEN) {
+        const el = $("mp-" + c);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     }));
     document.querySelectorAll("[data-jump]").forEach((b2) => b2.addEventListener("click", () => {
       const el = $(b2.dataset.jump);
