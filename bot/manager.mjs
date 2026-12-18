@@ -2470,6 +2470,53 @@ async function takeDownEntry(hl, p, oid, why, out, opts) {
   if (pos && (p.side === "LONG" && pos.szi > 0 || p.side === "SHORT" && pos.szi < 0)) await ensureStop(hl, p.coin, p.side, p.stop, Math.abs(pos.szi), out, opts, `stop child rejected and the entry had filled (${cs.error})`);
   else out.push({ label: `stop child rejected (${why}) and the entry could NOT be cancelled (${cs.error}). CHECK STATUS AND SET THE STOP BY HAND if it filled.`, error: cs.error });
 }
+function tpWire(hl, coin, side, target, units) {
+  const isBuy = side === "SHORT";
+  return orderWire({ assetId: hl.asset(coin).id, isBuy, px: px(hl, coin, target * (isBuy ? 1 + STOP_SLIP : 1 - STOP_SLIP)), sz: sz(hl, coin, units), reduceOnly: true, type: { trigger: { isMarket: true, triggerPx: px(hl, coin, target), tpsl: "tp" } } });
+}
+async function attachTarget(hl, p, f, out, opts) {
+  const fillPx = Number(f.avgPx);
+  if (p.side === "LONG" ? p.target <= fillPx : p.target >= fillPx) {
+    out.push({ label: `target ${px(hl, p.coin, p.target)} skipped: price is already past it`, warn: true });
+    return;
+  }
+  const tp = tpWire(hl, p.coin, p.side, p.target, f.totalSz);
+  try {
+    const r = await hl.send(orderAction([tp], "positionTpsl"), opts);
+    const st = statusAt(r, 0);
+    if (r.status !== "dry" && st.error) out.push({ label: `target ${px(hl, p.coin, p.target)} rejected: set it by hand`, error: st.error });
+    else out.push({ label: `target ${px(hl, p.coin, p.target)} attached`, res: r, ok: true });
+  } catch (e) {
+    out.push({ label: `target ${px(hl, p.coin, p.target)} FAILED, set it by hand`, error: String(e.message || e) });
+  }
+}
+async function placeManual(hl, p, opts = {}) {
+  p = { ...p, tag: p.tag || "MANUAL" };
+  const out = [];
+  await setLeverage(hl, p.coin, p.lev, p.snap, out, opts);
+  if (p.isMarket) {
+    const f = await marketWithStop(hl, p, out, opts);
+    if (p.target && f) await attachTarget(hl, p, f === "dry" ? { totalSz: p.units, avgPx: p.entry } : f, out, opts);
+    return out;
+  }
+  const q = { ...p, entry: p.entry };
+  const crosses = q.side === "LONG" ? q.entry >= q.mid : q.entry <= q.mid;
+  if (crosses && isBlackout()) throw fail("that limit would fill at once and it is 8:30 to 9:00 Calgary: no market orders now. Nothing was placed.", out);
+  const r = await sendKeep(hl, orderAction([
+    orderWire({ assetId: hl.asset(q.coin).id, isBuy: q.side === "LONG", px: px(hl, q.coin, q.entry), sz: sz(hl, q.coin, q.units), reduceOnly: false, type: { limit: { tif: "Gtc" } }, cloid: newCloid(q.tag || "MANUAL") }),
+    stopChild(hl, q.coin, q.side, q.stop, q.units)
+  ], "normalTpsl"), opts, out);
+  if (r.status === "dry") {
+    out.push({ label: "limit entry with stop", res: r });
+    return out;
+  }
+  const e = statusAt(r, 0), st = statusAt(r, 1);
+  if (e.error) throw fail(`entry rejected: ${e.error}. Nothing was placed.`, out);
+  out.push({ label: "limit entry with stop", res: r });
+  if (e.filled && e.filled.totalSz > 0 && (st.error || sz(hl, q.coin, e.filled.totalSz) !== sz(hl, q.coin, q.units))) await ensureStop(hl, q.coin, q.side, q.stop, e.filled.totalSz, out, opts, st.error ? `stop child rejected (${st.error})` : "partial fill, the attached stop was dropped");
+  else if (st.error) await takeDownEntry(hl, q, e.resting && e.resting.oid, st.error, out, opts);
+  return out;
+}
 function position(snap, coin) {
   const pos = snap.positions.find((p) => p.coin === coin);
   if (!pos) throw new Error(`no ${coin} position`);
@@ -2845,7 +2892,9 @@ function rateCopy({ side, entry, mid, sl, daily, c4 = null, rule = null }) {
   const withTrend = trend === null ? null : side === "LONG" === (trend === "up");
   const near = late <= 0.5;
   const grade = late > 1.5 ? "weak" : rule ? near ? "good" : "ok" : withTrend && near ? "good" : withTrend || near ? "ok" : "weak";
-  return { ok: true, stop, ownStop: own, dist, drift, late, trend, withTrend, near, grade };
+  const sma5 = n >= 6 ? daily.slice(-5).reduce((s, x) => s + x.c, 0) / 5 : null;
+  const fade = sma5 === null ? null : side === "LONG" ? mid < sma5 : mid > sma5;
+  return { ok: true, stop, ownStop: own, dist, drift, late, trend, withTrend, near, grade, fade };
 }
 function openTimes(fills) {
   const out = {};
@@ -2928,12 +2977,37 @@ async function readMentors(hl, now = Date.now()) {
   rows.sort((a, b2) => score(a) - score(b2) || b2.pv - a.pv);
   return { at: now, people: people.map(({ name, tag, error, acct, positions }) => ({ name, tag, error: error || null, acct: acct || null, n: positions ? positions.length : 0 })), rows };
 }
+var copyable = (r) => !!(r.swing && !r.small && !r.stale && r.rate && r.rate.ok && r.rate.grade !== "weak" && r.openedAt);
+var copyKey = (r) => `${r.tag}:${r.coin}:${r.side}:${r.openedAt}`;
+function usualShare(fills, acct) {
+  if (!(acct > 0)) return null;
+  const peaks = [], open = {};
+  for (const f of [...fills || []].sort((a, b2) => a.time - b2.time)) {
+    const start = Number(f.startPosition), sz2 = Number(f.sz) * (f.side === "B" ? 1 : -1), end = start + sz2, px2 = Number(f.px);
+    if (start === 0) open[f.coin] = 0;
+    if (f.coin in open) open[f.coin] = Math.max(open[f.coin], Math.abs(end) * px2);
+    if (f.coin in open && (end === 0 || Math.sign(end) !== Math.sign(start || end))) {
+      peaks.push(open[f.coin]);
+      delete open[f.coin];
+      if (end !== 0) open[f.coin] = Math.abs(end) * px2;
+    }
+  }
+  const big2 = peaks.filter((v) => v >= 0.02 * acct).sort((a, b2) => a - b2);
+  return big2.length >= 5 ? big2[Math.floor(big2.length / 2)] / acct : null;
+}
+function autoCopyPlan(r, { usual = null, base = 2, boost = 3 } = {}) {
+  if (!copyable(r)) return { go: false, why: "not a fresh copyable trade" };
+  const share = r.acct > 0 ? r.pv / r.acct : null;
+  if (usual && share !== null && share >= 2 * usual) return { go: false, why: `he is ${(share / usual).toFixed(1)}x his usual size (those copies tested weaker)` };
+  const fade = r.rate.fade === true;
+  return { go: true, riskPct: fade ? boost : base, why: fade ? "fading the last 5 days (tested stronger)" : "standard copy" };
+}
 function copyAlerts(rows, state, now = Date.now(), round = (c, x) => x) {
   state.alerted ||= {};
   const out = [];
   for (const r of rows || []) {
-    if (!r.swing || r.small || r.stale || !r.rate || !r.rate.ok || r.rate.grade === "weak" || !r.openedAt) continue;
-    const key = `${r.tag}:${r.coin}:${r.side}:${r.openedAt}`;
+    if (!copyable(r)) continue;
+    const key = copyKey(r);
     if (state.alerted[key]) continue;
     state.alerted[key] = now;
     const stop = round(r.coin, r.rate.stop), mins = Math.max(1, Math.round((now - r.openedAt) / 6e4));
@@ -3202,6 +3276,57 @@ async function main() {
     } catch (e) {
       (LIVE ? report : quiet).push(`${a.coin.replace(/^xyz:/, "")}: ${a.why} \u2192 NOT DONE: ${String(e.message || e).slice(0, 160)}`);
     }
+  }
+  if (AUTO && process.env.AUTO_COPY !== "0" && mentors && mentorsRead) {
+    state.copied ||= {};
+    state.peak = Math.max(state.peak || 0, snap.equity);
+    const KILL = Number(process.env.KILL_DD || 35) / 100, killed = 1 - snap.equity / state.peak >= KILL, pre = LIVE ? "L:" : "D:";
+    for (const r of rows.filter(copyable)) {
+      const key2 = pre + copyKey(r);
+      if (state.copied[key2]) continue;
+      snap = await hl.snapshot();
+      const coin = r.coin, label = `AUTO COPY ${r.who} ${coin.replace(/^xyz:/, "")} ${r.side}`;
+      const say = (msg2, push) => {
+        (push && LIVE ? report : quiet).push(`${LIVE ? "" : "[dry] "}${label}: ${msg2}`);
+        state.copied[key2] = now;
+      };
+      if (snap.positions.some((p) => p.coin === coin)) {
+        say("skipped, you already hold this coin");
+        continue;
+      }
+      if (isBlackout(new Date(now))) {
+        quiet.push(`${label}: waiting, no market orders 8:30 to 9:00 Calgary`);
+        continue;
+      }
+      const m = MENTORS.find((x) => x.tag === r.tag);
+      const usual = m ? usualShare(await hl.info({ type: "userFillsByTime", user: m.addr, startTime: now - 60 * DAY, aggregateByTime: true }).catch(() => []), r.acct) : null;
+      const d = autoCopyPlan(r, { usual });
+      if (!d.go) {
+        say("skipped, " + d.why);
+        continue;
+      }
+      const riskPct = killed ? 1 : d.riskPct, dec = hl.asset(coin).szDecimals, stop = Number(roundPrice(r.rate.stop, dec));
+      const heat = snap.positions.reduce((t, p) => {
+        const st = stopFor(p.coin);
+        return t + (st === null ? Math.abs(p.pv) : Math.max(0, (p.szi > 0 ? p.entry - st : st - p.entry) * Math.abs(p.szi)));
+      }, 0) / snap.equity * 100;
+      if (heat + riskPct > HEAT) {
+        say(`skipped, total risk would be ${(heat + riskPct).toFixed(1)}% (cap ${HEAT}%)`, true);
+        continue;
+      }
+      try {
+        const p = plan(hl, { kind: "manual", coin, side: r.side, stop, price: null, riskPct, snap });
+        if (p.tooSmall) throw new Error("too small at this account size");
+        p.snap = snap;
+        p.tag = "COPY";
+        if (r.tp) p.target = Number(roundPrice(r.tp, dec));
+        const steps = await placeManual(hl, p, { dryRun: !LIVE });
+        say(`${p.units} at market, ${riskPct}% risk (${d.why}${killed ? ", kill switch: 1%" : ""}), stop ${p.stop}${p.target ? ", target " + p.target : ""} \u2192 ${steps.map((x) => x.label).join(" / ")}`, true);
+      } catch (e) {
+        say("NOT DONE: " + String(e.message || e).slice(0, 160), true);
+      }
+    }
+    for (const k of Object.keys(state.copied)) if (now - state.copied[k] > 7 * DAY) delete state.copied[k];
   }
   if (AUTO && scan && fills) {
     state.entered ||= {};
