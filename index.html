@@ -47,6 +47,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .tabbar button{flex:1;background:none;border:0;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px;font:500 10.5px var(--body);padding:2px 0;min-height:48px}
 .tabbar button svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .tabbar button.on{color:var(--accent)}
+.tabbar .tic{position:relative;display:block;width:26px;height:26px}
+.tabbar .bdg{position:absolute;top:-4px;right:-10px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--accent);color:var(--accent-ink);font:700 10.5px/17px var(--body);text-align:center}
 
 /* headings, cards */
 h3{font:600 13px var(--body);text-transform:uppercase;letter-spacing:.4px;color:var(--muted);margin:20px 4px 8px}
@@ -4176,8 +4178,8 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     ok: `<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
     no: `<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>`
   };
-  var LABEL = { status: "Home", ticket: "Trade", log: "Stats", setup: "Setup" };
-  var TAB_OF = { status: "status", manage: "status", ticket: "ticket", confirm: "ticket", scan: "ticket", log: "log", setup: "setup" };
+  var LABEL = { status: "Home", ticket: "Trade", manage: "Manage", log: "Stats", setup: "Setup" };
+  var TAB_OF = { status: "status", manage: "manage", ticket: "ticket", confirm: "ticket", scan: "ticket", log: "log", setup: "setup" };
   var FOLDS = {};
   function fold(id, title, body, open = false) {
     return body ? `<details class="fold" data-fold="${id}" ${FOLDS[id] ?? open ? "open" : ""}><summary>${title}</summary>${body}</details>` : "";
@@ -4206,7 +4208,10 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
       <button class="icon-btn" id="refresh" aria-label="Refresh">${ICONS.refresh}</button></header>
     <main class="${animate ? "in" : ""}">${prob && r !== "setup" ? `<div class="note warn"><div>${h(prob)}</div></div>` : ""}${re ? `<div class="note bad"><div><b>${h(re[0])}</b>${h(re[1])}</div></div>` : ""}
     ${cols({ status: vStatus, scan: vScan, ticket: vTicket, confirm: vConfirm, manage: vManage, setup: vSetup, log: vLog }[r]())}</main>
-    <nav class="tabbar">${["status", "ticket", "log", "setup"].map((n) => `<button data-go="${n}" class="${TAB_OF[r] === n ? "on" : ""}" aria-label="${LABEL[n]}">${ICONS[n]}<span>${LABEL[n]}</span></button>`).join("")}</nav>`;
+    <nav class="tabbar">${["status", "ticket", "manage", "log", "setup"].map((n) => {
+      const k = n === "manage" && S.snap ? S.snap.positions.length : 0;
+      return `<button data-go="${n}" class="${TAB_OF[r] === n ? "on" : ""}" aria-label="${LABEL[n]}${k ? ", " + k + " open" : ""}"><i class="tic">${ICONS[n]}${k ? `<b class="bdg">${k}</b>` : ""}</i><span>${LABEL[n]}</span></button>`;
+    }).join("")}</nav>`;
     for (const [id, v] of Object.entries(keep)) {
       const el = $(id);
       if (el && !el.dataset.fresh) {
@@ -4485,7 +4490,6 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     ${r.steps.map((s) => `<div class="note ${s.error ? "bad" : s.warn ? "warn" : "good"}"><div>${h(s.label)}${s.error ? ": " + h(s.error) : ""}${s.res && s.res.status === "dry" ? `<pre>${h(JSON.stringify(s.res.payload.action, null, 1))}</pre>` : ""}</div></div>`).join("")}
     ${r.error ? `<div class="note bad"><div>${h(r.error)}</div></div>` : ""}<button class="primary" data-go="${back}">Back to ${back}</button></div>`;
   }
-  var BACK_HOME = `<button class="link back" data-go="status">\u2039 Home</button>`;
   var BACK_TRADE = `<button class="link back" data-go="ticket">\u2039 Trade</button>`;
   function ladder(p) {
     const side = p.szi > 0 ? "LONG" : "SHORT", dir = side === "LONG" ? 1 : -1, st = stopFor(p.coin), mark = S.snap.mids[p.coin] ?? p.entry;
@@ -4634,7 +4638,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
         if (f.a === "close") alertNote(`Tap Close all ${disp(f.coin)} twice.`);
       }, 50);
     }
-    if (!s.positions.length && !s.orders.length) return `${BACK_HOME}<div class="empty">Nothing open.</div>`;
+    if (!s.positions.length && !s.orders.length) return `<div class="empty">Nothing open. Your positions and orders show here.</div>`;
     if (!S.fills) loadFills();
     const recs = coachRecs(), wide = window.innerWidth >= 600;
     const flagOf = (p) => {
@@ -4670,14 +4674,14 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     if (wide) {
       const p = s.positions.find((x) => x.coin === open);
       return {
-        top: BACK_HOME,
+        top: "",
         a: `<h3>${s.positions.length} open</h3>` + s.positions.map((x) => `<div class="card mpos ${x.coin === open ? "sel" : ""}">${head(x, x.coin === open, true)}</div>`).join("") + waiting,
         b: p ? `<div class="card mpos open mdetail">${head(p, true)}${body(p)}</div>` : `<div class="empty">Pick a position.</div>`,
         stack: true,
         cls: "mlay"
       };
     }
-    return { top: BACK_HOME, a: title + s.positions.map((p) => `<div class="card mpos ${p.coin === open ? "open" : ""}" id="mp-${h(p.coin)}">${head(p, p.coin === open)}${p.coin === open ? body(p) : ""}</div>`).join("") + waiting, b: "", stack: true };
+    return { top: "", a: title + s.positions.map((p) => `<div class="card mpos ${p.coin === open ? "open" : ""}" id="mp-${h(p.coin)}">${head(p, p.coin === open)}${p.coin === open ? body(p) : ""}</div>`).join("") + waiting, b: "", stack: true };
   }
   var MOPEN = store.get("mopen", "auto");
   var HC = {};
@@ -5034,7 +5038,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.22.1";
+  var APP_V = "0.23.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
