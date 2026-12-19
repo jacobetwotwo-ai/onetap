@@ -3551,6 +3551,27 @@ function trackCopies(state, positions, mentorRows, mentorsRead, fillTags = {}) {
     if (!c.gone) delete c.told;
   }
 }
+async function followerAlerts(hl, followers, rows, mentorsRead, state, now) {
+  state.followers ||= {};
+  const out = [];
+  for (const f of followers || []) {
+    if (!f || !/^0x[0-9a-fA-F]{40}$/.test(f.addr || "") || !f.chat) continue;
+    const [ch, chx, fills] = await Promise.all([
+      hl.info({ type: "clearinghouseState", user: f.addr }).catch(() => null),
+      hl.info({ type: "clearinghouseState", user: f.addr, dex: "xyz" }).catch(() => null),
+      hl.info({ type: "userFillsByTime", user: f.addr, startTime: now - 14 * 864e5, aggregateByTime: true }).catch(() => null)
+    ]);
+    if (!ch || !ch.marginSummary) continue;
+    const positions = [...parsePositions(ch), ...parsePositions(chx && chx.marginSummary ? chx : null)];
+    const sub = state.followers[f.addr.toLowerCase()] ||= { copies: {} };
+    trackCopies(sub, positions, rows, mentorsRead, entryTags(Array.isArray(fills) ? fills : []));
+    for (const [coin, c] of Object.entries(sub.copies)) if (c.gone && !c.told) {
+      c.told = now;
+      out.push({ chat: f.chat, text: `MENTOR OUT ${coin.replace(/^xyz:/, "")}: ${c.mentor} just closed his ${c.side.toLowerCase()}. Your copy is still open. Close it now: open the app, Manage, then Close.` });
+    }
+  }
+  return out;
+}
 function exitNotes(acts, state, live, now) {
   const out = [];
   for (const a of acts) {
@@ -3675,6 +3696,13 @@ async function main() {
   const hands = trackHands(state, snap.positions, snap.orders, tags, stopFor, !!fills);
   const acts = decide2(recs, { state, now, positions: snap.positions, hands });
   const report = [], quiet = [];
+  if (mentors && existsSync2("./followers.json")) {
+    try {
+      for (const m of await followerAlerts(hl, JSON.parse(readFileSync2("./followers.json", "utf8")), rows, mentorsRead, state, now)) await tgTo(m.chat, m.text, "#manage");
+    } catch (e) {
+      log(STATE, { now, note: "followers: " + String(e.message || e).slice(0, 120) });
+    }
+  }
   const alerts = mentors ? copyAlerts(rows, state, now, (c, x) => Number(roundPrice(x, hl.assets[c] ? hl.assets[c].szDecimals : 2)), watch.rows) : [];
   for (const a of alerts) report.push(a.text);
   const tix = scan ? ticketAlerts(scan.items, snap.positions, state, now) : [];
@@ -3831,6 +3859,39 @@ ${msg}`, disable_web_page_preview: true, reply_markup: { inline_keyboard: [[{ te
     writeFileSync2(STATE, JSON.stringify(state, null, 1));
   }
 }
+async function tgTo(chat, text, hash = "#manage") {
+  if (!process.env.TELEGRAM_TOKEN || !chat) return;
+  const app = process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/";
+  await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_TOKEN}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true, reply_markup: { inline_keyboard: [[{ text: "Open Manage", url: app + "?t=" + Date.now() + hash }]] } })
+  }).catch(() => {
+  });
+}
+async function followMain() {
+  loadEnv();
+  const [, , cmd, name, addr] = process.argv, f = "./followers.json", list = existsSync2(f) ? JSON.parse(readFileSync2(f, "utf8")) : [];
+  if (cmd === "unfollow") {
+    writeFileSync2(f, JSON.stringify(list.filter((x) => x.name !== name), null, 1));
+    console.log(`Removed ${name}.`);
+    return;
+  }
+  if (!name || !/^0x[0-9a-fA-F]{40}$/.test(addr || "")) {
+    console.log("Use: node manager.mjs follow <name> <their Hyperliquid address>");
+    return;
+  }
+  const u = await (await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_TOKEN}/getUpdates`)).json();
+  const chats = (u.result || []).map((x) => (x.message || {}).chat).filter((c2) => c2 && c2.type === "private" && String(c2.id) !== String(process.env.TELEGRAM_CHAT));
+  if (!chats.length) {
+    console.log(`No new chat found. Ask ${name} to open the bot in Telegram, press Start and send any message, then run this again.`);
+    return;
+  }
+  const c = chats[chats.length - 1];
+  writeFileSync2(f, JSON.stringify([...list.filter((x) => x.name !== name), { name, addr, chat: String(c.id) }], null, 1));
+  await tgTo(String(c.id), `Hi ${name}! You're set up. When a mentor closes a trade you copied in the app, you'll get a message here so you can close yours on time. Nothing else is sent, and nothing is ever traded for you.`, "#manage");
+  console.log(`Added ${name} (Telegram: ${c.first_name || "chat"}). A welcome message was sent.`);
+}
 async function tg(text) {
   if (!process.env.TELEGRAM_TOKEN || !process.env.TELEGRAM_CHAT) return;
   const app = process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/";
@@ -3889,7 +3950,7 @@ if (/manager\.m?js$/.test(process.argv[1] || "") && process.argv[2] === "reset")
   console.log("Peak reset. Auto-entry back to normal risk.");
   process.exit(0);
 }
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("manager.mjs")) (process.argv[2] === "audit" ? auditMain() : main()).catch(async (e) => {
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("manager.mjs")) (process.argv[2] === "audit" ? auditMain() : /^(un)?follow$/.test(process.argv[2] || "") ? followMain() : main()).catch(async (e) => {
   console.error("manager error:", e.message || e);
   await errorAlert(String(e.message || e));
   process.exit(1);
@@ -3915,6 +3976,7 @@ function ticketAlerts(items, positions, state, now = Date.now()) {
 export {
   decide2 as decide,
   exitNotes,
+  followerAlerts,
   pickEntries,
   plainError,
   pushKey,
