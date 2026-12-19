@@ -3026,7 +3026,8 @@ async function readMentors(hl, now = Date.now()) {
 }
 var copyable = (r) => !!(r.swing && !r.small && !r.stale && r.rate && r.rate.ok && r.rate.grade !== "weak" && r.openedAt);
 var copyKey = (r) => `${r.tag}:${r.coin}:${r.side}:${r.openedAt}`;
-var copyRisk = (r, ag) => ag && ag.warn ? 2 : ag && ag.agree || r.rate && r.rate.fade === true ? 3 : 2;
+var COPY_PCT = { base: 3, boost: 4, against: 2 };
+var copyRisk = (r, ag) => ag && ag.warn ? COPY_PCT.against : ag && ag.agree || r.rate && r.rate.fade === true ? COPY_PCT.boost : COPY_PCT.base;
 function usualShare(fills, acct) {
   if (!(acct > 0)) return null;
   const peaks = [], open = {};
@@ -3043,7 +3044,7 @@ function usualShare(fills, acct) {
   const big2 = peaks.filter((v) => v >= 0.02 * acct).sort((a, b2) => a - b2);
   return big2.length >= 5 ? big2[Math.floor(big2.length / 2)] / acct : null;
 }
-function autoCopyPlan(r, { usual = null, base = 2, boost = 3, agree = null } = {}) {
+function autoCopyPlan(r, { usual = null, base = COPY_PCT.base, boost = COPY_PCT.boost, agree = null } = {}) {
   if (!copyable(r)) return { go: false, why: "not a fresh copyable trade" };
   if (agree && agree.warn) return { go: false, why: `more top traders against it (${agree.against.join(", ")}) than with it. Those copies lost on average` };
   const share = r.acct > 0 ? r.pv / r.acct : null;
@@ -3066,7 +3067,7 @@ function copyAlerts(rows, state, now = Date.now(), round = (c, x) => x, watchRow
     const usd = r.pv >= 1e6 ? "$" + (r.pv / 1e6).toFixed(1) + "M" : "$" + Math.round(r.pv / 1e3) + "K";
     const line = ag.warn ? `
 CAREFUL: ${ag.against.join(", ")} ${ag.against.length > 1 ? "are" : "is"} on the other side. Copies like this lost on average. Auto-copy skips it.` : ag.agree ? `
-MENTORS AGREE: ${ag.with.join(", ")} ${ag.with.length > 1 ? "are" : "is"} ${side} too. Tested stronger, so 3% risk.` : "";
+MENTORS AGREE: ${ag.with.join(", ")} ${ag.with.length > 1 ? "are" : "is"} ${side} too. Tested stronger, so ${pct}% risk.` : "";
     out.push({ key, hash, text: `COPY: ${r.who} opened ${r.coin.replace(/^xyz:/, "")} ${r.side} ~${usd} at ${r.entry}, ${mins < 120 ? mins + " min" : Math.round(mins / 60) + " h"} ago (now ${r.mid}). Stop ${stop}${r.rate.ownStop ? " (his isn't visible)" : " (his)"}. Tap to copy at ${pct}%, out when he's out.${line}` });
   }
   for (const k of Object.keys(state.alerted)) if (now - state.alerted[k] > 7 * D2) delete state.alerted[k];
