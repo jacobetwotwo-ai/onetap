@@ -2905,6 +2905,17 @@ function agreement(r, mentorRows = [], watchRows = []) {
   const w = names(r.side), a = names(r.side === "LONG" ? "SHORT" : "LONG");
   return { with: w, against: a, agree: w.length >= 1 && w.length > a.length, warn: a.length > w.length };
 }
+async function copyStopPrint(hl, copies) {
+  const out = [];
+  for (const [coin, c] of Object.entries(copies || {}).sort()) {
+    const m = MENTORS.find((x) => x.name === c.mentor);
+    if (!m) continue;
+    const oo = await hl.info({ type: "frontendOpenOrders", user: m.addr, ...coin.startsWith("xyz:") ? { dex: "xyz" } : {} });
+    const sl = parseOrders(Array.isArray(oo) ? oo : []).filter((o) => o.coin === coin && o.trig && o.tpx && !/take profit/i.test(o.type || "")).map((o) => o.tpx).sort((x, y) => x - y);
+    out.push(`${coin}:${sl.join("/")}`);
+  }
+  return out.join("|");
+}
 function hisStop(orders, coin, side, mid) {
   const sl = orders.filter((o) => o.coin === coin && o.trig && o.tpx && !/take profit/i.test(o.type || "")).map((o) => o.tpx).filter((p) => side === "LONG" ? p < mid : p > mid);
   if (!sl.length) return null;
@@ -3572,6 +3583,49 @@ async function followerAlerts(hl, followers, rows, mentorsRead, state, now) {
   }
   return out;
 }
+function followStops(state, positions, rows, mentorsRead, stopFor, { equity, mids = {}, budgetPct = 4 } = {}) {
+  const acts = [], notes = [];
+  if (!mentorsRead) return { acts, notes };
+  const near = (a, b2) => a > 0 && b2 > 0 && Math.abs(a - b2) <= 15e-4 * b2, f = (x) => x > 0 ? String(+Number(x).toPrecision(6)) : "none";
+  for (const [coin, c] of Object.entries(state.copies || {})) {
+    const p = positions.find((x) => x.coin === coin);
+    if (!p || (p.szi > 0 ? "LONG" : "SHORT") !== c.side) continue;
+    const row = rows.find((r) => r.who === c.mentor && r.coin === coin && r.side === c.side);
+    if (!row) continue;
+    const ms = row.hisSl > 0 ? row.hisSl : null, js = stopFor(coin), prev = c.mstop, nm = coin.replace(/^xyz:/, "");
+    if (prev === void 0) {
+      c.mstop = ms;
+      c.follow = near(js, ms);
+      continue;
+    }
+    if (!c.follow && near(js, ms)) c.follow = true;
+    else if (c.follow && js && !near(js, prev) && !near(js, ms)) {
+      c.follow = false;
+      notes.push(`${nm}: you moved your stop yourself, so it no longer follows ${c.mentor}`);
+    }
+    const moved = ms ? !near(ms, prev) : prev > 0;
+    c.mstop = ms;
+    if (!moved) continue;
+    if (!ms) {
+      notes.push(`${nm}: ${c.mentor} took his stop off. Yours stays at ${f(js)}`);
+      continue;
+    }
+    if (!c.follow) {
+      notes.push(`${nm}: ${c.mentor} moved his stop ${f(prev)} \u2192 ${f(ms)}. Yours stays at ${f(js)} (not following: match his stop once and it follows him)`);
+      continue;
+    }
+    if (near(js, ms)) continue;
+    const dir = p.szi > 0 ? 1 : -1, mark = mids[coin] || p.mark || p.entry, size = Math.abs(p.szi);
+    if ((mark - ms) * dir <= 0) {
+      notes.push(`${nm}: ${c.mentor} moved his stop to ${f(ms)}, past the price now. Yours stays at ${f(js)}`);
+      continue;
+    }
+    const lossAt = (st, sz2) => Math.max(0, (p.entry - st) * dir) * sz2, allowed = Math.max(js ? lossAt(js, size) : 0, budgetPct / 100 * equity);
+    const per = Math.max(0, (p.entry - ms) * dir), keep = per > 0 ? Math.min(size, allowed / per) : size, trim = size - keep;
+    acts.push({ coin, do: "follow", price: ms, from: js, trim: trim > size * 0.01 ? trim : 0, why: `${c.mentor} moved his stop ${f(prev)} \u2192 ${f(ms)}` });
+  }
+  return { acts, notes };
+}
 function exitNotes(acts, state, live, now) {
   const out = [];
   for (const a of acts) {
@@ -3657,7 +3711,8 @@ async function main() {
   await loadList();
   if (state.lastFull && now - state.lastFull < 5 * 6e4 - 2e4) {
     const fp = await mentorPrint(hl).catch(() => null);
-    if (!fp || fp === state.mfp) return;
+    const sp = Object.keys(state.copies).length ? await copyStopPrint(hl, state.copies).catch(() => null) : null;
+    if ((!fp || fp === state.mfp) && (!sp || sp === state.sfp)) return;
   }
   state.lastFull = now;
   await hl.loadMeta();
@@ -3671,7 +3726,10 @@ async function main() {
   const [mentors, scan, fills, watch] = await Promise.all([readMentors(hl).catch(() => null), scanDue ? liveScan(hl).catch(() => null) : Promise.resolve(state.scan.data), hl.fills(now - 14 * DAY).catch(() => null), readWatch(hl).catch(() => ({ rows: [], read: 0, of: 0 }))]);
   const rows = mentors ? mentors.rows : [], mentorsRead = !!mentors && mentors.people.every((p) => !p.error);
   if (scanDue && scan) state.scan = { at: now, data: scan };
-  if (mentorsRead) state.mfp = printOf(rows);
+  if (mentorsRead) {
+    state.mfp = printOf(rows);
+    state.sfp = await copyStopPrint(hl, state.copies).catch(() => state.sfp);
+  }
   const tags = entryTags(fills), disc = trackDisc(state, snap.positions, snap.orders);
   trackCopies(state, snap.positions, rows, mentorsRead, tags);
   const stopFor = (coin) => {
@@ -3695,6 +3753,8 @@ async function main() {
   });
   const hands = trackHands(state, snap.positions, snap.orders, tags, stopFor, !!fills);
   const acts = decide2(recs, { state, now, positions: snap.positions, hands });
+  const fol = followStops(state, snap.positions, rows, mentorsRead, stopFor, { equity: snap.equity, mids: snap.mids });
+  for (const a of fol.acts) if (!acts.some((x) => x.coin === a.coin && x.do !== "note")) acts.push(a);
   const report = [], quiet = [];
   if (mentors && existsSync2("./followers.json")) {
     try {
@@ -3708,6 +3768,7 @@ async function main() {
   const tix = scan ? ticketAlerts(scan.items, snap.positions, state, now) : [];
   for (const t of tix) report.unshift(t.text);
   for (const t of exitNotes(acts, state, LIVE, now)) report.unshift(t);
+  for (const t of fol.notes) report.push(t);
   for (const a of acts) {
     snap = await hl.snapshot();
     if (a.do === "note") {
@@ -3725,6 +3786,16 @@ async function main() {
         const cur = stopFor(a.coin);
         if (cur !== null && (side === "LONG" ? price <= cur : price >= cur)) throw new Error(`stop ${price} would not tighten ${cur}; skipped`);
         steps = await moveStop(hl, { coin: a.coin, newStop: price, snap }, opts);
+      } else if (a.do === "follow") {
+        const price = Number(roundPrice(a.price, dec));
+        if (!stopOnLosingSide(side, snap.mids[a.coin], price)) throw new Error(`his stop ${price} is past the price now; skipped`);
+        steps = [];
+        if (a.trim > 0) {
+          steps.push(...await reduceBy(hl, { coin: a.coin, units: a.trim, snap }, opts));
+          if (LIVE) snap = await hl.snapshot();
+        }
+        steps.push(...await moveStop(hl, { coin: a.coin, newStop: price, snap }, opts));
+        a.why = `${a.why}, yours followed`;
       } else if (a.do === "cut") steps = await reduceBy(hl, { coin: a.coin, units: a.units, snap }, opts);
       else if (a.do === "third") steps = await closeThird(hl, { coin: a.coin, price: null, snap }, opts);
       else if (a.do === "close") steps = await closeAll(hl, { coin: a.coin, snap }, opts);
@@ -3976,6 +4047,7 @@ function ticketAlerts(items, positions, state, now = Date.now()) {
 export {
   decide2 as decide,
   exitNotes,
+  followStops,
   followerAlerts,
   pickEntries,
   plainError,
