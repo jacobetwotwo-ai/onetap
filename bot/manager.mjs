@@ -1,5 +1,5 @@
 // bot/manager.js
-import { readFileSync as readFileSync2, writeFileSync as writeFileSync2, appendFileSync, existsSync as existsSync2 } from "node:fs";
+import { readFileSync as readFileSync2, writeFileSync as writeFileSync2, appendFileSync, existsSync as existsSync2, statSync as statSync2 } from "node:fs";
 
 // node_modules/@noble/hashes/utils.js
 function isBytes(a) {
@@ -2866,6 +2866,18 @@ function setMentors(list) {
   return true;
 }
 var D2 = 864e5;
+var printOf = (rows) => [...new Set((rows || []).filter((r) => !r.small && !(r.acct > 0 && r.pv < 0.02 * r.acct)).map((r) => `${r.tag}:${r.coin}:${r.side}`))].sort().join(",");
+async function mentorPrint(hl) {
+  const rows = [];
+  for (const m of MENTORS) {
+    const [ch, chx, sp] = await Promise.all([hl.info({ type: "clearinghouseState", user: m.addr }), hl.info({ type: "clearinghouseState", user: m.addr, dex: "xyz" }).catch(() => null), m.rule ? hl.info({ type: "spotClearinghouseState", user: m.addr }).catch(() => null) : null]);
+    if (!ch || !ch.marginSummary) return null;
+    let acct = [ch, chx].filter((c) => c && c.marginSummary).reduce((t, c) => t + Number(c.marginSummary.accountValue), 0);
+    if (sp && sp.balances) acct += sp.balances.filter((b2) => b2.coin === "USDC").reduce((t, b2) => t + Number(b2.total), 0);
+    for (const x of [...parsePositions(ch), ...parsePositions(chx && chx.marginSummary ? chx : null)]) rows.push({ tag: m.tag, coin: x.coin, side: x.szi > 0 ? "LONG" : "SHORT", pv: Math.abs(x.pv), acct });
+  }
+  return printOf(rows);
+}
 var WATCH = [];
 function setWatch(list) {
   const ok = (list || []).filter((m) => m && /^0x[0-9a-fA-F]{40}$/.test(m.addr) && typeof m.name === "string" && m.name.length <= 32).map((m) => ({ name: m.name, addr: m.addr }));
@@ -3062,7 +3074,7 @@ MENTORS AGREE: ${ag.with.join(", ")} ${ag.with.length > 1 ? "are" : "is"} ${side
 }
 
 // bot/audit.js
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
 
 // src/audit.js
 var H = 36e5;
@@ -3252,6 +3264,16 @@ async function post(b2) {
 }
 var listFile = () => process.env.MENTORS_FILE || "./mentors.json";
 async function loadList() {
+  try {
+    if (existsSync(listFile()) && Date.now() - statSync(listFile()).mtimeMs < 30 * 6e4) {
+      const j = JSON.parse(readFileSync(listFile(), "utf8"));
+      if (setMentors(j.mentors)) {
+        setWatch(j.watch);
+        return j;
+      }
+    }
+  } catch {
+  }
   try {
     const app = process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/";
     const j = await (await fetch(app + "mentors.json?x=" + Date.now(), { signal: AbortSignal.timeout(8e3) })).json();
@@ -3577,6 +3599,11 @@ async function main() {
   state.acted ||= {};
   state.entered ||= {};
   await loadList();
+  if (state.lastFull && now - state.lastFull < 5 * 6e4 - 2e4) {
+    const fp = await mentorPrint(hl).catch(() => null);
+    if (!fp || fp === state.mfp) return;
+  }
+  state.lastFull = now;
   await hl.loadMeta();
   let snap = await hl.snapshot();
   if (!snap.ordersRead) {
@@ -3584,8 +3611,11 @@ async function main() {
     return;
   }
   const AUTO = process.env.AUTO_ENTRY === "1";
-  const [mentors, scan, fills, watch] = await Promise.all([readMentors(hl).catch(() => null), liveScan(hl).catch(() => null), hl.fills(now - 14 * DAY).catch(() => null), readWatch(hl).catch(() => ({ rows: [], read: 0, of: 0 }))]);
+  const scanDue = !state.scan || now - state.scan.at >= 5 * 6e4 - 2e4;
+  const [mentors, scan, fills, watch] = await Promise.all([readMentors(hl).catch(() => null), scanDue ? liveScan(hl).catch(() => null) : Promise.resolve(state.scan.data), hl.fills(now - 14 * DAY).catch(() => null), readWatch(hl).catch(() => ({ rows: [], read: 0, of: 0 }))]);
   const rows = mentors ? mentors.rows : [], mentorsRead = !!mentors && mentors.people.every((p) => !p.error);
+  if (scanDue && scan) state.scan = { at: now, data: scan };
+  if (mentorsRead) state.mfp = printOf(rows);
   const tags = entryTags(fills), disc = trackDisc(state, snap.positions, snap.orders);
   trackCopies(state, snap.positions, rows, mentorsRead, tags);
   const stopFor = (coin) => {
@@ -3786,8 +3816,10 @@ async function auditMain() {
   console.log(await runAudit({ state, tell: tg }));
 }
 function log(stateFile, entry) {
+  const f = stateFile.replace(/\.json$/, "") + "-log.jsonl";
   try {
-    appendFileSync(stateFile.replace(/\.json$/, "") + "-log.jsonl", JSON.stringify(entry) + "\n");
+    appendFileSync(f, JSON.stringify(entry) + "\n");
+    if (statSync2(f).size > 8e6) writeFileSync2(f, readFileSync2(f, "utf8").split("\n").slice(-15e3).join("\n"));
   } catch {
   }
 }
