@@ -388,6 +388,10 @@ button.link.inline{width:auto;padding:4px 0;margin:0}
 .t-very,.t-too{background:rgba(255,77,94,.16);color:#ff7a87}
 .timing-line{border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px;line-height:1.35}
 
+.agree-row{padding:6px 0;border-top:1px solid rgba(212,175,55,.18)}
+.sec-k + .agree-row{border-top:0}
+.st-note{font-size:13px;color:var(--muted,#9aa0aa);text-align:right;max-width:58%}
+
 </style>
 </head>
 <body>
@@ -5276,7 +5280,7 @@ button.link.inline{width:auto;padding:4px 0;margin:0}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.32.0";
+  var APP_V = "0.32.1";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -5555,7 +5559,7 @@ button.link.inline{width:auto;padding:4px 0;margin:0}
     const cool = coolOffUntil(S.fills);
     if (doneToday()) return `<div class="card ment">${head}${his}${lines}${sized}<div class="row2">Done for today. Unlock on Home to copy.</div><div class="links">${nope}</div></div>`;
     const go2 = keyProblem() ? "" : `<button class="primary ${r.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}${ag.warn ? "Copy anyway" : "Copy " + side} \xB7 ${pct2}%</button>`;
-    return `<div class="card ment${with2 ? " agree" : ag.warn ? " against" : ""}">${with2 ? `<div class="agree-tag">TOP TRADERS AGREE \xB7 ${ag.with.length + 1}</div>` : ag.warn ? `<div class="agree-tag against">MORE AGAINST THAN WITH</div>` : ""}${head}${his}${lines}${sized}${agreeNote}${clash}${go2}<div class="links">${keyProblem() ? "" : `<button class="link" data-hash="${h(hash)}">Check it first</button>`}${nope}</div></div>`;
+    return `<div class="card ment${with2 ? " agree" : ag.warn ? " against" : ""}" id="cc-${h(r.tag)}-${h(r.coin)}">${with2 ? `<div class="agree-tag">TOP TRADERS AGREE \xB7 ${ag.with.length + 1}</div>` : ag.warn ? `<div class="agree-tag against">MORE AGAINST THAN WITH</div>` : ""}${head}${his}${lines}${sized}${agreeNote}${clash}${go2}<div class="links">${keyProblem() ? "" : `<button class="link" data-hash="${h(hash)}">Check it first</button>`}${nope}</div></div>`;
   }
   function vTrade() {
     const busy = S.scanning, btn = `<button class="link inline" id="trade-now" ${busy ? "disabled" : ""}>${busy ? "Reading\u2026" : "Refresh"}</button>`;
@@ -5571,7 +5575,15 @@ button.link.inline{width:auto;padding:4px 0;margin:0}
     const live = rows.filter((r) => r.rate.ok && r.rate.grade !== "weak" && !isDec(r) && !inIt(r)), weak = rows.filter((r) => !(r.rate.ok && r.rate.grade !== "weak") && !isDec(r)), said = rows.filter(isDec);
     live.sort((p, q) => nAgree(q) - nAgree(p));
     const groups = [...new Map(rows.filter((r) => nAgree(r) >= 2).map((r) => [r.coin + r.side, r])).values()];
-    const agreeStrip = groups.length ? `<div class="agree-strip"><div class="sec-k">Top traders agree</div>${groups.map((r) => `<div class="row1"><span class="coin">${h(disp(r.coin))} ${sideChip(r.side)}</span><span class="row2">${h([r.who, ...agOf(r).with].join(" \xB7 "))}</span></div>`).join("")}</div>` : "";
+    const agreeState = (r) => {
+      const same = rows.filter((x) => x.coin === r.coin && x.side === r.side), lv = same.find((x) => live.includes(x));
+      if (lv) return `<button class="link inline" data-jump="cc-${h(lv.tag)}-${h(lv.coin)}">Copy below \u203A</button>`;
+      if (same.some(inIt)) return `<span class="st-note">You're in</span>`;
+      if (same.some(isDec)) return `<span class="st-note">Declined</span>`;
+      const why = same.map((x) => x.stale ? `opened ${x.openedAt ? ago(x.openedAt) : "over 3 days ago"}, past the copy window` : !x.rate.ok ? x.rate.why : (copyTiming(x) || {}).key === "too" ? "too late to copy" : x.rate.grade === "weak" ? "late and against the trend" : null).find(Boolean) || "not copyable now";
+      return `<span class="st-note">${h(why)}</span>`;
+    };
+    const agreeStrip = groups.length ? `<div class="agree-strip"><div class="sec-k">Top traders agree</div>${groups.map((r) => `<div class="agree-row"><div class="row1"><span class="coin">${h(disp(r.coin))} ${sideChip(r.side)}</span>${agreeState(r)}</div><div class="row2">${h([r.who, ...agOf(r).with].join(" \xB7 "))}</div></div>`).join("")}</div>` : "";
     const weakList = weak.length ? fold("mweak", `Not worth copying now \xB7 ${weak.length}`, `<div class="group">${weak.map((r) => `<div><b>${h(disp(r.coin))} ${h(r.side)}</b> <span class="row2">${h(r.who)} \xB7 ${!r.rate.ok ? h(r.rate.why) : `${(copyTiming(r) || { word: "" }).word.toLowerCase()} (${Math.abs(r.rate.drift).toFixed(1)}% ${r.rate.drift > 0 ? "behind him" : "better than him"})${r.rate.withTrend === false ? ", against the daily trend" : ""}`}</span></div>`).join("")}</div>`) : "";
     const roster = mt && mt.people ? `<div class="roster">${mt.people.map((p) => {
       const n = live.filter((r) => r.who === p.name).length;
