@@ -2866,6 +2866,33 @@ function setMentors(list) {
   return true;
 }
 var D2 = 864e5;
+var WATCH = [];
+function setWatch(list) {
+  const ok = (list || []).filter((m) => m && /^0x[0-9a-fA-F]{40}$/.test(m.addr) && typeof m.name === "string" && m.name.length <= 32).map((m) => ({ name: m.name, addr: m.addr }));
+  WATCH.splice(0, WATCH.length, ...ok.filter((w) => !MENTORS.some((m) => m.addr.toLowerCase() === w.addr.toLowerCase())));
+  return true;
+}
+async function readWatch(hl) {
+  const q = (b2) => hl.info(b2).catch(() => null), rows = [];
+  let read = 0;
+  for (let k = 0; k < WATCH.length; k += 3) {
+    await Promise.all(WATCH.slice(k, k + 3).map(async (w) => {
+      const [ch, chx, sp] = await Promise.all([q({ type: "clearinghouseState", user: w.addr }), q({ type: "clearinghouseState", user: w.addr, dex: "xyz" }), q({ type: "spotClearinghouseState", user: w.addr })]);
+      if (!ch || !ch.marginSummary) return;
+      read++;
+      const acct = [ch, chx].filter((c) => c && c.marginSummary).reduce((t, c) => t + Number(c.marginSummary.accountValue), 0) + (sp && sp.balances || []).filter((b2) => b2.coin === "USDC").reduce((t, b2) => t + Number(b2.total), 0);
+      for (const x of [...parsePositions(ch), ...parsePositions(chx && chx.marginSummary ? chx : null)]) if (Math.abs(x.pv) >= 0.02 * acct) rows.push({ who: w.name, coin: x.coin, side: x.szi > 0 ? "LONG" : "SHORT" });
+    }));
+  }
+  return { rows, read, of: WATCH.length, at: Date.now() };
+}
+function agreement(r, mentorRows = [], watchRows = []) {
+  const real = (x) => !x.small && !(x.acct > 0 && x.pv < 0.02 * x.acct);
+  const others = [...mentorRows.filter(real), ...watchRows].filter((x) => x.who !== r.who && x.coin === r.coin);
+  const names = (side) => [...new Set(others.filter((x) => x.side === side).map((x) => x.who))];
+  const w = names(r.side), a = names(r.side === "LONG" ? "SHORT" : "LONG");
+  return { with: w, against: a, agree: w.length >= 1 && w.length > a.length, warn: a.length > w.length };
+}
 function hisStop(orders, coin, side, mid) {
   const sl = orders.filter((o) => o.coin === coin && o.trig && o.tpx && !/take profit/i.test(o.type || "")).map((o) => o.tpx).filter((p) => side === "LONG" ? p < mid : p > mid);
   if (!sl.length) return null;
@@ -2987,6 +3014,7 @@ async function readMentors(hl, now = Date.now()) {
 }
 var copyable = (r) => !!(r.swing && !r.small && !r.stale && r.rate && r.rate.ok && r.rate.grade !== "weak" && r.openedAt);
 var copyKey = (r) => `${r.tag}:${r.coin}:${r.side}:${r.openedAt}`;
+var copyRisk = (r, ag) => ag && ag.warn ? 2 : ag && ag.agree || r.rate && r.rate.fade === true ? 3 : 2;
 function usualShare(fills, acct) {
   if (!(acct > 0)) return null;
   const peaks = [], open = {};
@@ -3003,14 +3031,15 @@ function usualShare(fills, acct) {
   const big2 = peaks.filter((v) => v >= 0.02 * acct).sort((a, b2) => a - b2);
   return big2.length >= 5 ? big2[Math.floor(big2.length / 2)] / acct : null;
 }
-function autoCopyPlan(r, { usual = null, base = 2, boost = 3 } = {}) {
+function autoCopyPlan(r, { usual = null, base = 2, boost = 3, agree = null } = {}) {
   if (!copyable(r)) return { go: false, why: "not a fresh copyable trade" };
+  if (agree && agree.warn) return { go: false, why: `more top traders against it (${agree.against.join(", ")}) than with it. Those copies lost on average` };
   const share = r.acct > 0 ? r.pv / r.acct : null;
   if (usual && share !== null && share >= 2 * usual) return { go: false, why: `he is ${(share / usual).toFixed(1)}x his usual size (those copies tested weaker)` };
-  const fade = r.rate.fade === true;
-  return { go: true, riskPct: fade ? boost : base, why: fade ? "fading the last 5 days (tested stronger)" : "standard copy" };
+  const fade = r.rate.fade === true, ag = !!(agree && agree.agree);
+  return { go: true, riskPct: fade || ag ? boost : base, why: ag ? `${agree.with.join(", ")} in it too (tested stronger)` : fade ? "fading the last 5 days (tested stronger)" : "standard copy" };
 }
-function copyAlerts(rows, state, now = Date.now(), round = (c, x) => x) {
+function copyAlerts(rows, state, now = Date.now(), round = (c, x) => x, watchRows = []) {
   state.alerted ||= {};
   const out = [];
   for (const r of rows || []) {
@@ -3018,11 +3047,15 @@ function copyAlerts(rows, state, now = Date.now(), round = (c, x) => x) {
     const key = copyKey(r);
     if (state.alerted[key]) continue;
     state.alerted[key] = now;
+    const ag = agreement(r, rows, watchRows), pct = copyRisk(r, ag), side = r.side.toLowerCase();
     const stop = round(r.coin, r.rate.stop), mins = Math.max(1, Math.round((now - r.openedAt) / 6e4));
     const exp = new Date(now + 36e5).toISOString().replace(/[-T:]/g, "").slice(0, 12);
-    const hash = `#copy-${r.coin}-${r.side}-${String(stop).replace(".", "p")}-${r.tag}-exp${exp}`;
+    const hash = `#copy-${r.coin}-${r.side}-${String(stop).replace(".", "p")}-${r.tag}-r${pct}-exp${exp}`;
     const usd = r.pv >= 1e6 ? "$" + (r.pv / 1e6).toFixed(1) + "M" : "$" + Math.round(r.pv / 1e3) + "K";
-    out.push({ key, hash, text: `COPY: ${r.who} opened ${r.coin.replace(/^xyz:/, "")} ${r.side} ~${usd} at ${r.entry}, ${mins < 120 ? mins + " min" : Math.round(mins / 60) + " h"} ago (now ${r.mid}). Stop ${stop}${r.rate.ownStop ? " (his isn't visible)" : " (his)"}. Tap to copy at 5%, out when he's out.` });
+    const line = ag.warn ? `
+CAREFUL: ${ag.against.join(", ")} ${ag.against.length > 1 ? "are" : "is"} on the other side. Copies like this lost on average. Auto-copy skips it.` : ag.agree ? `
+MENTORS AGREE: ${ag.with.join(", ")} ${ag.with.length > 1 ? "are" : "is"} ${side} too. Tested stronger, so 3% risk.` : "";
+    out.push({ key, hash, text: `COPY: ${r.who} opened ${r.coin.replace(/^xyz:/, "")} ${r.side} ~${usd} at ${r.entry}, ${mins < 120 ? mins + " min" : Math.round(mins / 60) + " h"} ago (now ${r.mid}). Stop ${stop}${r.rate.ownStop ? " (his isn't visible)" : " (his)"}. Tap to copy at ${pct}%, out when he's out.${line}` });
   }
   for (const k of Object.keys(state.alerted)) if (now - state.alerted[k] > 7 * D2) delete state.alerted[k];
   return out;
@@ -3223,6 +3256,7 @@ async function loadList() {
     const app = process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/";
     const j = await (await fetch(app + "mentors.json?x=" + Date.now(), { signal: AbortSignal.timeout(8e3) })).json();
     if (setMentors(j.mentors)) {
+      setWatch(j.watch);
       try {
         writeFileSync(listFile(), JSON.stringify(j, null, 1));
       } catch {
@@ -3234,7 +3268,10 @@ async function loadList() {
   try {
     if (existsSync(listFile())) {
       const j = JSON.parse(readFileSync(listFile(), "utf8"));
-      if (setMentors(j.mentors)) return j;
+      if (setMentors(j.mentors)) {
+        setWatch(j.watch);
+        return j;
+      }
     }
   } catch {
   }
@@ -3547,7 +3584,7 @@ async function main() {
     return;
   }
   const AUTO = process.env.AUTO_ENTRY === "1";
-  const [mentors, scan, fills] = await Promise.all([readMentors(hl).catch(() => null), liveScan(hl).catch(() => null), hl.fills(now - 14 * DAY).catch(() => null)]);
+  const [mentors, scan, fills, watch] = await Promise.all([readMentors(hl).catch(() => null), liveScan(hl).catch(() => null), hl.fills(now - 14 * DAY).catch(() => null), readWatch(hl).catch(() => ({ rows: [], read: 0, of: 0 }))]);
   const rows = mentors ? mentors.rows : [], mentorsRead = !!mentors && mentors.people.every((p) => !p.error);
   const tags = entryTags(fills), disc = trackDisc(state, snap.positions, snap.orders);
   trackCopies(state, snap.positions, rows, mentorsRead, tags);
@@ -3573,7 +3610,7 @@ async function main() {
   const hands = trackHands(state, snap.positions, snap.orders, tags, stopFor, !!fills);
   const acts = decide2(recs, { state, now, positions: snap.positions, hands });
   const report = [], quiet = [];
-  const alerts = mentors ? copyAlerts(rows, state, now, (c, x) => Number(roundPrice(x, hl.assets[c] ? hl.assets[c].szDecimals : 2))) : [];
+  const alerts = mentors ? copyAlerts(rows, state, now, (c, x) => Number(roundPrice(x, hl.assets[c] ? hl.assets[c].szDecimals : 2)), watch.rows) : [];
   for (const a of alerts) report.push(a.text);
   const tix = scan ? ticketAlerts(scan.items, snap.positions, state, now) : [];
   for (const t of tix) report.unshift(t.text);
@@ -3627,7 +3664,7 @@ async function main() {
       }
       const m = MENTORS.find((x) => x.tag === r.tag);
       const usual = m ? usualShare(await hl.info({ type: "userFillsByTime", user: m.addr, startTime: now - 60 * DAY, aggregateByTime: true }).catch(() => []), r.acct) : null;
-      const d = autoCopyPlan(r, { usual });
+      const d = autoCopyPlan(r, { usual, agree: agreement(r, rows, watch.rows) });
       if (!d.go) {
         say("skipped, " + d.why);
         continue;
