@@ -3112,7 +3112,11 @@ function scoreWallet({ fills, candles, equity, now = Date.now(), days = 120, rea
     if (typeof r2 === "number") rs.push([t.open, r2]);
   }
   const mid = now - days * 864e5 / 2, r = rs.map((x) => x[1]), a = rs.filter((x) => x[0] < mid).map((x) => x[1]), b2 = rs.filter((x) => x[0] >= mid).map((x) => x[1]);
+  const top = Object.entries(tr.reduce((m, t) => (m[t.coin] = (m[t.coin] || 0) + 1, m), {})).sort((x, y) => y[1] - x[1])[0];
   return {
+    shortShare: tr.length ? tr.filter((t) => t.dir < 0).length / tr.length : null,
+    stockShare: tr.length ? tr.filter((t) => t.coin.startsWith("xyz:")).length / tr.length : null,
+    top: top ? top[0] : null,
     trades: tr.length,
     perwk: tr.length / wk,
     hold: median(holds),
@@ -3179,6 +3183,17 @@ function tagFor(addr, mentors) {
     if (!mentors.some((m) => m.tag === t)) return t;
   }
   return "T" + addr.slice(-5).toUpperCase();
+}
+function nickname(s, taken = []) {
+  if (!s) return null;
+  const bias = s.shortShare >= 0.75 ? "Bear" : s.shortShare !== null && s.shortShare <= 0.25 ? "Bull" : "Swinger";
+  const top = String(s.top || "").replace(/^xyz:/, "");
+  const market = s.stockShare >= 0.6 ? /^(XYZ100|SP500|SPY|QQQ)$/.test(top) ? "Index" : "Stock" : /^(BTC|ETH|SOL|HYPE)$/.test(top) ? top : "Alt";
+  const speed = s.hold !== null && s.hold < 12 ? "Quick" : s.hold !== null && s.hold > 168 ? "Slow" : "";
+  const base = [speed, market, bias].filter(Boolean).join(" ");
+  let name = base;
+  for (let k = 2; taken.includes(name); k++) name = `${base} ${k}`;
+  return name;
 }
 
 // bot/audit.js
@@ -3281,7 +3296,11 @@ async function runAudit({ state = {}, now = Date.now(), tell = async () => {
   const watchIn = [...(list.watch || []).map((w) => ({ ...w, name: w.name || names[w.addr.toLowerCase()] }))];
   const held = new Set(Object.values(state.copies || {}).map((c) => (list.mentors.find((m) => m.name === c.mentor) || {}).tag).filter(Boolean));
   const res = decide({ mentors: list.mentors, watch: watchIn }, graded, { held });
-  for (const w of res.watch) if (!w.name && names[w.addr]) w.name = names[w.addr];
+  const taken = [...res.mentors.map((m) => m.name), ...res.watch.map((w) => w.name).filter(Boolean)];
+  for (const w of res.watch) if (!w.name) {
+    w.name = names[w.addr] || nickname(notes[w.addr]?.score, taken);
+    if (w.name) taken.push(w.name);
+  }
   const file = { updated: new Date(now).toISOString(), mentors: res.mentors, watch: res.watch, log: [...list.log || [], ...res.changes.length ? [{ t: now, changes: res.changes }] : []].slice(-30) };
   writeFileSync(out, JSON.stringify(file, null, 1));
   setMentors(file.mentors);
@@ -3363,7 +3382,7 @@ function decide2(recs, { state, now, positions, hands = /* @__PURE__ */ new Set(
     const p = positions.find((x) => x.coin === coin);
     if (!p || (p.szi > 0 ? "LONG" : "SHORT") !== c.side) continue;
     if (c.gone && !done.has(coin)) {
-      acts.push(hands.has(coin) ? { coin, do: "note", why: `${c.mentor} closed his ${c.side.toLowerCase()}`, yours: true } : { coin, do: "close", why: `${c.mentor} closed his ${c.side.toLowerCase()}` });
+      acts.push(hands.has(coin) ? { coin, do: "note", why: `${c.mentor} closed his ${c.side.toLowerCase()}`, yours: true, exit: true } : { coin, do: "close", why: `${c.mentor} closed his ${c.side.toLowerCase()}`, exit: true });
       done.add(coin);
     }
   }
@@ -3433,7 +3452,22 @@ function trackCopies(state, positions, mentorRows, mentorsRead, fillTags = {}) {
     if (k.kind === "COPY" && k.mentor && !state.copies[p.coin]) state.copies[p.coin] = { side: side(p), mentor: k.mentor, since: Date.now(), gone: false };
   }
   if (!mentorsRead) return;
-  for (const [coin, c] of Object.entries(state.copies)) c.gone = !mentorRows.some((r) => r.coin === coin && r.side === c.side && r.who === c.mentor);
+  for (const [coin, c] of Object.entries(state.copies)) {
+    c.gone = !mentorRows.some((r) => r.coin === coin && r.side === c.side && r.who === c.mentor);
+    if (!c.gone) delete c.told;
+  }
+}
+function exitNotes(acts, state, live, now) {
+  const out = [];
+  for (const a of acts) {
+    const c = a.exit && state.copies[a.coin];
+    if (!c || c.told) continue;
+    if (live && a.do === "close") continue;
+    const coin = a.coin.replace(/^xyz:/, "");
+    out.push(`MENTOR OUT ${coin}: ${a.why}. Your copy is still open. ${a.do === "close" ? "Close it in the app, or keep it on purpose." : "You changed this one, so it is your call."}`);
+    c.told = now;
+  }
+  return out;
 }
 function trackDisc(state, positions, orders) {
   state.disc ||= {};
@@ -3543,6 +3577,7 @@ async function main() {
   for (const a of alerts) report.push(a.text);
   const tix = scan ? ticketAlerts(scan.items, snap.positions, state, now) : [];
   for (const t of tix) report.unshift(t.text);
+  for (const t of exitNotes(acts, state, LIVE, now)) report.unshift(t);
   for (const a of acts) {
     snap = await hl.snapshot();
     if (a.do === "note") {
@@ -3664,7 +3699,7 @@ async function main() {
   console.log(`${new Date(now).toISOString()} ${LIVE ? "LIVE" : "DRY RUN"} \xB7 ${snap.positions.length} positions \xB7 ${[...report, ...quiet].join(" | ") || "nothing to do"}`);
   const msg = report.join("\n"), pkey = pushKey(msg);
   if (report.length && (process.env.NTFY_TOPIC || process.env.BARK_KEY || process.env.TELEGRAM_CHAT) && (pkey !== state.lastPushKey || now - (state.lastPushAt || 0) > 6 * 36e5)) {
-    const app = process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/", title = tix.length ? "Scanner ticket" : alerts.length ? "Mentor copy" : "Trade manager", fresh = app + (app.includes("?") ? "&" : "?") + "t=" + now, click = tix.length ? fresh + "#ticket" : alerts.length ? fresh + alerts[0].hash : fresh;
+    const app = process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/", out1 = report.some((x) => x.startsWith("MENTOR OUT")), title = out1 ? "Mentor out" : tix.length ? "Scanner ticket" : alerts.length ? "Mentor copy" : "Trade manager", fresh = app + (app.includes("?") ? "&" : "?") + "t=" + now, click = out1 ? fresh + "#manage" : tix.length ? fresh + "#ticket" : alerts.length ? fresh + alerts[0].hash : fresh;
     if (process.env.NTFY_TOPIC) await fetch("https://ntfy.sh/" + process.env.NTFY_TOPIC, { method: "POST", body: msg, headers: { Title: title, Click: click, Priority: "high" } }).catch(() => {
     });
     if (process.env.BARK_KEY) await fetch("https://api.day.app/" + process.env.BARK_KEY, {
@@ -3677,7 +3712,7 @@ async function main() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT, text: `${title}
-${msg}`, disable_web_page_preview: true, reply_markup: { inline_keyboard: [[{ text: tix.length ? "Open the ticket" : alerts.length ? "Open the copy" : "Open the app", url: click }]] } })
+${msg}`, disable_web_page_preview: true, reply_markup: { inline_keyboard: [[{ text: out1 ? "Open Manage" : tix.length ? "Open the ticket" : alerts.length ? "Open the copy" : "Open the app", url: click }]] } })
     }).catch(() => {
     });
     state.lastPush = msg;
@@ -3695,6 +3730,18 @@ async function tg(text) {
     body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT, text, disable_web_page_preview: true, reply_markup: { inline_keyboard: [[{ text: "Open the app", url: app + "?t=" + Date.now() + "#ticket" }]] } })
   }).catch(() => {
   });
+}
+async function errorAlert(msg) {
+  try {
+    loadEnv();
+    const f = "./manager-error.json", now = Date.now(), k = msg.replace(/[0-9.]+/g, "#").slice(0, 120);
+    const last = existsSync2(f) ? JSON.parse(readFileSync2(f, "utf8")) : {};
+    if (last.k === k && now - last.at < 6 * 36e5) return;
+    writeFileSync2(f, JSON.stringify({ k, at: now }));
+    await tg(`Trade manager error: ${msg.slice(0, 200)}
+Nothing was done this run. It tries again every 5 minutes.`);
+  } catch {
+  }
 }
 async function auditMain() {
   loadEnv();
@@ -3718,8 +3765,9 @@ if (/manager\.m?js$/.test(process.argv[1] || "") && process.argv[2] === "reset")
   console.log("Peak reset. Auto-entry back to normal risk.");
   process.exit(0);
 }
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("manager.mjs")) (process.argv[2] === "audit" ? auditMain() : main()).catch((e) => {
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("manager.mjs")) (process.argv[2] === "audit" ? auditMain() : main()).catch(async (e) => {
   console.error("manager error:", e.message || e);
+  await errorAlert(String(e.message || e));
   process.exit(1);
 });
 function pushKey(msg) {
@@ -3742,6 +3790,7 @@ function ticketAlerts(items, positions, state, now = Date.now()) {
 }
 export {
   decide2 as decide,
+  exitNotes,
   pickEntries,
   pushKey,
   recordPositions,
