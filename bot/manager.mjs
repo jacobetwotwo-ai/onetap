@@ -2943,6 +2943,39 @@ function rateCopy({ side, entry, mid, sl, daily, c4 = null, rule = null }) {
   const fade = sma5 === null ? null : side === "LONG" ? mid < sma5 : mid > sma5;
   return { ok: true, stop, ownStop: own, dist, drift, late, trend, withTrend, near, grade: grade2, fade };
 }
+function copyTiming(r, now = Date.now()) {
+  const g = r && r.rate;
+  if (!g || !g.ok || !Number.isFinite(g.drift) || !Number.isFinite(g.late)) return null;
+  const d = Math.abs(g.drift).toFixed(1), L2 = g.late.toFixed(1), hours = r.openedAt ? (now - r.openedAt) / 36e5 : null;
+  const age = hours === null ? " He opened it over a month ago." : hours > 24 ? ` He opened it ${Math.round(hours / 24)} days ago.` : "";
+  let key, word, text;
+  if (g.drift < 0) {
+    key = "early";
+    word = "Better price";
+    text = `He's ${d}% down on it, so you'd get in ${d}% better than he did.`;
+  } else if (g.late <= 0.25) {
+    key = "ontime";
+    word = "On time";
+    text = `Price is close to where he got in (${d}% away). You're on time.`;
+  } else if (g.late <= 0.5) {
+    key = "bit";
+    word = "A bit late";
+    text = `He's ${d}% up already. You'd start ${L2} of a stop behind him. Still fine.`;
+  } else if (g.late <= 1) {
+    key = "late";
+    word = "Late";
+    text = `He's ${d}% up already. You'd start ${L2} of a stop behind him, so less of the move is left for you.`;
+  } else if (g.late <= 1.5) {
+    key = "very";
+    word = "Very late";
+    text = `He's ${d}% up already, ${L2} stops ahead of you. Most of the easy move may be gone.`;
+  } else {
+    key = "too";
+    word = "Too late";
+    text = `He's ${d}% up already, ${L2} stops ahead. Copies this far behind did worse in our tests.`;
+  }
+  return { key, word, text, age: age.trim() || null };
+}
 function openTimes(fills) {
   const out = {};
   for (const f of fills || []) if (/^Open/.test(f.dir || "") && Number(f.startPosition) === 0) out[f.coin] = Math.max(out[f.coin] || 0, f.time);
@@ -3068,7 +3101,8 @@ function copyAlerts(rows, state, now = Date.now(), round = (c, x) => x, watchRow
     const line = ag.warn ? `
 CAREFUL: ${ag.against.join(", ")} ${ag.against.length > 1 ? "are" : "is"} on the other side. Copies like this lost on average. Auto-copy skips it.` : ag.agree ? `
 MENTORS AGREE: ${ag.with.join(", ")} ${ag.with.length > 1 ? "are" : "is"} ${side} too. Tested stronger, so ${pct}% risk.` : "";
-    out.push({ key, hash, text: `COPY: ${r.who} opened ${r.coin.replace(/^xyz:/, "")} ${r.side} ~${usd} at ${r.entry}, ${mins < 120 ? mins + " min" : Math.round(mins / 60) + " h"} ago (now ${r.mid}). Stop ${stop}${r.rate.ownStop ? " (his isn't visible)" : " (his)"}. Tap to copy at ${pct}%, out when he's out.${line}` });
+    const tm = copyTiming(r, now);
+    out.push({ key, hash, text: `COPY${tm ? " (" + tm.word.toUpperCase() + ")" : ""}: ${r.who} opened ${r.coin.replace(/^xyz:/, "")} ${r.side} ~${usd} at ${r.entry}, ${mins < 120 ? mins + " min" : Math.round(mins / 60) + " h"} ago (now ${r.mid}). Stop ${stop}${r.rate.ownStop ? " (his isn't visible)" : " (his)"}. Tap to copy at ${pct}%, out when he's out.${line}` });
   }
   for (const k of Object.keys(state.alerted)) if (now - state.alerted[k] > 7 * D2) delete state.alerted[k];
   return out;
