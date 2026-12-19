@@ -376,6 +376,11 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
 .whyb.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
 #why-note{width:100%;box-sizing:border-box;margin:2px 0 10px}
 
+.links{display:flex;justify-content:center;gap:28px;margin-top:2px}
+.links .link{width:auto}
+button.link.inline{width:auto;padding:4px 0;margin:0}
+.meta.row1{align-items:center}
+
 </style>
 </head>
 <body>
@@ -5118,7 +5123,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
         }
       } catch {
       }
-      const go2 = hash && !keyProblem() ? `<button class="primary ${x.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}Place ${x.side.toLowerCase()} now</button><button class="link" data-hash="${h(hash)}">Check it first</button>` : "";
+      const go2 = hash && !keyProblem() ? `<button class="primary ${x.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}Place ${x.side.toLowerCase()}</button><div class="links"><button class="link" data-hash="${h(hash)}">Check it first</button></div>` : "";
       return `<div class="card sys"><div class="sby"><span class="sk">${x.sys}</span><span>${x.sys === "BREAK" ? "4-hour structure break" : "20-day breakout"}</span></div><div class="row1"><span class="coin">${h(x.mkt === "KPEPE" ? "kPEPE" : x.mkt)} ${side(x.side)}</span></div><div class="row2">${sub}${old && x.sys === "BREAK" ? ` \xB7 <span class="bad">scan again first</span>` : ""}</div>${sized}${go2}</div>`;
     }).join("");
     const nm = (m) => m === "KPEPE" ? "kPEPE" : m;
@@ -5220,7 +5225,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.30.0";
+  var APP_V = "0.31.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -5464,19 +5469,18 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     return d;
   }
   function copyCard(r) {
-    const nope = `<button class="link" data-decline="${h(copyKey(r))}">Decline, hide it</button>`;
+    const nope = `<button class="link" data-decline="${h(copyKey(r))}">Decline</button>`;
     const A = S.hl && S.hl.assets[r.coin], g = r.rate;
     const head = `<div class="mby"><span class="av${r.tag.length > 2 ? " s" : ""}">${h(r.tag)}</span><span>${h(r.who)}</span><span class="mk">Copy</span></div><div class="row1"><span class="coin">${h(disp(r.coin))} ${sideChip(r.side)}</span>${g.ok ? `<span class="grade ${g.grade}">${{ good: "Good copy", ok: "Fair", weak: "Weak" }[g.grade]}</span>` : ""}</div>`;
-    const his = `<div class="row2">His size ${bigUsd(r.pv)} \xB7 in ${fmtN(r.entry)} \xB7 now ${r.mid ? fmtN(r.mid) : "?"}${r.openedAt ? " \xB7 opened " + ago(r.openedAt) : " \xB7 open over a month"}</div>`;
+    const his = `<div class="row2">His size ${bigUsd(r.pv)} \xB7 ${r.openedAt ? "opened " + ago(r.openedAt) : "open over a month"}</div>`;
     if (!g.ok) return `<div class="card ment">${head}${his}<div class="row2">${h(g.why)}</div></div>`;
     const dir = g.drift > 0 ? "worse" : "better";
-    const lines = `<div class="row2">You'd get in <b>${Math.abs(g.drift).toFixed(1)}% ${dir}</b> than him${g.late > 0 ? ` (${g.late.toFixed(1)}R late)` : ""} \xB7 ${g.withTrend === null ? "daily trend not read" : g.withTrend ? "with the daily trend" : "against the daily trend"}</div>
-    <div class="row2">Stop ${fmtN(Number(roundPrice(g.stop, A ? A.szDecimals : 2)))} \xB7 ${g.ownStop === "4h" ? "his stop isn't visible, so 2.5\xD7 the 4-hour range" : g.ownStop ? "his stop isn't visible, so 2\xD7 the daily range" : "his own stop"}</div>
-    <div class="row2">${r.tp ? `Target ${fmtN(Number(roundPrice(r.tp, A ? A.szDecimals : 2)))} \xB7 his own, pays ${r.tpR.toFixed(1)}\xD7 the risk` : r.hisTp ? `No target set: his nearest (${fmtN(r.hisTp)}) pays only ${r.tpR.toFixed(1)}\xD7 the risk` : "No target showing: you're out when he closes"}</div>`;
+    const lines = `<div class="row2">In ${fmtN(r.entry)} \u2192 now ${r.mid ? fmtN(r.mid) : "?"} \xB7 you get in <b>${Math.abs(g.drift).toFixed(1)}% ${dir}</b>${g.late > 0 ? ` (${g.late.toFixed(1)}R late)` : ""} \xB7 ${g.withTrend === null ? "trend not read" : g.withTrend ? "with the trend" : "against the trend"}</div>
+    <div class="row2">Stop ${fmtN(Number(roundPrice(g.stop, A ? A.szDecimals : 2)))} (${g.ownStop === "4h" ? "2.5\xD7 the 4H range" : g.ownStop ? "2\xD7 the daily range" : "his"}) \xB7 ${r.tp ? `target ${fmtN(Number(roundPrice(r.tp, A ? A.szDecimals : 2)))} (his, ${r.tpR.toFixed(1)}R)` : "out when he closes"}</div>`;
     const ag = agOf(r), with2 = ag.agree, pct2 = Math.min(S.cfg.risk, copyRisk(r, ag)), side = r.side.toLowerCase();
-    const agreeNote = with2 ? `<div class="note good"><div><b>${ag.with.length + 1} top traders agree</b>${h([r.who, ...ag.with].join(", "))} are all ${side} ${h(disp(r.coin))}. Copies like this tested stronger, so this one risks ${pct2}%.</div></div>` : "";
-    const clash = ag.warn ? `<div class="note bad"><div><b>Careful: more top traders are against this</b>${h(ag.against.join(", "))} ${ag.against.length > 1 ? "are" : "is"} on the other side. Copies like this lost on average. The server won't auto-copy it. Your call.</div></div>` : ag.against.length ? `<div class="note warn"><div>${h(ag.against.join(", "))} ${ag.against.length > 1 ? "are" : "is"} on the other side.</div></div>` : "";
-    if (!A || A.delisted) return `<div class="card ment">${head}${his}${lines}<div class="row2">Not tradable from this page.</div>${nope}</div>`;
+    const agreeNote = with2 ? `<div class="note good"><div>${h(ag.with.join(", "))} ${ag.with.length > 1 ? "are" : "is"} ${side} too. Tested stronger, so ${pct2}%.</div></div>` : "";
+    const clash = ag.warn ? `<div class="note bad"><div><b>More top traders are against it</b>${h(ag.against.join(", "))} ${ag.against.length > 1 ? "are" : "is"} on the other side. Copies like this lost on average, so ${pct2}% and no auto-copy. Your call.</div></div>` : ag.against.length ? `<div class="note warn"><div>${h(ag.against.join(", "))} ${ag.against.length > 1 ? "are" : "is"} on the other side.</div></div>` : "";
+    if (!A || A.delisted) return `<div class="card ment">${head}${his}${lines}<div class="row2">Not tradable from this page.</div><div class="links">${nope}</div></div>`;
     const held = S.snap && S.snap.positions.find((x) => x.coin === r.coin);
     if (held) {
       const hs = held.szi > 0 ? "LONG" : "SHORT";
@@ -5489,25 +5493,27 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     try {
       if (S.snap) {
         const pp = plan(S.hl, { kind: "manual", coin: r.coin, side: r.side, stop, price: null, riskPct: pct2, snap: S.snap });
-        sized = `<div class="row2">UNITS ${fmtN(pp.units)} \xB7 risk ${fmt$(pp.risk)} (${pct2}%) \xB7 ${pp.lev}x isolated \xB7 out when ${h(r.who)} closes</div>`;
+        sized = `<div class="row2">Risk ${fmt$(pp.risk)} (${pct2}%) \xB7 ${pp.lev}x isolated</div>`;
       }
     } catch {
     }
     const cool = coolOffUntil(S.fills);
-    if (doneToday()) return `<div class="card ment">${head}${his}${lines}${sized}<div class="row2">Done for today. Unlock on Home to copy.</div>${nope}</div>`;
-    const go2 = keyProblem() ? "" : `<button class="primary ${r.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}${ag.warn ? "Copy anyway" : "Copy " + side + " now"} \xB7 ${pct2}% \xB7 one tap</button><button class="link" data-hash="${h(hash)}">Check it first</button>`;
-    return `<div class="card ment${with2 ? " agree" : ag.warn ? " against" : ""}">${with2 ? `<div class="agree-tag">TOP TRADERS AGREE \xB7 ${ag.with.length + 1}</div>` : ag.warn ? `<div class="agree-tag against">MORE AGAINST THAN WITH</div>` : ""}${head}${his}${lines}${sized}${agreeNote}${clash}${go2}${nope}</div>`;
+    if (doneToday()) return `<div class="card ment">${head}${his}${lines}${sized}<div class="row2">Done for today. Unlock on Home to copy.</div><div class="links">${nope}</div></div>`;
+    const go2 = keyProblem() ? "" : `<button class="primary ${r.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}${ag.warn ? "Copy anyway" : "Copy " + side} \xB7 ${pct2}%</button>`;
+    return `<div class="card ment${with2 ? " agree" : ag.warn ? " against" : ""}">${with2 ? `<div class="agree-tag">TOP TRADERS AGREE \xB7 ${ag.with.length + 1}</div>` : ag.warn ? `<div class="agree-tag against">MORE AGAINST THAN WITH</div>` : ""}${head}${his}${lines}${sized}${agreeNote}${clash}${go2}<div class="links">${keyProblem() ? "" : `<button class="link" data-hash="${h(hash)}">Check it first</button>`}${nope}</div></div>`;
   }
   function vTrade() {
-    const busy = S.scanning, btn = `<button class="ghost" id="trade-now" ${busy ? "disabled" : ""}>${busy ? "Reading the markets\u2026" : "Check again"}</button>`;
+    const busy = S.scanning, btn = `<button class="link inline" id="trade-now" ${busy ? "disabled" : ""}>${busy ? "Reading\u2026" : "Refresh"}</button>`;
     if (!S.scan && !S.mentors) return `<h3>Best trades now</h3><div class="empty">${busy ? "Reading 18 markets and the mentors\u2026" : "Nothing read yet."}</div>${btn}`;
     const sc = S.scan, mt = S.mentors, parts = sc ? scanParts(sc) : null;
-    const when = `<div class="meta">Checked ${h(calTime(new Date(Math.min(sc ? sc.at : Infinity, mt ? mt.at : Infinity))))} Calgary \xB7 next scan ${h(calHM(nextScanAt()))}</div>`;
+    const when = `<div class="meta row1"><span>Checked ${h(calHM(new Date(Math.min(sc ? sc.at : Infinity, mt ? mt.at : Infinity)).getTime()))} \xB7 next scan ${h(calHM(nextScanAt()))}</span>${btn}</div>`;
     const nT = parts && parts.tickets ? (parts.tickets.match(/class="card sys"/g) || []).length : 0;
     const sys = parts && parts.tickets ? parts.tickets : `<div class="card quiet">Nothing clean right now. No setup, no trade.</div>`;
     const rows = mt ? mt.rows.filter((r) => !r.small) : [];
     const dec = declined(), isDec = (r) => !!dec[copyKey(r)], nAgree = (r) => agOf(r).agree ? agOf(r).with.length + 1 : 0;
-    const live = rows.filter((r) => r.rate.ok && r.rate.grade !== "weak" && !isDec(r)), weak = rows.filter((r) => !(r.rate.ok && r.rate.grade !== "weak") && !isDec(r)), said = rows.filter(isDec);
+    const inIt = (r) => S.snap && S.snap.positions.some((x) => x.coin === r.coin);
+    const holding = rows.filter((r) => r.rate.ok && r.rate.grade !== "weak" && !isDec(r) && inIt(r));
+    const live = rows.filter((r) => r.rate.ok && r.rate.grade !== "weak" && !isDec(r) && !inIt(r)), weak = rows.filter((r) => !(r.rate.ok && r.rate.grade !== "weak") && !isDec(r)), said = rows.filter(isDec);
     live.sort((p, q) => nAgree(q) - nAgree(p));
     const groups = [...new Map(rows.filter((r) => nAgree(r) >= 2).map((r) => [r.coin + r.side, r])).values()];
     const agreeStrip = groups.length ? `<div class="agree-strip"><div class="sec-k">Top traders agree</div>${groups.map((r) => `<div class="row1"><span class="coin">${h(disp(r.coin))} ${sideChip(r.side)}</span><span class="row2">${h([r.who, ...agOf(r).with].join(" \xB7 "))}</span></div>`).join("")}</div>` : "";
@@ -5516,7 +5522,11 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
       const n = live.filter((r) => r.who === p.name).length;
       return `<div class="rchip ${n ? "live" : ""}"><span class="av${p.tag.length > 2 ? " s" : ""}">${h(p.tag)}</span><span><b>${h(p.name)}</b><small>${p.error ? "not read" : n ? n + " to copy" : p.n ? "nothing fresh" : "flat"}</small></span></div>`;
     }).join("")}</div>` : "";
-    const copies = (live.length ? live.map(copyCard).join("") : `<div class="card quiet">${mt && mt.error ? "Mentors not read." : "No mentor trade worth copying right now. The server pushes you the moment one opens."}</div>`) + weakList + (said.length ? fold("mdec", `Declined \xB7 ${said.length}`, `<div class="group">${said.map((r) => `<div class="row1"><span><b>${h(disp(r.coin))} ${h(r.side)}</b> <span class="row2">${h(r.who)}</span></span><button class="link" data-undecline="${h(copyKey(r))}">Bring back</button></div>`).join("")}</div>`) : "");
+    const youHold = holding.length ? `<div class="card thin"><div class="sec-k">Already in</div>${holding.map((r) => {
+      const p = S.snap.positions.find((x) => x.coin === r.coin), mine = p.szi > 0 ? "LONG" : "SHORT";
+      return `<div class="row1"><span class="coin">${h(disp(r.coin))} ${sideChip(mine)}</span><span class="row2">${h(r.who)} ${mine === r.side ? "same side" : "is " + r.side.toLowerCase() + ", against you"}</span></div>`;
+    }).join("")}</div>` : "";
+    const copies = youHold + (live.length ? live.map(copyCard).join("") : `<div class="card quiet">${mt && mt.error ? "Mentors not read." : "No mentor trade worth copying right now. The server pushes you the moment one opens."}</div>`) + weakList + (said.length ? fold("mdec", `Declined \xB7 ${said.length}`, `<div class="group">${said.map((r) => `<div class="row1"><span><b>${h(disp(r.coin))} ${h(r.side)}</b> <span class="row2">${h(r.who)}</span></span><button class="link" data-undecline="${h(copyKey(r))}">Bring back</button></div>`).join("")}</div>`) : "");
     const sec = (cls, k, t, s, n) => `<div class="sec ${cls}"><div class="sec-k">${k}</div><div class="sec-row"><div class="sec-t">${t}</div><div class="sec-n">${n}</div></div><div class="sec-s">${s}</div></div>`;
     const scanner = sec("sys", "Scanner", "Tested systems", "BREAK and D20 \xB7 your rules \xB7 5% risk", nT ? nT + (nT === 1 ? " ticket" : " tickets") : "Quiet") + sys + (parts && parts.ready ? `<h3>Coming up</h3>${parts.ready}` : "");
     const audited = S.mentorAudit && S.mentorAudit.at ? ` \xB7 audited ${new Date(S.mentorAudit.at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Edmonton" })}, ${S.mentorAudit.watch} on watch` : " \xB7 audited weekly";
@@ -5524,7 +5534,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     const jump = `<div class="sw"><button class="swt sys" data-jump="sec-sys"><span>Scanner</span><b>${nT}</b><small>${nT === 1 ? "ticket" : "tickets"}</small></button><button class="swt ment" data-jump="sec-ment"><span>Mentors</span><b>${live.length}</b><small>${groups.length ? groups.length + " agree" : "to copy"}</small></button></div>`;
     const exits = parts && parts.exits ? `<h3>Exits</h3>${parts.exits}` : "";
     const how = fold("tradehow", "How this works", `<div class="card thin">Scanner tickets are your BREAK and D20 rules at 5% risk, the only trades here with a tested edge. Mentor copies follow traders whose records we checked. A copy uses his stop when he shows one, otherwise one set from the 4-hour or daily range. Copies risk 3%, or 4% when another mentor or watch-list trader is in the same trade (tested stronger). When more of them are against it, you get a warning, it drops to 2%, and the server won't auto-copy it. Copies close when he closes.</div><h3>How you level up</h3><div class="card thin">XP is for discipline only. System ticket placed +50 \xB7 breakeven, trail or a third off +20 \xB7 copy placed +15 \xB7 a patient pass when nothing's clean +5 \xB7 a day with every stop set +5 and your streak grows. Walking away on a red day +25. No XP for size or for trading more. Dry runs don't count.</div>`);
-    return { top: `${btn}${when}${jump}`, a: `${exits}<div id="sec-sys">${scanner}</div>`, b: `<div id="sec-ment">${mentors}</div>${how}<button class="link more" data-go="scan">See the full scan \u203A</button>`, stack: true };
+    return { top: `${when}${jump}`, a: `${exits}<div id="sec-sys">${scanner}</div>`, b: `<div id="sec-ment">${mentors}</div>${how}<button class="link more" data-go="scan">See the full scan \u203A</button>`, stack: true };
   }
   function scanWatch(sc) {
     const bw = sc.items.filter((x) => x.sys === "BREAK" && (x.kind === "watch" || x.kind === "old")).map((x) => `<div class="row1"><span><b>${h(x.mkt)}</b> ${h(x.side.toLowerCase())}</span><span class="row2">${x.kind === "watch" ? "breaks on a close " + (x.side === "LONG" ? "above " : "below ") + pshow(x.mkt, x.C) : "break used up"}</span></div>`).join("");
