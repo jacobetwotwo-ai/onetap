@@ -1,5 +1,5 @@
 // bot/manager.js
-import { readFileSync as readFileSync2, writeFileSync as writeFileSync2, appendFileSync, existsSync as existsSync2, statSync as statSync2 } from "node:fs";
+import { readFileSync as readFileSync2, writeFileSync as writeFileSync2, appendFileSync, existsSync as existsSync2, statSync as statSync2, unlinkSync } from "node:fs";
 
 // node_modules/@noble/hashes/utils.js
 function isBytes(a) {
@@ -3762,6 +3762,14 @@ async function main() {
   } catch {
   }
   writeFileSync2(STATE, JSON.stringify(state, null, 1));
+  if (existsSync2("./manager-error.json")) {
+    try {
+      const e = JSON.parse(readFileSync2("./manager-error.json", "utf8"));
+      unlinkSync("./manager-error.json");
+      if (e.alertedAt) await tg(`Trade manager is back to normal after about ${Math.max(1, Math.round((now - e.firstAt) / 6e4))} minutes.`);
+    } catch {
+    }
+  }
   log(STATE, { now, live: LIVE, positions: snap.positions.length, recs: recs.map((r) => `${r.level} ${r.coin || "account"}: ${r.title}`), actions: report, notes: quiet });
   console.log(`${new Date(now).toISOString()} ${LIVE ? "LIVE" : "DRY RUN"} \xB7 ${snap.positions.length} positions \xB7 ${[...report, ...quiet].join(" | ") || "nothing to do"}`);
   const msg = report.join("\n"), pkey = pushKey(msg);
@@ -3798,15 +3806,27 @@ async function tg(text) {
   }).catch(() => {
   });
 }
+function plainError(msg) {
+  const m = /\/(?:info|exchange) (\d{3})/.exec(msg || ""), code = m ? m[1] : null;
+  if (code && code[0] === "5" || /<!doctype|<html|timeout|timed out|ETIMEDOUT|ECONNRESET|ENOTFOUND|fetch failed|aborted/i.test(msg || "")) return { hl: true, text: `Hyperliquid isn't answering${code ? ` (error ${code})` : ""}. That's on their side, not yours.` };
+  if (code === "429") return { hl: true, text: "Hyperliquid is limiting how often the server can read. That's on their side." };
+  return { hl: false, text: String(msg || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").slice(0, 160) };
+}
 async function errorAlert(msg) {
   try {
     loadEnv();
-    const f = "./manager-error.json", now = Date.now(), k = msg.replace(/[0-9.]+/g, "#").slice(0, 120);
-    const last = existsSync2(f) ? JSON.parse(readFileSync2(f, "utf8")) : {};
-    if (last.k === k && now - last.at < 6 * 36e5) return;
-    writeFileSync2(f, JSON.stringify({ k, at: now }));
-    await tg(`Trade manager error: ${msg.slice(0, 200)}
-Nothing was done this run. It tries again every 5 minutes.`);
+    const f = "./manager-error.json", now = Date.now(), p = plainError(msg), k = p.text.replace(/[0-9.]+/g, "#").slice(0, 120);
+    const e = existsSync2(f) ? JSON.parse(readFileSync2(f, "utf8")) : {};
+    e.fails = (e.fails || 0) + 1;
+    e.firstAt ||= now;
+    const due = (!p.hl || e.fails >= 3) && !(e.alertedAt && e.k === k && now - e.alertedAt < 6 * 36e5);
+    if (due) {
+      e.k = k;
+      e.alertedAt = now;
+    }
+    writeFileSync2(f, JSON.stringify(e));
+    if (due) await tg(`Trade manager: ${p.text}
+Nothing is done while it lasts. Your stops sit on Hyperliquid, so they still protect you. It retries every minute and tells you when it's back.`);
   } catch {
   }
 }
@@ -3861,6 +3881,7 @@ export {
   decide2 as decide,
   exitNotes,
   pickEntries,
+  plainError,
   pushKey,
   recordPositions,
   ticketAlerts,
