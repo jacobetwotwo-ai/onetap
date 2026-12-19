@@ -313,6 +313,8 @@ button.danger.wide{width:100%;padding:13px;border-radius:12px;font-size:15.5px}
 .card.ment{border-left:3px solid var(--mentor)}
 .card.ment.agree{border:1px solid var(--accent);border-left:4px solid var(--accent);background:linear-gradient(var(--accent-soft),var(--accent-soft)),var(--panel)}
 .agree-tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--accent-ink);background:var(--accent);border-radius:6px;padding:2px 8px;margin-bottom:8px}
+.card.ment.against{border-left:4px solid var(--bad)}
+.agree-tag.against{background:var(--bad);color:#fff}
 .agree-strip{border:1px solid var(--accent);border-radius:14px;padding:10px 14px;margin:8px 0;background:var(--accent-soft)}
 .agree-strip .sec-k{color:var(--accent);margin-bottom:4px}
 .agree-strip .row1{padding:4px 0}
@@ -2707,7 +2709,8 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
         } else if (x.startsWith("exp")) {
           r2.exp = utc(x.slice(3));
           if (isNaN(r2.exp)) return null;
-        } else return null;
+        } else if (/^r[23]$/.test(x)) r2.risk = Number(x.slice(1));
+        else return null;
       }
       return r2;
     }
@@ -3343,6 +3346,33 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     return true;
   }
   var D2 = 864e5;
+  var WATCH = [];
+  function setWatch(list) {
+    const ok = (list || []).filter((m) => m && /^0x[0-9a-fA-F]{40}$/.test(m.addr) && typeof m.name === "string" && m.name.length <= 32).map((m) => ({ name: m.name, addr: m.addr }));
+    WATCH.splice(0, WATCH.length, ...ok.filter((w) => !MENTORS.some((m) => m.addr.toLowerCase() === w.addr.toLowerCase())));
+    return true;
+  }
+  async function readWatch(hl) {
+    const q = (b2) => hl.info(b2).catch(() => null), rows = [];
+    let read = 0;
+    for (let k = 0; k < WATCH.length; k += 3) {
+      await Promise.all(WATCH.slice(k, k + 3).map(async (w) => {
+        const [ch, chx, sp] = await Promise.all([q({ type: "clearinghouseState", user: w.addr }), q({ type: "clearinghouseState", user: w.addr, dex: "xyz" }), q({ type: "spotClearinghouseState", user: w.addr })]);
+        if (!ch || !ch.marginSummary) return;
+        read++;
+        const acct = [ch, chx].filter((c) => c && c.marginSummary).reduce((t, c) => t + Number(c.marginSummary.accountValue), 0) + (sp && sp.balances || []).filter((b2) => b2.coin === "USDC").reduce((t, b2) => t + Number(b2.total), 0);
+        for (const x of [...parsePositions(ch), ...parsePositions(chx && chx.marginSummary ? chx : null)]) if (Math.abs(x.pv) >= 0.02 * acct) rows.push({ who: w.name, coin: x.coin, side: x.szi > 0 ? "LONG" : "SHORT" });
+      }));
+    }
+    return { rows, read, of: WATCH.length, at: Date.now() };
+  }
+  function agreement(r, mentorRows = [], watchRows = []) {
+    const real = (x) => !x.small && !(x.acct > 0 && x.pv < 0.02 * x.acct);
+    const others = [...mentorRows.filter(real), ...watchRows].filter((x) => x.who !== r.who && x.coin === r.coin);
+    const names = (side) => [...new Set(others.filter((x) => x.side === side).map((x) => x.who))];
+    const w = names(r.side), a = names(r.side === "LONG" ? "SHORT" : "LONG");
+    return { with: w, against: a, agree: w.length >= 1 && w.length > a.length, warn: a.length > w.length };
+  }
   function hisStop(orders, coin, side, mid) {
     const sl = orders.filter((o) => o.coin === coin && o.trig && o.tpx && !/take profit/i.test(o.type || "")).map((o) => o.tpx).filter((p) => side === "LONG" ? p < mid : p > mid);
     if (!sl.length) return null;
@@ -3463,6 +3493,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     return { at: now, people: people.map(({ name, tag, error, acct, positions }) => ({ name, tag, error: error || null, acct: acct || null, n: positions ? positions.length : 0 })), rows };
   }
   var copyKey = (r) => `${r.tag}:${r.coin}:${r.side}:${r.openedAt}`;
+  var copyRisk = (r, ag) => ag && ag.warn ? 2 : ag && ag.agree || r.rate && r.rate.fade === true ? 3 : 2;
 
   // src/coach.js
   var CAP_SYSTEM = 6.5;
@@ -4120,7 +4151,6 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     placed: store.get("placed", {})
   };
   var PLACED_TTL = 6 * 3600 * 1e3;
-  var COPY_RISK = 5;
   var pending = null;
   function log(kind, text) {
     S.log.unshift({ t: (/* @__PURE__ */ new Date()).toISOString(), kind, text });
@@ -4223,7 +4253,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
           S.ticket = null;
           S.placedNote = `This ticket expired at ${calHM(t.exp)} Calgary. Wait for the next scan.`;
         } else {
-          S.ticket = { kind: t.t, coin: t.coin || MARKETS[t.m], side: t.s, stop: t.stop, price: t.p, exp: t.exp, copy: t.copy || null, target: t.tp || null, riskPct: t.copy ? Math.min(S.cfg.risk, COPY_RISK) : null, ready: t.ready ? { ...t.ready, state: "watch" } : null };
+          S.ticket = { kind: t.t, coin: t.coin || MARKETS[t.m], side: t.s, stop: t.stop, price: t.p, exp: t.exp, copy: t.copy || null, target: t.tp || null, riskPct: t.copy ? Math.min(S.cfg.risk, t.risk || 2) : null, ready: t.ready ? { ...t.ready, state: "watch" } : null };
           if (S.ticket.ready) watchClose();
         }
       }
@@ -5189,7 +5219,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.28.0";
+  var APP_V = "0.29.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -5391,6 +5421,11 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
       const [r, mt] = await Promise.all([
         liveScan(S.hl),
         readMentors(S.hl).catch((e) => ({ at: Date.now(), error: String(e.message || e), people: [], rows: [] })),
+        readWatch(S.hl).then((w) => {
+          S.watch = w;
+        }).catch(() => {
+          S.watch = null;
+        }),
         S.cfg.account ? S.hl.snapshot().then((sn) => {
           S.snap = sn;
           S.stale = false;
@@ -5421,10 +5456,7 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     const t = Date.now() - 15 * 6e4;
     return !S.scan || S.scan.at < t || !S.mentors || S.mentors.at < t;
   }
-  function agreeOf(r) {
-    const rows = S.mentors ? S.mentors.rows : [];
-    return [...new Set(rows.filter((x) => !x.small && x.coin === r.coin && x.side === r.side).map((x) => x.who))];
-  }
+  var agOf = (r) => agreement(r, S.mentors ? S.mentors.rows : [], S.watch ? S.watch.rows : []);
   function declined() {
     const d = store.get("declined", {}), now = Date.now();
     for (const k of Object.keys(d)) if (now - d[k] > 14 * 864e5) delete d[k];
@@ -5440,10 +5472,9 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     const lines = `<div class="row2">You'd get in <b>${Math.abs(g.drift).toFixed(1)}% ${dir}</b> than him${g.late > 0 ? ` (${g.late.toFixed(1)}R late)` : ""} \xB7 ${g.withTrend === null ? "daily trend not read" : g.withTrend ? "with the daily trend" : "against the daily trend"}</div>
     <div class="row2">Stop ${fmtN(Number(roundPrice(g.stop, A ? A.szDecimals : 2)))} \xB7 ${g.ownStop === "4h" ? "his stop isn't visible, so 2.5\xD7 the 4-hour range" : g.ownStop ? "his stop isn't visible, so 2\xD7 the daily range" : "his own stop"}</div>
     <div class="row2">${r.tp ? `Target ${fmtN(Number(roundPrice(r.tp, A ? A.szDecimals : 2)))} \xB7 his own, pays ${r.tpR.toFixed(1)}\xD7 the risk` : r.hisTp ? `No target set: his nearest (${fmtN(r.hisTp)}) pays only ${r.tpR.toFixed(1)}\xD7 the risk` : "No target showing: you're out when he closes"}</div>`;
-    const other = S.mentors && S.mentors.rows.find((x) => x.coin === r.coin && x.side !== r.side);
-    const agree = agreeOf(r), with2 = agree.length >= 2;
-    const agreeNote = with2 ? `<div class="note good"><div><b>${agree.length} mentors agree</b>${h(agree.join(" and "))} are all ${r.side.toLowerCase()} ${h(disp(r.coin))}.</div></div>` : "";
-    const clash = other ? `<div class="note warn"><div>${h(other.who)} is ${other.side.toLowerCase()} ${h(disp(r.coin))}. The mentors disagree here.</div></div>` : "";
+    const ag = agOf(r), with2 = ag.agree, pct2 = Math.min(S.cfg.risk, copyRisk(r, ag)), side = r.side.toLowerCase();
+    const agreeNote = with2 ? `<div class="note good"><div><b>${ag.with.length + 1} top traders agree</b>${h([r.who, ...ag.with].join(", "))} are all ${side} ${h(disp(r.coin))}. Copies like this tested stronger, so this one risks ${pct2}%.</div></div>` : "";
+    const clash = ag.warn ? `<div class="note bad"><div><b>Careful: more top traders are against this</b>${h(ag.against.join(", "))} ${ag.against.length > 1 ? "are" : "is"} on the other side. Copies like this lost on average. The server won't auto-copy it. Your call.</div></div>` : ag.against.length ? `<div class="note warn"><div>${h(ag.against.join(", "))} ${ag.against.length > 1 ? "are" : "is"} on the other side.</div></div>` : "";
     if (!A || A.delisted) return `<div class="card ment">${head}${his}${lines}<div class="row2">Not tradable from this page.</div>${nope}</div>`;
     const held = S.snap && S.snap.positions.find((x) => x.coin === r.coin);
     if (held) {
@@ -5452,19 +5483,19 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     }
     const stop = Number(roundPrice(g.stop, A.szDecimals));
     const tgt = r.tp ? Number(roundPrice(r.tp, A.szDecimals)) : null;
-    const hash = `#copy-${r.coin}-${r.side}-${String(stop).replace(".", "p")}-${r.tag}${tgt ? "-tp" + String(tgt).replace(".", "p") : ""}-exp${utc12(Date.now() + 36e5)}`;
+    const hash = `#copy-${r.coin}-${r.side}-${String(stop).replace(".", "p")}-${r.tag}${tgt ? "-tp" + String(tgt).replace(".", "p") : ""}-r${pct2}-exp${utc12(Date.now() + 36e5)}`;
     let sized = "";
     try {
       if (S.snap) {
-        const pp = plan(S.hl, { kind: "manual", coin: r.coin, side: r.side, stop, price: null, riskPct: Math.min(S.cfg.risk, COPY_RISK), snap: S.snap });
-        sized = `<div class="row2">UNITS ${fmtN(pp.units)} \xB7 risk ${fmt$(pp.risk)} \xB7 ${pp.lev}x isolated \xB7 out when ${h(r.who)} closes</div>`;
+        const pp = plan(S.hl, { kind: "manual", coin: r.coin, side: r.side, stop, price: null, riskPct: pct2, snap: S.snap });
+        sized = `<div class="row2">UNITS ${fmtN(pp.units)} \xB7 risk ${fmt$(pp.risk)} (${pct2}%) \xB7 ${pp.lev}x isolated \xB7 out when ${h(r.who)} closes</div>`;
       }
     } catch {
     }
     const cool = coolOffUntil(S.fills);
     if (doneToday()) return `<div class="card ment">${head}${his}${lines}${sized}<div class="row2">Done for today. Unlock on Home to copy.</div>${nope}</div>`;
-    const go2 = keyProblem() ? "" : `<button class="primary ${r.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}Copy ${r.side.toLowerCase()} now \xB7 one tap</button><button class="link" data-hash="${h(hash)}">Check it first</button>`;
-    return `<div class="card ment${with2 ? " agree" : ""}">${with2 ? `<div class="agree-tag">MENTORS AGREE \xB7 ${agree.length}</div>` : ""}${head}${his}${lines}${sized}${agreeNote}${clash}${go2}${nope}</div>`;
+    const go2 = keyProblem() ? "" : `<button class="primary ${r.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}${ag.warn ? "Copy anyway" : "Copy " + side + " now"} \xB7 ${pct2}% \xB7 one tap</button><button class="link" data-hash="${h(hash)}">Check it first</button>`;
+    return `<div class="card ment${with2 ? " agree" : ag.warn ? " against" : ""}">${with2 ? `<div class="agree-tag">TOP TRADERS AGREE \xB7 ${ag.with.length + 1}</div>` : ag.warn ? `<div class="agree-tag against">MORE AGAINST THAN WITH</div>` : ""}${head}${his}${lines}${sized}${agreeNote}${clash}${go2}${nope}</div>`;
   }
   function vTrade() {
     const busy = S.scanning, btn = `<button class="ghost" id="trade-now" ${busy ? "disabled" : ""}>${busy ? "Reading the markets\u2026" : "Check again"}</button>`;
@@ -5474,11 +5505,11 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     const nT = parts && parts.tickets ? (parts.tickets.match(/class="card sys"/g) || []).length : 0;
     const sys = parts && parts.tickets ? parts.tickets : `<div class="card quiet">Nothing clean right now. No setup, no trade.</div>`;
     const rows = mt ? mt.rows.filter((r) => !r.small) : [];
-    const dec = declined(), isDec = (r) => !!dec[copyKey(r)], nAgree = (r) => agreeOf(r).length;
+    const dec = declined(), isDec = (r) => !!dec[copyKey(r)], nAgree = (r) => agOf(r).agree ? agOf(r).with.length + 1 : 0;
     const live = rows.filter((r) => r.rate.ok && r.rate.grade !== "weak" && !isDec(r)), weak = rows.filter((r) => !(r.rate.ok && r.rate.grade !== "weak") && !isDec(r)), said = rows.filter(isDec);
     live.sort((p, q) => nAgree(q) - nAgree(p));
     const groups = [...new Map(rows.filter((r) => nAgree(r) >= 2).map((r) => [r.coin + r.side, r])).values()];
-    const agreeStrip = groups.length ? `<div class="agree-strip"><div class="sec-k">Mentors agree</div>${groups.map((r) => `<div class="row1"><span class="coin">${h(disp(r.coin))} ${sideChip(r.side)}</span><span class="row2">${h(agreeOf(r).join(" \xB7 "))}</span></div>`).join("")}</div>` : "";
+    const agreeStrip = groups.length ? `<div class="agree-strip"><div class="sec-k">Top traders agree</div>${groups.map((r) => `<div class="row1"><span class="coin">${h(disp(r.coin))} ${sideChip(r.side)}</span><span class="row2">${h([r.who, ...agOf(r).with].join(" \xB7 "))}</span></div>`).join("")}</div>` : "";
     const weakList = weak.length ? fold("mweak", `Not worth copying now \xB7 ${weak.length}`, `<div class="group">${weak.map((r) => `<div><b>${h(disp(r.coin))} ${h(r.side)}</b> <span class="row2">${h(r.who)} \xB7 ${!r.rate.ok ? h(r.rate.why) : `${Math.abs(r.rate.drift).toFixed(1)}% ${r.rate.drift > 0 ? "worse" : "better"} than him${r.rate.late > 0 ? ", " + r.rate.late.toFixed(1) + "R late" : ""}${r.rate.withTrend === false ? ", against the daily trend" : ""}`}</span></div>`).join("")}</div>`) : "";
     const roster = mt && mt.people ? `<div class="roster">${mt.people.map((p) => {
       const n = live.filter((r) => r.who === p.name).length;
@@ -5488,10 +5519,10 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
     const sec = (cls, k, t, s, n) => `<div class="sec ${cls}"><div class="sec-k">${k}</div><div class="sec-row"><div class="sec-t">${t}</div><div class="sec-n">${n}</div></div><div class="sec-s">${s}</div></div>`;
     const scanner = sec("sys", "Scanner", "Tested systems", "BREAK and D20 \xB7 your rules \xB7 5% risk", nT ? nT + (nT === 1 ? " ticket" : " tickets") : "Quiet") + sys + (parts && parts.ready ? `<h3>Coming up</h3>${parts.ready}` : "");
     const audited = S.mentorAudit && S.mentorAudit.at ? ` \xB7 audited ${new Date(S.mentorAudit.at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Edmonton" })}, ${S.mentorAudit.watch} on watch` : " \xB7 audited weekly";
-    const mentors = sec("ment", "Mentors", "Copy trades", "Their trades, your stop \xB7 not a tested edge \xB7 5% cap" + audited, live.length ? live.length + " to copy" : "Watching " + (mt && mt.people ? mt.people.length : 0)) + agreeStrip + roster + (coolOffUntil(S.fills) && live.length ? `<div class="note warn"><div>Heads up: you took a loss in the last 24 hours. Cool-off runs until ${h(calTime(new Date(coolOffUntil(S.fills))))} Calgary. Your call.</div></div>` : "") + copies;
+    const mentors = sec("ment", "Mentors", "Copy trades", "Their trades, your stop \xB7 2% risk, 3% when top traders agree" + audited, live.length ? live.length + " to copy" : "Watching " + (mt && mt.people ? mt.people.length : 0)) + agreeStrip + roster + (coolOffUntil(S.fills) && live.length ? `<div class="note warn"><div>Heads up: you took a loss in the last 24 hours. Cool-off runs until ${h(calTime(new Date(coolOffUntil(S.fills))))} Calgary. Your call.</div></div>` : "") + copies;
     const jump = `<div class="sw"><button class="swt sys" data-jump="sec-sys"><span>Scanner</span><b>${nT}</b><small>${nT === 1 ? "ticket" : "tickets"}</small></button><button class="swt ment" data-jump="sec-ment"><span>Mentors</span><b>${live.length}</b><small>${groups.length ? groups.length + " agree" : "to copy"}</small></button></div>`;
     const exits = parts && parts.exits ? `<h3>Exits</h3>${parts.exits}` : "";
-    const how = fold("tradehow", "How this works", `<div class="card thin">Scanner tickets are your BREAK and D20 rules at 5% risk, the only trades here with a tested edge. Mentor copies follow traders whose records we checked. A copy uses his stop when he shows one, otherwise one set from the 4-hour or daily range. Copies risk 5% and close when he closes.</div><h3>How you level up</h3><div class="card thin">XP is for discipline only. System ticket placed +50 \xB7 breakeven, trail or a third off +20 \xB7 copy placed +15 \xB7 a patient pass when nothing's clean +5 \xB7 a day with every stop set +5 and your streak grows. Walking away on a red day +25. No XP for size or for trading more. Dry runs don't count.</div>`);
+    const how = fold("tradehow", "How this works", `<div class="card thin">Scanner tickets are your BREAK and D20 rules at 5% risk, the only trades here with a tested edge. Mentor copies follow traders whose records we checked. A copy uses his stop when he shows one, otherwise one set from the 4-hour or daily range. Copies risk 2%, or 3% when another mentor or watch-list trader is in the same trade (tested stronger). When more of them are against it, you get a warning and the server won't auto-copy it. Copies close when he closes.</div><h3>How you level up</h3><div class="card thin">XP is for discipline only. System ticket placed +50 \xB7 breakeven, trail or a third off +20 \xB7 copy placed +15 \xB7 a patient pass when nothing's clean +5 \xB7 a day with every stop set +5 and your streak grows. Walking away on a red day +25. No XP for size or for trading more. Dry runs don't count.</div>`);
     return { top: `${btn}${when}${jump}`, a: `${exits}<div id="sec-sys">${scanner}</div>`, b: `<div id="sec-ment">${mentors}</div>${how}<button class="link more" data-go="scan">See the full scan \u203A</button>`, stack: true };
   }
   function scanWatch(sc) {
@@ -6040,10 +6071,13 @@ button.ghost.alt-trail small{font:500 12px var(--body);color:var(--muted)}
   });
   function loadMentorList() {
     setMentors(store.get("mentorList", null));
+    setWatch(store.get("watchList", []));
     if (location.protocol !== "https:") return;
     fetch("mentors.json?x=" + Date.now(), { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((j) => {
       if (j && setMentors(j.mentors)) {
         store.set("mentorList", j.mentors);
+        setWatch(j.watch);
+        store.set("watchList", j.watch || []);
         S.mentorAudit = { at: j.updated, watch: (j.watch || []).length, log: (j.log || []).slice(-3) };
         if (!typing() && !S.busy) render();
       }
