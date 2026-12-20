@@ -2082,7 +2082,8 @@ function parseOrders(oo) {
     tpx: x.triggerPx ? Number(x.triggerPx) : null,
     type: x.orderType || null,
     tif: x.tif ?? null,
-    cloid: x.cloid || null
+    cloid: x.cloid || null,
+    ts: x.timestamp || null
   }));
 }
 var HL = class {
@@ -2610,6 +2611,11 @@ async function swingLevel(hl, coin, side) {
   }
   if (!sw) throw new Error("no 4H swing found");
   return { swing: sw.level, atr: atr2, stop: side === "LONG" ? sw.level - 0.2 * atr2 : sw.level + 0.2 * atr2, closed: sw.closed };
+}
+async function cancelOrders(hl, { coin, oids }, opts = {}) {
+  const out = [];
+  await cancelTolerant(hl, coin, oids, out, opts, `cancel ${oids.length}`);
+  return out;
 }
 
 // src/scan.js
@@ -3626,6 +3632,11 @@ function followStops(state, positions, rows, mentorsRead, stopFor, { equity, mid
   }
   return { acts, notes };
 }
+function staleCopyLimits(orders, now, maxH = 4) {
+  const by = {};
+  for (const o of orders || []) if (!o.ro && !o.trig && o.ts && now - o.ts > maxH * 36e5 && cloidTag(o.cloid) === "COPY") (by[o.coin] ||= []).push(o.oid);
+  return Object.entries(by).map(([coin, oids]) => ({ coin, oids }));
+}
 function exitNotes(acts, state, live, now) {
   const out = [];
   for (const a of acts) {
@@ -3803,6 +3814,14 @@ async function main() {
       (LIVE ? report : quiet).push(`${LIVE ? "" : "[dry] "}${a.coin.replace(/^xyz:/, "")}: ${a.why} \u2192 ${steps.map((s) => s.label).join(" / ")}`);
     } catch (e) {
       (LIVE ? report : quiet).push(`${a.coin.replace(/^xyz:/, "")}: ${a.why} \u2192 NOT DONE: ${String(e.message || e).slice(0, 160)}`);
+    }
+  }
+  for (const x of staleCopyLimits(snap.orders, now)) {
+    try {
+      await cancelOrders(hl, { coin: x.coin, oids: x.oids }, { dryRun: !LIVE });
+      (LIVE ? report : quiet).push(`${LIVE ? "" : "[dry] "}${x.coin.replace(/^xyz:/, "")}: copy limit didn't fill in 4 hours \u2192 cancelled`);
+    } catch (e) {
+      (LIVE ? report : quiet).push(`${x.coin.replace(/^xyz:/, "")}: copy limit cancel \u2192 NOT DONE: ${String(e.message || e).slice(0, 120)}`);
     }
   }
   if (AUTO && process.env.AUTO_COPY !== "0" && mentors && mentorsRead) {
@@ -4053,6 +4072,7 @@ export {
   plainError,
   pushKey,
   recordPositions,
+  staleCopyLimits,
   ticketAlerts,
   trackCopies,
   trackDisc,
