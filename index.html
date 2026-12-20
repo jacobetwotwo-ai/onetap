@@ -587,6 +587,16 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
 .rpick button{flex:1;min-height:40px;border-radius:12px;border:1px solid var(--line2);background:var(--panel2);color:var(--ink2);font:600 15px/1 var(--body);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 .rpick button small{font:600 9.5px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .rpick button.on{background:var(--ink);color:#000;border-color:var(--ink)}.rpick button.on small{color:#555}
+/* mini charts: 1H, 4H, 1D at a glance */
+.minis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 6px}
+.mini{position:relative;height:52px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;overflow:hidden;padding:0 3px}
+.mini svg{position:absolute;inset:0 3px;width:calc(100% - 6px);height:100%}
+.mini .tfk{position:absolute;left:6px;top:4px;font:700 9px/1 var(--body);letter-spacing:.1em;color:var(--muted)}
+.mini line.u,.mini rect.u{stroke:var(--long);fill:var(--long)}
+.mini line.d,.mini rect.d{stroke:var(--short);fill:var(--short)}
+.mini line.u,.mini line.d{stroke-width:.7;vector-effect:non-scaling-stroke}
+.mini .lv{stroke-width:1;vector-effect:non-scaling-stroke;stroke-dasharray:3 2;fill:none}
+.mini .lv.e{stroke:rgba(255,255,255,.55)}.mini .lv.s{stroke:var(--short)}
 
 </style>
 </head>
@@ -597,6 +607,42 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   var __defProp = Object.defineProperty;
   var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
+
+  // src/minis.js
+  var MINI_TF = [
+    { k: "1H", iv: "1h", n: 48, ms: 36e5, ttl: 12e4 },
+    { k: "4H", iv: "4h", n: 60, ms: 4 * 36e5, ttl: 3e5 },
+    { k: "1D", iv: "1d", n: 60, ms: 864e5, ttl: 9e5 }
+  ];
+  var f = (x) => Math.round(x * 10) / 10;
+  function miniSvg(candles, { entry = null, stop = null, w = 100, h: h2 = 48, label = "" } = {}) {
+    const c = (candles || []).map((x) => ({ o: +x.o, h: +x.h, l: +x.l, c: +x.c })).filter((x) => x.h > 0);
+    if (c.length < 3) return "";
+    let lo = Math.min(...c.map((x) => x.l)), hi = Math.max(...c.map((x) => x.h));
+    const span0 = hi - lo || hi * 0.01;
+    const lv = [];
+    for (const [v, cls] of [[entry, "e"], [stop, "s"]]) if (v > 0) {
+      if (v >= lo - 0.6 * span0 && v <= hi + 0.6 * span0) {
+        lo = Math.min(lo, v);
+        hi = Math.max(hi, v);
+        lv.push([v, cls, false]);
+      } else lv.push([v, cls, true]);
+    }
+    const pad = (hi - lo) * 0.06 || hi * 5e-3, top = 12, bot = h2 - 2, y = (v) => f(bot - (v - (lo - pad)) / (hi + 2 * pad - lo) * (bot - top));
+    const cw = w / c.length, bw = Math.max(0.8, cw * 0.62);
+    let s = `<svg viewBox="0 0 ${w} ${h2}" preserveAspectRatio="none" aria-hidden="true">`;
+    for (let i = 0; i < c.length; i++) {
+      const x = c[i], cx = f(i * cw + cw / 2), up = x.c >= x.o, cl = up ? "u" : "d";
+      s += `<line class="${cl}" x1="${cx}" x2="${cx}" y1="${y(x.h)}" y2="${y(x.l)}"/><rect class="${cl}" x="${f(cx - bw / 2)}" width="${f(bw)}" y="${Math.min(y(x.o), y(x.c))}" height="${Math.max(0.8, Math.abs(y(x.o) - y(x.c)))}"/>`;
+    }
+    for (const [v, cls, far] of lv) {
+      if (far) {
+        const yy = v > hi ? top : bot;
+        s += `<path class="lv ${cls}" d="M${w - 6} ${yy} L${w} ${yy}"/>`;
+      } else s += `<line class="lv ${cls}" x1="0" x2="${w}" y1="${y(v)}" y2="${y(v)}"/>`;
+    }
+    return s + `</svg><span class="tfk">${label}</span>`;
+  }
 
   // node_modules/@noble/hashes/utils.js
   function isBytes(a) {
@@ -1733,13 +1779,13 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       if (this.equals(G))
         return wNAF(n).p;
       let p = I;
-      let f = I;
+      let f2 = I;
       let d = this;
       for (let i = 0; safe ? i < 256 : n > 0n; i++) {
         if (n & 1n)
           p = p.add(d);
         else if (safe)
-          f = f.add(d);
+          f2 = f2.add(d);
         d = d.double();
         n >>= 1n;
       }
@@ -2041,7 +2087,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   var wNAF = (n) => {
     const comp = Gpows || (Gpows = precompute());
     let p = I;
-    let f = G;
+    let f2 = G;
     for (let w = 0; w < 33; w++) {
       let wbits = Number(n & 255n);
       n >>= 8n;
@@ -2054,14 +2100,14 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       const isOddW = w % 2 !== 0;
       const isNeg = wbits < 0;
       if (wbits === 0) {
-        f = f.add(ctneg(isOddW, comp[off]));
+        f2 = f2.add(ctneg(isOddW, comp[off]));
       } else {
         p = p.add(ctneg(isNeg, comp[offP]));
       }
     }
     if (n !== 0n)
       throw new Error("invalid wnaf");
-    return { p, f };
+    return { p, f: f2 };
   };
 
   // node_modules/@noble/hashes/hmac.js
@@ -2803,8 +2849,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     async fills(since) {
       const A = this.account;
       if (!A) throw new Error("main account address not set");
-      const f = await this.info({ type: "userFillsByTime", user: A, startTime: since, aggregateByTime: true });
-      return (Array.isArray(f) ? f : []).sort((a, b2) => a.time - b2.time);
+      const f2 = await this.info({ type: "userFillsByTime", user: A, startTime: since, aggregateByTime: true });
+      return (Array.isArray(f2) ? f2 : []).sort((a, b2) => a.time - b2.time);
     }
     async send(action, { dryRun = false } = {}) {
       if (!this.privKey) throw new Error("no API wallet key");
@@ -2852,8 +2898,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   var HEAT_CAP = 24;
   var LEV_CAP = 10;
   function roundSize(sz2, szDecimals) {
-    const f = 10 ** szDecimals;
-    return Math.floor(sz2 * f + 1e-9) / f;
+    const f2 = 10 ** szDecimals;
+    return Math.floor(sz2 * f2 + 1e-9) / f2;
   }
   function fmtSize(sz2, szDecimals) {
     return String(Number(roundSize(sz2, szDecimals).toFixed(szDecimals)));
@@ -2888,8 +2934,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return { r1: entry + d * R, r2: entry + 2 * d * R, third: roundSize(units / 3, szDecimals) };
   }
   function zonedParts(date, tz) {
-    const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour12: false, weekday: "short", hour: "2-digit", minute: "2-digit" });
-    const o = Object.fromEntries(f.formatToParts(date).filter((p) => p.type !== "literal").map((p) => [p.type, p.value]));
+    const f2 = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour12: false, weekday: "short", hour: "2-digit", minute: "2-digit" });
+    const o = Object.fromEntries(f2.formatToParts(date).filter((p) => p.type !== "literal").map((p) => [p.type, p.value]));
     return { wd: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(o.weekday), hm: Number(o.hour) % 24 + Number(o.minute) / 60 };
   }
   function isBlackout(date = /* @__PURE__ */ new Date()) {
@@ -3169,21 +3215,21 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     if (d1.ok) return d1;
     return cD ? { ...h4, whyD: d1.why } : h4;
   }
-  function trailWords(t, { side, f = String, usd = (x) => "$" + Math.round(x) }) {
+  function trailWords(t, { side, f: f2 = String, usd = (x) => "$" + Math.round(x) }) {
     const L2 = side === "LONG";
     const does = t.lock.usd >= 0 ? `Worst case becomes a win of about ${usd(t.lock.usd)}, before fees` : `Risk drops from ${t.lock.riskWasPct.toFixed(1)}% to ${t.lock.riskPct.toFixed(1)}% of the account`;
     if (t.src === "MENTOR") {
       const up = t.lock.riskPct > t.lock.riskWasPct + 0.05 ? `Risk goes from ${t.lock.riskWasPct.toFixed(1)}% to ${t.lock.riskPct.toFixed(1)}% of the account` : does;
       return {
-        title: `Match ${t.who}'s stop: ${f(t.from)} \u2192 ${f(t.stop)}`,
-        detail: `${t.moved ? `${t.who} moved his stop from ${f(t.moved)} to ${f(t.stop)}` : `${t.who}'s stop is at ${f(t.stop)}, ${t.wider ? "wider" : "tighter"} than yours`}.${t.wider ? " With yours tighter you can be stopped while he still holds." : ""} ${up}. Once it matches, the server moves your stop whenever he moves his.`,
+        title: `Match ${t.who}'s stop: ${f2(t.from)} \u2192 ${f2(t.stop)}`,
+        detail: `${t.moved ? `${t.who} moved his stop from ${f2(t.moved)} to ${f2(t.stop)}` : `${t.who}'s stop is at ${f2(t.stop)}, ${t.wider ? "wider" : "tighter"} than yours`}.${t.wider ? " With yours tighter you can be stopped while he still holds." : ""} ${up}. Once it matches, the server moves your stop whenever he moves his.`,
         sub: `${t.who}'s stop`
       };
     }
     const w = TF[t.src] || "4-hour";
     return {
-      title: `Trail the stop: ${f(t.from)} \u2192 ${f(t.stop)}`,
-      detail: `The ${w} made a ${L2 ? "higher low" : "lower high"} at ${f(t.swing)}, then closed ${L2 ? "above" : "below"} ${f(t.broke)}. ${does}.${t.pastMentor ? ` This is tighter than ${t.pastMentor.who}'s stop (${f(t.pastMentor.sl)}), so you could be stopped while he still holds.` : ""}`,
+      title: `Trail the stop: ${f2(t.from)} \u2192 ${f2(t.stop)}`,
+      detail: `The ${w} made a ${L2 ? "higher low" : "lower high"} at ${f2(t.swing)}, then closed ${L2 ? "above" : "below"} ${f2(t.broke)}. ${does}.${t.pastMentor ? ` This is tighter than ${t.pastMentor.who}'s stop (${f2(t.pastMentor.sl)}), so you could be stopped while he still holds.` : ""}`,
       sub: `behind the ${w} ${L2 ? "higher low" : "lower high"}`
     };
   }
@@ -3275,22 +3321,22 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       out.push({ label: "entry did not fill (IOC). Nothing was placed.", res: r, warn: true });
       return null;
     }
-    const f = e.filled;
-    const want = sz(hl, p.coin, p.units), got = sz(hl, p.coin, f.totalSz);
-    out.push({ label: `market entry filled ${got} at ${f.avgPx}`, res: r });
-    if (st.error) await ensureStop(hl, p.coin, p.side, p.stop, f.totalSz, out, opts, `stop child rejected (${st.error})`);
-    else if (got !== want) await ensureStop(hl, p.coin, p.side, p.stop, f.totalSz, out, opts, `partial fill ${got} of ${want}, the attached stop was dropped`);
-    else if (!st.resting && !st.filled && !/^waitingFor/i.test(st.other || "")) await ensureStop(hl, p.coin, p.side, p.stop, f.totalSz, out, opts, `stop child status unclear (${st.other || "unknown"})`);
+    const f2 = e.filled;
+    const want = sz(hl, p.coin, p.units), got = sz(hl, p.coin, f2.totalSz);
+    out.push({ label: `market entry filled ${got} at ${f2.avgPx}`, res: r });
+    if (st.error) await ensureStop(hl, p.coin, p.side, p.stop, f2.totalSz, out, opts, `stop child rejected (${st.error})`);
+    else if (got !== want) await ensureStop(hl, p.coin, p.side, p.stop, f2.totalSz, out, opts, `partial fill ${got} of ${want}, the attached stop was dropped`);
+    else if (!st.resting && !st.filled && !/^waitingFor/i.test(st.other || "")) await ensureStop(hl, p.coin, p.side, p.stop, f2.totalSz, out, opts, `stop child status unclear (${st.other || "unknown"})`);
     else out.push({ label: `stop ${px(hl, p.coin, p.stop)} attached`, ok: true });
-    return f;
+    return f2;
   }
   async function placeBreak(hl, p, opts = {}) {
     const out = [];
     await setLeverage(hl, p.coin, p.lev, p.snap, out, opts);
-    let f = await marketWithStop(hl, p, out, opts);
-    if (f === "dry") f = { avgPx: p.entry, totalSz: p.units, dry: true };
-    if (f) {
-      const lv = breakLevels({ entry: f.avgPx, stop: p.stop, units: f.totalSz, szDecimals: hl.asset(p.coin).szDecimals, side: p.side });
+    let f2 = await marketWithStop(hl, p, out, opts);
+    if (f2 === "dry") f2 = { avgPx: p.entry, totalSz: p.units, dry: true };
+    if (f2) {
+      const lv = breakLevels({ entry: f2.avgPx, stop: p.stop, units: f2.totalSz, szDecimals: hl.asset(p.coin).szDecimals, side: p.side });
       const third = orderWire({ assetId: hl.asset(p.coin).id, isBuy: p.side === "SHORT", px: px(hl, p.coin, lv.r2), sz: sz(hl, p.coin, lv.third), reduceOnly: true, type: { limit: { tif: "Gtc" } }, cloid: newCloid() });
       try {
         const r2 = await hl.send(orderAction([third], "na"), opts);
@@ -3300,7 +3346,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       } catch (e) {
         out.push({ label: "one third at +2R FAILED, place it by hand", error: String(e.message || e) });
       }
-      out.fill = f;
+      out.fill = f2;
       out.levels = lv;
     }
     return out;
@@ -3404,13 +3450,13 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     await cancelTolerant(hl, coin, tpOrders(snap, coin).map((o) => o.oid), out, opts, "old target cancelled");
     return out;
   }
-  async function attachTarget(hl, p, f, out, opts) {
-    const fillPx = Number(f.avgPx);
+  async function attachTarget(hl, p, f2, out, opts) {
+    const fillPx = Number(f2.avgPx);
     if (p.side === "LONG" ? p.target <= fillPx : p.target >= fillPx) {
       out.push({ label: `target ${px(hl, p.coin, p.target)} skipped: price is already past it`, warn: true });
       return;
     }
-    const tp = tpWire(hl, p.coin, p.side, p.target, f.totalSz);
+    const tp = tpWire(hl, p.coin, p.side, p.target, f2.totalSz);
     try {
       const r = await hl.send(orderAction([tp], "positionTpsl"), opts);
       const st = statusAt(r, 0);
@@ -3425,8 +3471,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const out = [];
     await setLeverage(hl, p.coin, p.lev, p.snap, out, opts);
     if (p.isMarket) {
-      const f = await marketWithStop(hl, p, out, opts);
-      if (p.target && f) await attachTarget(hl, p, f === "dry" ? { totalSz: p.units, avgPx: p.entry } : f, out, opts);
+      const f2 = await marketWithStop(hl, p, out, opts);
+      if (p.target && f2) await attachTarget(hl, p, f2 === "dry" ? { totalSz: p.units, avgPx: p.entry } : f2, out, opts);
       return out;
     }
     const q = { ...p, entry: p.entry };
@@ -3665,7 +3711,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   }
   function openTimes(fills) {
     const out = {};
-    for (const f of fills || []) if (/^Open/.test(f.dir || "") && Number(f.startPosition) === 0) out[f.coin] = Math.max(out[f.coin] || 0, f.time);
+    for (const f2 of fills || []) if (/^Open/.test(f2.dir || "") && Number(f2.startPosition) === 0) out[f2.coin] = Math.max(out[f2.coin] || 0, f2.time);
     return out;
   }
   async function readMentors(hl, now = Date.now()) {
@@ -3856,9 +3902,9 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   }
   function coolOffUntil(fills, now = Date.now(), hours = 24) {
     let last = null;
-    for (const f of fills || []) {
-      const pnl = Number(f.closedPnl || 0) - Number(f.fee || 0);
-      if (Number(f.closedPnl || 0) !== 0 && pnl < 0 && now - f.time < hours * 36e5) last = Math.max(last || 0, f.time);
+    for (const f2 of fills || []) {
+      const pnl = Number(f2.closedPnl || 0) - Number(f2.fee || 0);
+      if (Number(f2.closedPnl || 0) !== 0 && pnl < 0 && now - f2.time < hours * 36e5) last = Math.max(last || 0, f2.time);
     }
     return last ? last + hours * 36e5 : null;
   }
@@ -3920,7 +3966,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     if (!(dist > 0)) return { units: 0, why: "the add would sit past your stop" };
     const cur = Math.max(0, (entry - stop) * dir) * size, room = capPct / 100 * equity - cur;
     if (room <= 0) return { units: 0, why: `the trade is already at its ${capPct}% risk cap. Tighten the stop to make room` };
-    const f = 10 ** szDecimals, units = Math.floor(Math.min(size * maxFrac, room / dist) * f + 1e-9) / f;
+    const f2 = 10 ** szDecimals, units = Math.floor(Math.min(size * maxFrac, room / dist) * f2 + 1e-9) / f2;
     if (!(units > 0) || units * level < minUsd) return { units: 0, why: `only ${units > 0 ? "a few dollars" : "no room"} left under the ${capPct}% risk cap. Tighten the stop to make room` };
     return { units, riskAfterPct: (cur + units * dist) / equity * 100, capped: room / dist < size * maxFrac };
   }
@@ -4202,7 +4248,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   };
   function openedAt(fills, coin) {
     let t = null;
-    for (const f of fills || []) if (f.coin === coin && Number(f.startPosition) === 0 && /^Open/.test(f.dir || "")) t = Math.max(t || 0, f.time);
+    for (const f2 of fills || []) if (f2.coin === coin && Number(f2.startPosition) === 0 && /^Open/.test(f2.dir || "")) t = Math.max(t || 0, f2.time);
     return t;
   }
   function tradeHealth({ side, entry, mark, stop, c4, d, opened, kind, now = Date.now() }) {
@@ -4279,30 +4325,30 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   // src/stats.js
   function tradesFrom(fills) {
     const open = {}, out = [];
-    for (const f of [...fills || []].sort((a, b2) => a.time - b2.time)) {
-      const start2 = Number(f.startPosition), sz2 = Number(f.sz) * (f.side === "B" ? 1 : -1), end = start2 + sz2;
-      const fee = Number(f.fee || 0), pnl = Number(f.closedPnl || 0);
-      let t = open[f.coin];
-      if (!t && start2 === 0) t = open[f.coin] = { coin: f.coin, side: sz2 > 0 ? "LONG" : "SHORT", open: f.time, pnl: 0, fees: 0, size: 0, cloid: f.cloid || null };
+    for (const f2 of [...fills || []].sort((a, b2) => a.time - b2.time)) {
+      const start2 = Number(f2.startPosition), sz2 = Number(f2.sz) * (f2.side === "B" ? 1 : -1), end = start2 + sz2;
+      const fee = Number(f2.fee || 0), pnl = Number(f2.closedPnl || 0);
+      let t = open[f2.coin];
+      if (!t && start2 === 0) t = open[f2.coin] = { coin: f2.coin, side: sz2 > 0 ? "LONG" : "SHORT", open: f2.time, pnl: 0, fees: 0, size: 0, cloid: f2.cloid || null };
       if (!t) continue;
       t.pnl += pnl;
       t.fees += fee;
       t.size = Math.max(t.size, Math.abs(end));
       if (end === 0 || Math.sign(end) !== Math.sign(start2 || end)) {
-        t.close = f.time;
+        t.close = f2.time;
         t.net = t.pnl - t.fees;
         out.push(t);
-        delete open[f.coin];
-        if (end !== 0) open[f.coin] = { coin: f.coin, side: end > 0 ? "LONG" : "SHORT", open: f.time, pnl: 0, fees: 0, size: Math.abs(end), cloid: f.cloid || null };
+        delete open[f2.coin];
+        if (end !== 0) open[f2.coin] = { coin: f2.coin, side: end > 0 ? "LONG" : "SHORT", open: f2.time, pnl: 0, fees: 0, size: Math.abs(end), cloid: f2.cloid || null };
       }
     }
     return out;
   }
   function entryTags(fills) {
     const at = {}, out = {};
-    for (const f of fills || []) if (Number(f.startPosition) === 0 && /^Open/.test(f.dir || "") && (!at[f.coin] || f.time > at[f.coin])) {
-      at[f.coin] = f.time;
-      out[f.coin] = cloidTag(f.cloid);
+    for (const f2 of fills || []) if (Number(f2.startPosition) === 0 && /^Open/.test(f2.dir || "") && (!at[f2.coin] || f2.time > at[f2.coin])) {
+      at[f2.coin] = f2.time;
+      out[f2.coin] = cloidTag(f2.cloid);
     }
     for (const c in out) if (!out[c] || out[c] === "DISC") delete out[c];
     return out;
@@ -4583,6 +4629,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       }
     }
     bind();
+    fillMinis();
     if (S.autoPlace) {
       const pl = $("place");
       if (r !== "confirm" || S.result) S.autoPlace = null;
@@ -4624,9 +4671,9 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   var AFTER = {};
   var whyKey = (t) => t.coin + ":" + t.close;
   var exitPx = (t) => {
-    const f = (S.fills || []).filter((x) => x.coin === t.coin && x.time === t.close);
-    const q = f.reduce((s, x) => s + Number(x.sz), 0);
-    return q ? f.reduce((s, x) => s + Number(x.px) * Number(x.sz), 0) / q : null;
+    const f2 = (S.fills || []).filter((x) => x.coin === t.coin && x.time === t.close);
+    const q = f2.reduce((s, x) => s + Number(x.sz), 0);
+    return q ? f2.reduce((s, x) => s + Number(x.px) * Number(x.sz), 0) / q : null;
   };
   var signedUsd = (x) => (x < 0 ? "\u2212" : "+") + fmt$(Math.abs(x)).replace("$", "$");
   function exitCard() {
@@ -4707,6 +4754,47 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     ${t.share ? `<div class="row2">Your 3 worst days made <b>${t.share}%</b> of your losses in the last 30 days. Red days get bigger when you keep going.</div>` : `<div class="row2">Red days get bigger when you keep going. Stopping here is a win.</div>`}
     <div class="row2">${noStop ? `Set the ${noStop === 1 ? "missing stop" : noStop + " missing stops"} first, then step away.` : S.snap.positions.length ? "Every position has its stop. Nothing here needs you." : "You're flat. Nothing here needs you."}</div>
     <button class="primary calm-btn" data-done="1">Done for today \xB7 lock hand trades</button><button class="link" data-tiltok="1">I'm good, keep going</button></div>`;
+  }
+  var MINI = S.mini || (S.mini = {});
+  function minis(coin, side, lv = {}) {
+    if (!coin) return "";
+    const d = `${coin}|${lv.entry > 0 ? lv.entry : ""}|${lv.stop > 0 ? lv.stop : ""}`;
+    return `<div class="minis" data-mini="${h(d)}">${MINI_TF.map((t) => `<div class="mini" data-tf="${t.k}">${miniHtml(coin, t, lv)}</div>`).join("")}</div>`;
+  }
+  function miniHtml(coin, t, lv) {
+    const e = MINI[coin + "|" + t.iv];
+    return e && e.c ? miniSvg(e.c, { entry: lv.entry, stop: lv.stop, label: t.k }) : `<span class="tfk">${t.k}</span>`;
+  }
+  async function miniFetch(coin, t) {
+    const key = coin + "|" + t.iv, e = MINI[key] || (MINI[key] = {});
+    if (e.busy || e.at && Date.now() - e.at < t.ttl) return false;
+    e.busy = true;
+    try {
+      const now = Date.now(), body = { type: "candleSnapshot", req: { coin, interval: t.iv, startTime: now - t.n * t.ms, endTime: now } };
+      const c = S.hl ? await S.hl.info(body) : await (await fetch("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+      if (Array.isArray(c)) {
+        e.c = c.slice(-t.n);
+        e.at = Date.now();
+        return true;
+      }
+    } catch {
+    } finally {
+      e.busy = false;
+    }
+    return false;
+  }
+  function fillMinis() {
+    const els = [...document.querySelectorAll(".minis[data-mini]")];
+    const coins = [...new Set(els.map((x) => x.dataset.mini.split("|")[0]))];
+    for (const coin of coins) for (const t of MINI_TF) miniFetch(coin, t).then((got) => {
+      if (!got) return;
+      for (const el of document.querySelectorAll(".minis[data-mini]")) {
+        const [c, en, st] = el.dataset.mini.split("|");
+        if (c !== coin) continue;
+        const slot = el.querySelector(`[data-tf="${t.k}"]`);
+        if (slot) slot.innerHTML = miniHtml(coin, t, { entry: +en || null, stop: +st || null });
+      }
+    });
   }
   var cents = (t) => String(t).replace(/(\.\d+)$/, '<i class="cts">$1</i>');
   function equityBar() {
@@ -5060,25 +5148,25 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const s = S.snap;
     if (!s) return `<div class="empty">${h(noData())}</div>`;
     if (S.prefill) {
-      const f = S.prefill;
+      const f2 = S.prefill;
       S.prefill = null;
-      const has = s.positions.some((p) => p.coin === f.coin);
-      FOLDS["tools-" + f.coin] = true;
-      MOPEN = f.coin;
+      const has = s.positions.some((p) => p.coin === f2.coin);
+      FOLDS["tools-" + f2.coin] = true;
+      MOPEN = f2.coin;
       setTimeout(() => {
         if (!has) {
-          alertNote(`No ${disp(f.coin)} position is open.`);
+          alertNote(`No ${disp(f2.coin)} position is open.`);
           return;
         }
-        if (f.a === "stop") {
-          $("ms-" + f.coin).value = String(f.price);
-          alertNote(`Stop ${fmtN(f.price)} filled in. Tap Move stop twice.`);
+        if (f2.a === "stop") {
+          $("ms-" + f2.coin).value = String(f2.price);
+          alertNote(`Stop ${fmtN(f2.price)} filled in. Tap Move stop twice.`);
         }
-        if (f.a === "third") {
-          $("ct-" + f.coin).value = String(f.price);
-          alertNote(`Price ${fmtN(f.price)} filled in. Tap Close a third twice.`);
+        if (f2.a === "third") {
+          $("ct-" + f2.coin).value = String(f2.price);
+          alertNote(`Price ${fmtN(f2.price)} filled in. Tap Close a third twice.`);
         }
-        if (f.a === "close") alertNote(`Tap Close all ${disp(f.coin)} twice.`);
+        if (f2.a === "close") alertNote(`Tap Close all ${disp(f2.coin)} twice.`);
       }, 50);
     }
     if (!s.positions.length && !s.orders.length) return `<div class="empty">Nothing open. Your positions and orders show here.</div>`;
@@ -5094,17 +5182,17 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       open = (need || s.positions[0] || {}).coin || null;
     }
     const head = (p, sel, compact = false) => {
-      const side = p.szi > 0 ? "LONG" : "SHORT", st = stopFor(p.coin), risk = riskAt(p), f = flagOf(p);
+      const side = p.szi > 0 ? "LONG" : "SHORT", st = stopFor(p.coin), risk = riskAt(p), f2 = flagOf(p);
       const roe = p.lev && p.entry ? p.upnl / (Math.abs(p.szi) * p.entry / p.lev) * 100 : null;
       const roeTxt = roe === null ? (p.upnl >= 0 ? "+" : "\u2212") + fmt$(Math.abs(p.upnl)) : (roe >= 0 ? "+" : "\u2212") + Math.abs(roe).toFixed(1) + "%";
-      const flagTxt = `<span class="mflag ${f}">${f === "act" ? "Needs you" : f === "sug" ? "Suggestion" : "On plan"}</span>`;
+      const flagTxt = `<span class="mflag ${f2}">${f2 === "act" ? "Needs you" : f2 === "sug" ? "Suggestion" : "On plan"}</span>`;
       if (compact) return `<button class="mhead compact" data-mopen="${h(p.coin)}" aria-expanded="${sel}"><div class="mh1"><span class="coin">${h(disp(p.coin))}</span><span class="mroe ${p.upnl >= 0 ? "good" : "bad"}">${roeTxt}</span></div><div class="mh2">${sideChip(side)}${flagTxt}</div></button>`;
       return `<button class="mhead" data-mopen="${h(p.coin)}" aria-expanded="${sel}">
       <div class="mh1"><span class="coin">${h(disp(p.coin))} ${sideChip(side)}</span><span class="mroe ${p.upnl >= 0 ? "good" : "bad"}">${roe === null ? (p.upnl >= 0 ? "+" : "\u2212") + fmt$(Math.abs(p.upnl)) : (roe >= 0 ? "+" : "\u2212") + Math.abs(roe).toFixed(1) + "%"}</span></div>
-      <div class="mh2"><span>${p.upnl >= 0 ? "+" : "\u2212"}${fmt$(Math.abs(p.upnl))} \xB7 ${st !== null ? `risk ${(risk / s.equity * 100).toFixed(1)}%` : `<b class="bad">no stop</b>`}</span><span class="mflag ${f}">${f === "act" ? "Needs you" : f === "sug" ? "Suggestion" : "On plan"}</span></div>
+      <div class="mh2"><span>${p.upnl >= 0 ? "+" : "\u2212"}${fmt$(Math.abs(p.upnl))} \xB7 ${st !== null ? `risk ${(risk / s.equity * 100).toFixed(1)}%` : `<b class="bad">no stop</b>`}</span><span class="mflag ${f2}">${f2 === "act" ? "Needs you" : f2 === "sug" ? "Suggestion" : "On plan"}</span></div>
       ${structRow(p, side)}</button>`;
     };
-    const body = (p) => `<div class="mbody">${ladder(p)}${mcall(p, recs)}${trailBlock(p)}${remark(p)}${quickRow(p)}
+    const body = (p) => `<div class="mbody">${minis(p.coin, p.szi > 0 ? "LONG" : "SHORT", { entry: p.entry, stop: stopFor(p.coin) })}${ladder(p)}${mcall(p, recs)}${trailBlock(p)}${remark(p)}${quickRow(p)}
       ${fold("tools-" + p.coin, "More \xB7 trade read, scale in, edit, orders", `${healthBlock(p)}${scaleBlock(p)}
         <div class="acts"><input id="ms-${h(p.coin)}" inputmode="decimal" placeholder="New stop"><button data-act="stop" data-coin="${h(p.coin)}">Move stop</button></div>
         <div class="acts"><input id="tg-${h(p.coin)}" inputmode="decimal" placeholder="Target price"><button data-act="target" data-coin="${h(p.coin)}">Set target</button></div>
@@ -5383,7 +5471,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       } catch {
       }
       const go2 = hash && !keyProblem() ? `<button class="primary ${x.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}Place ${x.side.toLowerCase()}</button><div class="links"><button class="link" data-hash="${h(hash)}">Check it first</button></div>` : "";
-      return `<div class="card sys"><div class="sby"><span class="sk">${x.sys}</span><span>${x.sys === "BREAK" ? "4-hour structure break" : "20-day breakout"}</span></div><div class="row1"><span class="coin">${h(x.mkt === "KPEPE" ? "kPEPE" : x.mkt)} ${side(x.side)}</span></div><div class="row2">${sub}${old && x.sys === "BREAK" ? ` \xB7 <span class="bad">scan again first</span>` : ""}</div>${sized}${go2}</div>`;
+      return `<div class="card sys"><div class="sby"><span class="sk">${x.sys}</span><span>${x.sys === "BREAK" ? "4-hour structure break" : "20-day breakout"}</span></div><div class="row1"><span class="coin">${h(x.mkt === "KPEPE" ? "kPEPE" : x.mkt)} ${side(x.side)}</span></div><div class="row2">${sub}${old && x.sys === "BREAK" ? ` \xB7 <span class="bad">scan again first</span>` : ""}</div>${minis(MARKETS[x.mkt], x.side, { entry: x.P, stop: x.S })}${sized}${go2}</div>`;
     }).join("");
     const nm = (m) => m === "KPEPE" ? "kPEPE" : m;
     const dReady = it.filter((x) => x.sys === "D20" && x.kind === "watch" && x.toUp !== null && (x.toUp <= 0 || x.toDown <= 0) && !heldSide(x.mkt)).map((x) => {
@@ -5484,7 +5572,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.36.0";
+  var APP_V = "0.37.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -5697,8 +5785,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
           S.err = null;
         }).catch(() => {
         }) : null,
-        S.cfg.account ? S.hl.fills(Date.now() - 90 * 864e5).then((f) => {
-          S.fills = f;
+        S.cfg.account ? S.hl.fills(Date.now() - 90 * 864e5).then((f2) => {
+          S.fills = f2;
           S.fillsAt = Date.now();
         }).catch(() => {
         }) : null
@@ -5769,7 +5857,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const pick = keyProblem() || picks.length < 2 ? "" : `<div class="rpick" role="group" aria-label="Risk for this copy"><span>Risk</span>${picks.map((n) => `<button class="${n === pct2 ? "on" : ""}" data-cpick="${h(ck)}|${n}" aria-pressed="${n === pct2}">${n}%${n === plan0 ? "<small>plan</small>" : ""}</button>`).join("")}</div>`;
     const epick = keyProblem() || !limOk ? "" : `<div class="rpick" role="group" aria-label="How to enter"><span>Entry</span>${[["market", "Market now", !recLimit], ["limit", "Limit " + fmtN(lim), recLimit]].map(([k, lab, rec3]) => `<button class="${k === ent ? "on" : ""}" data-cent="${h(ck)}|${k}" aria-pressed="${k === ent}">${h(lab)}${rec3 ? "<small>best</small>" : ""}</button>`).join("")}</div>${ent === "limit" ? `<div class="row2">Waits at his entry. Cancels itself after 4 hours if it doesn't fill.</div>` : ""}`;
     const go2 = keyProblem() ? "" : `${epick}${pick}<button class="primary ${r.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}${ag.warn ? "Copy anyway" : "Copy " + side} \xB7 ${pct2}%${pct2 < plan0 ? " (light)" : ""}${ent === "limit" ? " \xB7 limit" : ""}</button>`;
-    return `<div class="card ment${with2 ? " agree" : ag.warn ? " against" : ""}" id="cc-${h(r.tag)}-${h(r.coin)}">${with2 ? `<div class="agree-tag">TOP TRADERS AGREE \xB7 ${ag.with.length + 1}</div>` : ag.warn ? `<div class="agree-tag against">MORE AGAINST THAN WITH</div>` : ""}${head}${his}${lines}${sized}${agreeNote}${clash}${go2}<div class="links">${keyProblem() ? "" : `<button class="link" data-hash="${h(hash)}">Check it first</button>`}${nope}</div></div>`;
+    return `<div class="card ment${with2 ? " agree" : ag.warn ? " against" : ""}" id="cc-${h(r.tag)}-${h(r.coin)}">${with2 ? `<div class="agree-tag">TOP TRADERS AGREE \xB7 ${ag.with.length + 1}</div>` : ag.warn ? `<div class="agree-tag against">MORE AGAINST THAN WITH</div>` : ""}${head}${his}${minis(r.coin, r.side, { entry: r.entry, stop })}${lines}${sized}${agreeNote}${clash}${go2}<div class="links">${keyProblem() ? "" : `<button class="link" data-hash="${h(hash)}">Check it first</button>`}${nope}</div></div>`;
   }
   function vTrade() {
     const busy = S.scanning, btn = `<button class="link inline" id="trade-now" ${busy ? "disabled" : ""}>${busy ? "Reading\u2026" : "Refresh"}</button>`;
