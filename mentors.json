@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-18T23:32:14Z",
+ "updated": "2026-12-20T23:25:27.511Z",
  "mentors": [
   {
    "name": "worldof100x",
@@ -38,11 +38,6 @@
    "name": "Alt Bear"
   },
   {
-   "addr": "0x47f5a6397b79deaaca5c456503e7c1a49357b942",
-   "passes": 0,
-   "name": "Slow Bear"
-  },
-  {
    "addr": "0x1ce8ed87b7b4cb60f0cc3664bf1fe216163ff55a",
    "passes": 0,
    "name": "Majors Bear"
@@ -76,11 +71,6 @@
    "addr": "0x4272d677491186372f275d0bdd103ec1fc5aa088",
    "passes": 0,
    "name": "Hardware Bull"
-  },
-  {
-   "addr": "0xab18e2c525025d7d447f9a5ac236ed0d85735ddc",
-   "passes": 0,
-   "name": "JadeCap"
   }
  ],
  "log": [
