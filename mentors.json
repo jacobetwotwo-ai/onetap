@@ -2,13 +2,6 @@
  "updated": "2026-12-18T23:32:14Z",
  "mentors": [
   {
-   "name": "JadeCap",
-   "tag": "JC",
-   "addr": "0xab18e2c525025d7d447f9a5ac236ed0d85735ddc",
-   "swing": false,
-   "fails": 0
-  },
-  {
    "name": "worldof100x",
    "tag": "100X",
    "addr": "0xeced0f0c7ba03f7e583b56104a42a54f2b8e6210",
@@ -83,6 +76,11 @@
    "addr": "0x4272d677491186372f275d0bdd103ec1fc5aa088",
    "passes": 0,
    "name": "Hardware Bull"
+  },
+  {
+   "addr": "0xab18e2c525025d7d447f9a5ac236ed0d85735ddc",
+   "passes": 0,
+   "name": "JadeCap"
   }
  ],
  "log": [
@@ -94,6 +92,10 @@
      "why": "added by Jacob after one passing audit (39 server-speed copies at +0.50R, t 2.8)"
     }
    ]
+  },
+  {
+   "at": "2026-12-20T19:19:53.005Z",
+   "note": "JadeCap moved to watch-only at Jacob's request (copies +0.10R over 50, account under $50K); worldof100x kept"
   }
  ]
 }
