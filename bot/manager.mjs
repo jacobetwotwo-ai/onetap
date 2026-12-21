@@ -2767,7 +2767,7 @@ var CAP_SYSTEM = 6.5;
 var CAP_COPY = 5;
 var CAP_DISC = 5;
 var CAP_OFF = 1;
-var HEAT = 24;
+var HEAT = 12;
 var D20_SAME_DIR = 2;
 var mkt = (coin) => Object.keys(MARKETS).find((k) => MARKETS[k] === coin) || null;
 function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set(), orders = [], localDisc = /* @__PURE__ */ new Set(), fillTags = {}) {
@@ -2785,7 +2785,17 @@ function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set(), orders
   if (m) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
   return { kind: "OFF-PLAN", m: k };
 }
-function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], scanItems = [], systemTickets = /* @__PURE__ */ new Set(), localDisc = /* @__PURE__ */ new Set(), fillTags = {}, mentorsRead = false, swing = () => null }) {
+function d20Cut({ side, entry, openedAt, daily }) {
+  const D4 = 864e5, dir = side === "LONG" ? 1 : -1, c = daily || [];
+  if (!openedAt || c.length < 22 || !(entry > 0)) return { cut: null };
+  const sig = Math.floor(openedAt / D4) * D4 - D4, before = c.filter((x) => x.t < sig).slice(-20), after = c.filter((x) => x.t > sig);
+  if (before.length < 20 || !after.length) return { cut: null, held: after.length };
+  const level = dir > 0 ? Math.max(...before.map((x) => x.c)) : Math.min(...before.map((x) => x.c)), last = after.at(-1).c, held = after.length;
+  if (held <= 3 && (last - level) * dir < 0) return { cut: "failed", held, level };
+  if (held >= 5 && (last - entry) * dir < 0) return { cut: "dead", held, level };
+  return { cut: null, held, level };
+}
+function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], scanItems = [], systemTickets = /* @__PURE__ */ new Set(), localDisc = /* @__PURE__ */ new Set(), fillTags = {}, mentorsRead = false, swing = () => null, d20Days = {} }) {
   const out = [];
   let heat = 0;
   for (const p of positions) {
@@ -2822,7 +2832,10 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
     } else if (K.kind === "D20") {
       const it = scanItems.find((x) => x.sys === "D20" && x.mkt === K.m);
       const exit = it && (side === "LONG" && it.exitLong || side === "SHORT" && it.exitShort);
+      const cut = d20Days[p.coin] ? d20Cut({ side, entry: p.entry, ...d20Days[p.coin] }) : { cut: null };
       if (exit) out.push({ ...base, level: "act", title: "D20 exit: close it", detail: "The daily close crossed the 10-day extreme. The system is out.", ev: ["d20", "disposition"], btn: { q: "close", label: "Close all" } });
+      else if (cut.cut === "failed") out.push({ ...base, level: "act", title: "D20 exit: failed breakout", detail: `The daily close went back inside the breakout level (${fmtP(cut.level)}) within ${cut.held} day${cut.held > 1 ? "s" : ""}. Out with a small loss, capital freed.`, ev: ["d20cut", "d20"], btn: { q: "close", label: "Close all" } });
+      else if (cut.cut === "dead") out.push({ ...base, level: "act", title: "D20 exit: still losing after 5 days", detail: `${cut.held} daily closes and still below the entry. Dead trade: out, capital freed.`, ev: ["d20cut", "d20"], btn: { q: "close", label: "Close all" } });
       else out.push({ ...base, level: "hold", title: "Hold. No stop move, no partial", detail: "D20 is out only on a daily close beyond the 10-day extreme, or the stop.", ev: ["d20", "trend"] });
     } else if (K.kind === "DISCRETION") {
       out.push({ ...base, level: "hold", title: "Your call: discretion trade", detail: "You overrode the off-plan rules for this one. Stop stays, risk 5% or less; the Stats tab scores how your calls do.", ev: ["discretion"] });
@@ -3499,7 +3512,7 @@ function decide2(recs, { state, now, positions, hands = /* @__PURE__ */ new Set(
   }
   return acts;
 }
-function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct = 5, heatCap = 24 }) {
+function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct = 3, heatCap = HEAT }) {
   const calDay = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton" }).format(new Date(ms));
   const side = (p) => p.szi > 0 ? "LONG" : "SHORT";
   const today = calDay(now);
@@ -3542,7 +3555,7 @@ function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct
       continue;
     }
     if (heat + riskPct > heatCap + 1e-9) {
-      skip("blocked by heat (24% cap)");
+      skip(`blocked by heat (${heatCap}% cap)`);
       continue;
     }
     out.push({ id, sys: x.sys, mkt: x.mkt, coin, side: x.side, stop: x.S, price: x.sys === "D20" ? x.P : null });
@@ -3636,6 +3649,11 @@ function staleCopyLimits(orders, now, maxH = 4) {
   const by = {};
   for (const o of orders || []) if (!o.ro && !o.trig && o.ts && now - o.ts > maxH * 36e5 && cloidTag(o.cloid) === "COPY") (by[o.coin] ||= []).push(o.oid);
   return Object.entries(by).map(([coin, oids]) => ({ coin, oids }));
+}
+function openTime(fills, coin) {
+  let at = null;
+  for (const f of fills || []) if (f.coin === coin && Number(f.startPosition) === 0 && /^Open/.test(f.dir || "") && (!at || f.time > at)) at = f.time;
+  return at;
 }
 function exitNotes(acts, state, live, now) {
   const out = [];
@@ -3749,7 +3767,15 @@ async function main() {
   };
   const swings2 = {};
   for (const p of snap.positions) if (kindOf(p, rows, /* @__PURE__ */ new Set(), snap.orders, disc, tags).kind === "BREAK") swings2[p.coin] = await swingLevel(hl, p.coin, p.szi > 0 ? "LONG" : "SHORT").catch(() => null);
+  const d20Days = {};
+  for (const p of snap.positions) if (kindOf(p, rows, /* @__PURE__ */ new Set(), snap.orders, disc, tags).kind === "D20") {
+    const openedAt = openTime(fills, p.coin);
+    if (!openedAt) continue;
+    const dc = await hl.info({ type: "candleSnapshot", req: { coin: p.coin, interval: "1d", startTime: now - 40 * DAY, endTime: now } }).catch(() => null);
+    if (Array.isArray(dc)) d20Days[p.coin] = { openedAt, daily: dc.map((x) => ({ t: x.t, c: +x.c })).filter((x) => x.t + DAY <= now) };
+  }
   const recs = recommend({
+    d20Days,
     positions: snap.positions,
     orders: snap.orders,
     mids: snap.mids,
@@ -3879,7 +3905,7 @@ async function main() {
     state.entered ||= {};
     state.peak = Math.max(state.peak || 0, snap.equity);
     const dd = 1 - snap.equity / state.peak, KILL = Number(process.env.KILL_DD || 35) / 100;
-    const riskPct = dd >= KILL ? 1 : 5;
+    const riskPct = dd >= KILL ? 1 : 3;
     if (dd >= KILL && !state.killNoted) {
       report.push(`KILL SWITCH: ${Math.round(dd * 100)}% below the peak. Auto-entry now risks 1% until you type "manager reset".`);
       state.killNoted = true;
@@ -4068,6 +4094,7 @@ export {
   exitNotes,
   followStops,
   followerAlerts,
+  openTime,
   pickEntries,
   plainError,
   pushKey,
