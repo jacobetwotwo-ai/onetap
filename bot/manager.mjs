@@ -2795,7 +2795,7 @@ function d20Cut({ side, entry, openedAt, daily }) {
   if (held >= 5 && (last - entry) * dir < 0) return { cut: "dead", held, level };
   return { cut: null, held, level };
 }
-function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], scanItems = [], systemTickets = /* @__PURE__ */ new Set(), localDisc = /* @__PURE__ */ new Set(), fillTags = {}, mentorsRead = false, swing = () => null, d20Days = {} }) {
+function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], scanItems = [], systemTickets = /* @__PURE__ */ new Set(), localDisc = /* @__PURE__ */ new Set(), fillTags = {}, mentorsRead = false, swing = () => null, d20Days = {}, partials = /* @__PURE__ */ new Set() }) {
   const out = [];
   let heat = 0;
   for (const p of positions) {
@@ -2836,7 +2836,12 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
       if (exit) out.push({ ...base, level: "act", title: "D20 exit: close it", detail: "The daily close crossed the 10-day extreme. The system is out.", ev: ["d20", "disposition"], btn: { q: "close", label: "Close all" } });
       else if (cut.cut === "failed") out.push({ ...base, level: "act", title: "D20 exit: failed breakout", detail: `The daily close went back inside the breakout level (${fmtP(cut.level)}) within ${cut.held} day${cut.held > 1 ? "s" : ""}. Out with a small loss, capital freed.`, ev: ["d20cut", "d20"], btn: { q: "close", label: "Close all" } });
       else if (cut.cut === "dead") out.push({ ...base, level: "act", title: "D20 exit: still losing after 5 days", detail: `${cut.held} daily closes and still below the entry. Dead trade: out, capital freed.`, ev: ["d20cut", "d20"], btn: { q: "close", label: "Close all" } });
-      else out.push({ ...base, level: "hold", title: "Hold. No stop move, no partial", detail: "D20 is out only on a daily close beyond the 10-day extreme, or the stop.", ev: ["d20", "trend"] });
+      else {
+        const R = beDone ? null : Math.abs(p.entry - st), r = R ? (side === "LONG" ? mid - p.entry : p.entry - mid) / R : null;
+        const thirdOn = orders.some((o) => o.coin === p.coin && o.ro && !o.trig);
+        if (r !== null && r >= 2 && !thirdOn && !partials.has(p.coin)) out.push({ ...base, level: "act", title: "Take a third at +2R", detail: `Price is ${r.toFixed(1)}R in profit. Bank a third; the rest rides to the 10-day exit with the stop where it is.`, ev: ["d20third", "d20"], btn: { q: "third", price: side === "LONG" ? p.entry + 2 * R : p.entry - 2 * R, label: "Take a third" } });
+        else out.push({ ...base, level: "hold", title: partials.has(p.coin) ? "Hold. Third banked" : "Hold. No stop move", detail: partials.has(p.coin) ? "The rest rides to the 10-day exit or the stop." : `D20 is out on a daily close beyond the 10-day extreme, or the stop. A third comes off at +2R${R ? " (" + fmtP(side === "LONG" ? p.entry + 2 * R : p.entry - 2 * R) + ")" : ""}.`, ev: ["d20", "trend"] });
+      }
     } else if (K.kind === "DISCRETION") {
       out.push({ ...base, level: "hold", title: "Your call: discretion trade", detail: "You overrode the off-plan rules for this one. Stop stays, risk 5% or less; the Stats tab scores how your calls do.", ev: ["discretion"] });
     } else if (K.kind === "COPY" && !K.mentor) {
@@ -2865,6 +2870,15 @@ function fmtP(x) {
 }
 function d20Count(positions, side) {
   return positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === side && kindOf(p).kind === "D20").length;
+}
+function partialsTaken(fills, positions) {
+  const out = /* @__PURE__ */ new Set();
+  for (const p of positions || []) {
+    let at = null;
+    for (const f of fills || []) if (f.coin === p.coin && Number(f.startPosition) === 0 && /^Open/.test(f.dir || "") && (!at || f.time > at)) at = f.time;
+    if (at && (fills || []).some((f) => f.coin === p.coin && f.time > at && /^Close/.test(f.dir || ""))) out.add(p.coin);
+  }
+  return out;
 }
 
 // src/mentors.js
@@ -3494,7 +3508,7 @@ function decide2(recs, { state, now, positions, hands = /* @__PURE__ */ new Set(
     } else if (b2.q === "trail" && r.kind === "BREAK") {
       acts.push({ coin: r.coin, do: "stop", price: b2.price, why: r.title });
       done.add(r.coin);
-    } else if (b2.q === "third" && r.kind === "BREAK" && !recent(r.coin, "third")) {
+    } else if (b2.q === "third" && (r.kind === "BREAK" || r.kind === "D20") && !recent(r.coin, "third")) {
       acts.push({ coin: r.coin, do: "third", why: r.title });
       done.add(r.coin);
     } else if (b2.q === "close" && r.kind === "D20" && /^D20 exit/.test(r.title)) {
@@ -3650,6 +3664,46 @@ function staleCopyLimits(orders, now, maxH = 4) {
   for (const o of orders || []) if (!o.ro && !o.trig && o.ts && now - o.ts > maxH * 36e5 && cloidTag(o.cloid) === "COPY") (by[o.coin] ||= []).push(o.oid);
   return Object.entries(by).map(([coin, oids]) => ({ coin, oids }));
 }
+function ticketMatch(ticketed, coin, side, openedAt) {
+  if (!openedAt) return null;
+  for (const [k, t] of Object.entries(ticketed || {})) {
+    const [sys, mkt2, sd] = k.split(":");
+    if (sd !== side || (MARKETS[mkt2] || mkt2) !== coin) continue;
+    if (openedAt >= t - 36e5 && openedAt <= t + (sys === "D20" ? 40 : 2) * 36e5) return sys;
+  }
+  return null;
+}
+function dayTrades(fills, now) {
+  const day = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton" }).format(new Date(ms)), today = day(now);
+  const acc = {}, out = [];
+  for (const f of [...fills || []].sort((a, b2) => a.time - b2.time)) {
+    if (!/^Close/.test(f.dir || "") || day(f.time) !== today) continue;
+    acc[f.coin] = (acc[f.coin] || 0) + Number(f.closedPnl || 0) - Number(f.fee || 0);
+    if (Math.abs(Math.abs(Number(f.startPosition)) - Number(f.sz)) < 1e-9 * Math.max(1, Number(f.sz))) {
+      out.push({ coin: f.coin, pnl: acc[f.coin] });
+      delete acc[f.coin];
+    }
+  }
+  return { trades: out.length, losses: out.filter((t) => t.pnl < 0).length, net: out.reduce((a, t) => a + t.pnl, 0) };
+}
+function twoLossWarning(fills, state, now) {
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton" }).format(new Date(now)), d = dayTrades(fills, now);
+  if (d.losses < 2 || state.twoLossDay === day) return null;
+  state.twoLossDay = day;
+  return `TWO LOSSES TODAY (${d.losses} of ${d.trades} closed, ${d.net < 0 ? "-" : "+"}$${Math.abs(d.net).toFixed(0)}). Done for today is the rule that protects your week. Nothing is blocked: this is a warning.`;
+}
+function nightlySummary({ equity, prevEquity, heatPct, positions, day, acts }) {
+  const sgn = (x) => (x < 0 ? "-" : "+") + "$" + Math.abs(x).toFixed(0);
+  const lines = [
+    `Nightly summary`,
+    `Equity $${equity.toFixed(0)}${prevEquity ? ` (${sgn(equity - prevEquity)} since last night)` : ""}`,
+    `Open risk ${heatPct.toFixed(1)}% of the 12% cap${heatPct > 12 ? ": over the cap, trim before new trades" : ""}`,
+    `Today: ${day.trades} closed, ${day.trades - day.losses} won, ${day.losses} lost, ${sgn(day.net)}`
+  ];
+  if (positions.length) lines.push("Open: " + positions.map((p) => `${p.coin.replace(/^xyz:/, "")} ${p.szi > 0 ? "long" : "short"} ${sgn(p.upnl || 0)}`).join(", "));
+  lines.push(acts.length ? `Server did ${acts.length} thing${acts.length > 1 ? "s" : ""} today: ${acts.slice(-5).join("; ")}` : "Server: nothing needed doing today");
+  return lines.join("\n");
+}
 function openTime(fills, coin) {
   let at = null;
   for (const f of fills || []) if (f.coin === coin && Number(f.startPosition) === 0 && /^Open/.test(f.dir || "") && (!at || f.time > at)) at = f.time;
@@ -3678,7 +3732,7 @@ function trackDisc(state, positions, orders) {
   return new Set(Object.keys(state.disc));
 }
 var PLAN_TAGS = /* @__PURE__ */ new Set(["BREAK", "D20", "COPY"]);
-function trackHands(state, positions, orders, tags, stopFor, tagsKnown = true) {
+function trackHands(state, positions, orders, tags, stopFor, tagsKnown = true, matched = {}) {
   state.pos ||= {};
   const side = (p) => p.szi > 0 ? "LONG" : "SHORT", oids = new Set((orders || []).map((o) => o.oid)), out = /* @__PURE__ */ new Set();
   for (const coin of Object.keys(state.pos)) {
@@ -3693,8 +3747,15 @@ function trackHands(state, positions, orders, tags, stopFor, tagsKnown = true) {
         out.add(p.coin);
         continue;
       }
-      const planned = PLAN_TAGS.has(tags[p.coin]);
-      rec = state.pos[p.coin] = { side: side(p), size, stop, ro: [], hands: !planned, why: planned ? null : "opened by hand" };
+      const planned = PLAN_TAGS.has(tags[p.coin]) || !!matched[p.coin];
+      rec = state.pos[p.coin] = { side: side(p), size, stop, ro: [], hands: !planned, why: planned ? null : "opened by hand", ...matched[p.coin] ? { linked: matched[p.coin] } : {} };
+    } else if (rec.hands && rec.why === "opened by hand" && matched[p.coin] && !rec.linkedOff) {
+      rec.hands = false;
+      rec.why = null;
+      rec.linked = matched[p.coin];
+      rec.size = size;
+      rec.stop = stop;
+      rec.ro = [];
     } else if (!rec.hands) {
       const filled = size < rec.size && (rec.ro || []).some((o) => !oids.has(o));
       if (stop !== rec.stop) {
@@ -3738,6 +3799,12 @@ async function main() {
   state.acted ||= {};
   state.entered ||= {};
   await loadList();
+  try {
+    const bf = "./manager-beat.json", last = existsSync2(bf) ? JSON.parse(readFileSync2(bf, "utf8")).at : null;
+    writeFileSync2(bf, JSON.stringify({ at: now }));
+    if (last && now - last > 10 * 6e4) await tg(`Trade manager was not running for about ${Math.round((now - last) / 6e4)} minutes and is back now. Your stops sat on Hyperliquid the whole time.`);
+  } catch {
+  }
   if (state.lastFull && now - state.lastFull < 5 * 6e4 - 2e4) {
     const fp = await mentorPrint(hl).catch(() => null);
     const sp = Object.keys(state.copies).length ? await copyStopPrint(hl, state.copies).catch(() => null) : null;
@@ -3759,7 +3826,15 @@ async function main() {
     state.mfp = printOf(rows);
     state.sfp = await copyStopPrint(hl, state.copies).catch(() => state.sfp);
   }
-  const tags = entryTags(fills), disc = trackDisc(state, snap.positions, snap.orders);
+  const tags0 = entryTags(fills), disc = trackDisc(state, snap.positions, snap.orders);
+  const matched = {};
+  if (fills) {
+    for (const p of snap.positions) if (!tags0[p.coin] && !disc.has(p.coin)) {
+      const m = ticketMatch(state.ticketed, p.coin, p.szi > 0 ? "LONG" : "SHORT", openTime(fills, p.coin));
+      if (m) matched[p.coin] = m;
+    }
+  }
+  const tags = { ...tags0, ...matched };
   trackCopies(state, snap.positions, rows, mentorsRead, tags);
   const stopFor = (coin) => {
     const sl = slOrders(snap, coin);
@@ -3776,6 +3851,7 @@ async function main() {
   }
   const recs = recommend({
     d20Days,
+    partials: partialsTaken(fills, snap.positions),
     positions: snap.positions,
     orders: snap.orders,
     mids: snap.mids,
@@ -3788,7 +3864,9 @@ async function main() {
     mentorsRead,
     swing: (c) => swings2[c] ? { stop: Number(roundPrice(swings2[c].stop, hl.asset(c).szDecimals)) } : null
   });
-  const hands = trackHands(state, snap.positions, snap.orders, tags, stopFor, !!fills);
+  const wasHands = new Set(Object.entries(state.pos || {}).filter(([, r]) => r.hands).map(([c]) => c));
+  const hands = trackHands(state, snap.positions, snap.orders, tags, stopFor, !!fills, matched);
+  const linkedNow = Object.keys(matched).filter((c) => wasHands.has(c) && !hands.has(c));
   const acts = decide2(recs, { state, now, positions: snap.positions, hands });
   const fol = followStops(state, snap.positions, rows, mentorsRead, stopFor, { equity: snap.equity, mids: snap.mids });
   for (const a of fol.acts) if (!acts.some((x) => x.coin === a.coin && x.do !== "note")) acts.push(a);
@@ -3806,6 +3884,9 @@ async function main() {
   for (const t of tix) report.unshift(t.text);
   for (const t of exitNotes(acts, state, LIVE, now)) report.unshift(t);
   for (const t of fol.notes) report.push(t);
+  for (const c of linkedNow) report.push(`${c.replace(/^xyz:/, "")}: matched to the ${matched[c]} ticket, so the server now manages it by the ${matched[c]} rules. Change it by hand to take it back.`);
+  const twoL = fills ? twoLossWarning(fills, state, now) : null;
+  if (twoL) report.unshift(twoL);
   for (const a of acts) {
     snap = await hl.snapshot();
     if (a.do === "note") {
@@ -3939,6 +4020,21 @@ async function main() {
     snap = await hl.snapshot();
     if (snap.ordersRead) recordPositions(state, snap.positions, snap.orders, stopFor);
   } catch {
+  }
+  const calDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton" }).format(new Date(now));
+  if (!state.dayActs || state.dayActs.day !== calDay) state.dayActs = { day: calDay, list: [] };
+  if (LIVE) {
+    for (const a of acts) if (a.do !== "note") state.dayActs.list.push(`${a.coin.replace(/^xyz:/, "")} ${a.do === "close" ? "closed" : a.do === "third" ? "third taken" : a.do === "cut" ? "cut" : "stop moved"}`);
+  }
+  const hourCal = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Edmonton", hour: "numeric", hourCycle: "h23" }).format(new Date(now)));
+  if (hourCal >= 21 && state.summaryDay !== calDay && fills) {
+    state.summaryDay = calDay;
+    const heatPct = snap.positions.reduce((t, p) => {
+      const st = stopFor(p.coin);
+      return t + (st === null ? Math.abs(p.pv) : Math.max(0, (p.szi > 0 ? p.entry - st : st - p.entry) * Math.abs(p.szi)));
+    }, 0) / snap.equity * 100;
+    await tg(nightlySummary({ equity: snap.equity, prevEquity: state.summaryEq, heatPct, positions: snap.positions, day: dayTrades(fills, now), acts: state.dayActs.list }));
+    state.summaryEq = snap.equity;
   }
   writeFileSync2(STATE, JSON.stringify(state, null, 1));
   if (existsSync2("./manager-error.json")) {
@@ -4084,16 +4180,18 @@ function ticketAlerts(items, positions, state, now = Date.now()) {
     if (state.ticketed[key] || held.has(MARKETS[x.mkt] || x.mkt)) continue;
     if (x.sys === "D20" && d20Count(positions || [], x.side) >= D20_SAME_DIR) continue;
     state.ticketed[key] = now;
-    out.push({ key, text: x.sys === "BREAK" ? `TICKET: BREAK ${x.mkt} ${x.side}${x.late ? " (confirmed a candle ago)" : ""}. Market order now, stop ${n(x.S)}. Tap to place at 5% risk. Good for about an hour.` : `TICKET: D20 ${x.mkt} ${x.side}. Limit ${n(x.P)}, stop ${n(x.S)}, no target: hold to the 10-day exit. Tap to place at 5% risk.` });
+    out.push({ key, text: x.sys === "BREAK" ? `TICKET: BREAK ${x.mkt} ${x.side}${x.late ? " (confirmed a candle ago)" : ""}. Market order now, stop ${n(x.S)}. Tap to place at 3% risk. Good for about an hour.` : `TICKET: D20 ${x.mkt} ${x.side}. Limit ${n(x.P)}, stop ${n(x.S)}, no target: hold to the 10-day exit. Tap to place at 3% risk.` });
   }
   for (const k of Object.keys(state.ticketed)) if (now - state.ticketed[k] > 7 * 864e5) delete state.ticketed[k];
   return out;
 }
 export {
+  dayTrades,
   decide2 as decide,
   exitNotes,
   followStops,
   followerAlerts,
+  nightlySummary,
   openTime,
   pickEntries,
   plainError,
@@ -4101,9 +4199,11 @@ export {
   recordPositions,
   staleCopyLimits,
   ticketAlerts,
+  ticketMatch,
   trackCopies,
   trackDisc,
-  trackHands
+  trackHands,
+  twoLossWarning
 };
 /*! Bundled license information:
 
