@@ -6,7 +6,8 @@
    "tag": "100X",
    "addr": "0xeced0f0c7ba03f7e583b56104a42a54f2b8e6210",
    "swing": false,
-   "fails": 0
+   "fails": 0,
+   "auto": true
   },
   {
    "name": "Short Seller",
