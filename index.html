@@ -587,16 +587,24 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
 .rpick button{flex:1;min-height:40px;border-radius:12px;border:1px solid var(--line2);background:var(--panel2);color:var(--ink2);font:600 15px/1 var(--body);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 .rpick button small{font:600 9.5px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .rpick button.on{background:var(--ink);color:#000;border-color:var(--ink)}.rpick button.on small{color:#555}
-/* mini charts: 1H, 4H, 1D at a glance */
-.minis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 6px}
-.mini{position:relative;height:52px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;overflow:hidden;padding:0 3px}
-.mini svg{position:absolute;inset:0 3px;width:calc(100% - 6px);height:100%}
-.mini .tfk{position:absolute;left:6px;top:4px;font:700 9px/1 var(--body);letter-spacing:.1em;color:var(--muted)}
+/* mini charts: 1D, 4H, 1H at a glance (daily on the left) */
+.minis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 4px}
+.mini{background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:7px 7px 6px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.mini .mh{display:flex;justify-content:space-between;align-items:baseline;gap:4px}
+.mini .tfk{font:700 11px/1 var(--body);letter-spacing:.06em;color:var(--ink2)}
+.mini .chg{font:600 10.5px/1 var(--body);color:var(--muted);white-space:nowrap}
+.mini .chg.u{color:var(--long)}.mini .chg.d{color:var(--short)}
+.mini .cv{position:relative;height:66px}
+.mini svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .mini line.u,.mini rect.u{stroke:var(--long);fill:var(--long)}
 .mini line.d,.mini rect.d{stroke:var(--short);fill:var(--short)}
-.mini line.u,.mini line.d{stroke-width:.7;vector-effect:non-scaling-stroke}
-.mini .lv{stroke-width:1;vector-effect:non-scaling-stroke;stroke-dasharray:3 2;fill:none}
-.mini .lv.e{stroke:rgba(255,255,255,.55)}.mini .lv.s{stroke:var(--short)}
+.mini line.u,.mini line.d{stroke-width:1;vector-effect:non-scaling-stroke;opacity:.75}
+.mini .lv{stroke-width:1;vector-effect:non-scaling-stroke;stroke-dasharray:4 3;fill:none}
+.mini .lv.e{stroke:rgba(255,255,255,.7)}.mini .lv.s{stroke:var(--short)}
+.mini .lv.p{stroke:rgba(255,255,255,.22);stroke-dasharray:1 3}
+.mkey{display:flex;gap:14px;justify-content:flex-end;margin:0 2px 8px;font:600 10px/1 var(--body);color:var(--muted);letter-spacing:.04em}
+.mkey i{display:inline-block;width:14px;border-top:1.5px dashed;vertical-align:middle;margin-right:5px}
+.mkey .ke{border-color:rgba(255,255,255,.7)}.mkey .ks{border-color:var(--short)}
 
 </style>
 </head>
@@ -610,12 +618,12 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
 
   // src/minis.js
   var MINI_TF = [
-    { k: "1H", iv: "1h", n: 48, ms: 36e5, ttl: 12e4 },
-    { k: "4H", iv: "4h", n: 60, ms: 4 * 36e5, ttl: 3e5 },
-    { k: "1D", iv: "1d", n: 60, ms: 864e5, ttl: 9e5 }
+    { k: "1D", iv: "1d", n: 40, ms: 864e5, ttl: 9e5 },
+    { k: "4H", iv: "4h", n: 36, ms: 4 * 36e5, ttl: 3e5 },
+    { k: "1H", iv: "1h", n: 36, ms: 36e5, ttl: 12e4 }
   ];
   var f = (x) => Math.round(x * 10) / 10;
-  function miniSvg(candles, { entry = null, stop = null, w = 100, h: h2 = 48, label = "" } = {}) {
+  function miniSvg(candles, { entry = null, stop = null, w = 100, h: h2 = 66 } = {}) {
     const c = (candles || []).map((x) => ({ o: +x.o, h: +x.h, l: +x.l, c: +x.c })).filter((x) => x.h > 0);
     if (c.length < 3) return "";
     let lo = Math.min(...c.map((x) => x.l)), hi = Math.max(...c.map((x) => x.h));
@@ -628,20 +636,28 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
         lv.push([v, cls, false]);
       } else lv.push([v, cls, true]);
     }
-    const pad = (hi - lo) * 0.06 || hi * 5e-3, top = 12, bot = h2 - 2, y = (v) => f(bot - (v - (lo - pad)) / (hi + 2 * pad - lo) * (bot - top));
-    const cw = w / c.length, bw = Math.max(0.8, cw * 0.62);
+    const pad = (hi - lo) * 0.06 || hi * 5e-3, top = 2, bot = h2 - 2, y = (v) => f(bot - (v - (lo - pad)) / (hi + 2 * pad - lo) * (bot - top));
+    const cw = w / c.length, bw = Math.max(0.8, cw * 0.66);
     let s = `<svg viewBox="0 0 ${w} ${h2}" preserveAspectRatio="none" aria-hidden="true">`;
     for (let i = 0; i < c.length; i++) {
       const x = c[i], cx = f(i * cw + cw / 2), up = x.c >= x.o, cl = up ? "u" : "d";
       s += `<line class="${cl}" x1="${cx}" x2="${cx}" y1="${y(x.h)}" y2="${y(x.l)}"/><rect class="${cl}" x="${f(cx - bw / 2)}" width="${f(bw)}" y="${Math.min(y(x.o), y(x.c))}" height="${Math.max(0.8, Math.abs(y(x.o) - y(x.c)))}"/>`;
     }
+    const last = c[c.length - 1].c;
+    s += `<line class="lv p" x1="0" x2="${w}" y1="${y(last)}" y2="${y(last)}"/>`;
     for (const [v, cls, far] of lv) {
       if (far) {
         const yy = v > hi ? top : bot;
         s += `<path class="lv ${cls}" d="M${w - 6} ${yy} L${w} ${yy}"/>`;
       } else s += `<line class="lv ${cls}" x1="0" x2="${w}" y1="${y(v)}" y2="${y(v)}"/>`;
     }
-    return s + `</svg><span class="tfk">${label}</span>`;
+    return s + `</svg>`;
+  }
+  function miniChg(candles) {
+    const c = (candles || []).filter((x) => +x.h > 0);
+    if (c.length < 2) return null;
+    const a = +c[0].o, b = +c[c.length - 1].c;
+    return a > 0 ? (b - a) / a * 100 : null;
   }
 
   // node_modules/@noble/hashes/utils.js
@@ -4759,11 +4775,14 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   function minis(coin, side, lv = {}) {
     if (!coin) return "";
     const d = `${coin}|${lv.entry > 0 ? lv.entry : ""}|${lv.stop > 0 ? lv.stop : ""}`;
-    return `<div class="minis" data-mini="${h(d)}">${MINI_TF.map((t) => `<div class="mini" data-tf="${t.k}">${miniHtml(coin, t, lv)}</div>`).join("")}</div>`;
+    const key = lv.entry > 0 || lv.stop > 0 ? `<div class="mkey">${lv.entry > 0 ? `<span><i class="ke"></i>Entry</span>` : ""}${lv.stop > 0 ? `<span><i class="ks"></i>Stop</span>` : ""}</div>` : "";
+    return `<div class="minis" data-mini="${h(d)}">${MINI_TF.map((t) => `<div class="mini" data-tf="${t.k}">${miniHtml(coin, t, lv)}</div>`).join("")}</div>${key}`;
   }
   function miniHtml(coin, t, lv) {
     const e = MINI[coin + "|" + t.iv];
-    return e && e.c ? miniSvg(e.c, { entry: lv.entry, stop: lv.stop, label: t.k }) : `<span class="tfk">${t.k}</span>`;
+    const ch = e && e.c ? miniChg(e.c) : null;
+    const head = `<div class="mh"><span class="tfk">${t.k}</span>${ch === null ? "" : `<span class="chg ${ch >= 0 ? "u" : "d"}">${ch >= 0 ? "+" : "\u2212"}${Math.abs(ch).toFixed(1)}%</span>`}</div>`;
+    return head + `<div class="cv">${e && e.c ? miniSvg(e.c, { entry: lv.entry, stop: lv.stop }) : ""}</div>`;
   }
   async function miniFetch(coin, t) {
     const key = coin + "|" + t.iv, e = MINI[key] || (MINI[key] = {});
@@ -5572,7 +5591,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.37.0";
+  var APP_V = "0.37.1";
   var OV = {};
   function hashStr(x) {
     let v = 0;
