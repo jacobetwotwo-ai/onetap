@@ -612,6 +612,16 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
 .nod-t{font:400 15px/1.45 var(--body);color:var(--ink)}
 .card.nod .link{margin-top:6px;padding-left:0}
 
+/* v0.41.0: calm mode, speed bump, rules, split chart */
+.calmnote{color:var(--muted);font-weight:500}
+.rule{border-left:3px solid var(--accent);padding:6px 10px;margin:8px 0;font:400 14px/1.4 var(--body);color:var(--ink)}
+.rule span{display:block;font:600 11px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:2px}
+.card.bump{border:1px solid var(--line)}
+.bumpt{font:700 34px var(--display);text-align:center;margin:10px 0;color:var(--ink)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin:2px 0 4px;font:500 13px var(--body)}
+.lg i{display:inline-block;width:14px;height:3px;margin-right:6px;vertical-align:middle;border-radius:2px}
+.lg.sys i{background:var(--accent)}.lg.hand i{background:var(--bad)}
+
 </style>
 </head>
 <body>
@@ -838,6 +848,57 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       if (m) list.push({ key: `calm-${m}-${lastHand.open}`, title: `${m} days, no hand trades`, text: m >= 14 ? "Nothing to prove, nothing to chase. The system's doing the work and you're letting it." : "The system's doing the work. Keep it boring." });
     }
     return list.find((x) => !has(x.key)) || null;
+  }
+
+  // src/rules.js
+  var RULE_MOMENTS = [
+    ["loss", "After a loss"],
+    ["hand", "Before a hand trade"],
+    ["close", "Closing a system winner early"]
+  ];
+  var RULE_DEFAULTS = {
+    loss: "If I lose 2 trades in a day, then I'm done for the day.",
+    hand: "If I want to trade a chart I drew, then I write it in the journal and wait for a ticket.",
+    close: "If a system trade is green and I want out, then I let the server manage it."
+  };
+  function ruleFor(rules, moment) {
+    const r = String(rules && rules[moment] || RULE_DEFAULTS[moment] || "").trim().slice(0, 160);
+    return r || null;
+  }
+
+  // src/split.js
+  var SYSTEM = /* @__PURE__ */ new Set(["BREAK", "D20", "COPY"]);
+  function splitCurves(trades = [], kind = (t) => t.kind || "UNTAGGED") {
+    const list = trades.filter((t) => t.close).sort((a, b2) => a.close - b2.close);
+    if (!list.length) return null;
+    const t0 = list[0].close, sys = [{ t: t0, v: 0 }], hand = [{ t: t0, v: 0 }];
+    let s = 0, hh = 0, sn = 0, hn = 0;
+    for (const t of list) {
+      if (SYSTEM.has(kind(t))) {
+        s += t.net;
+        sn++;
+      } else {
+        hh += t.net;
+        hn++;
+      }
+      sys.push({ t: t.close, v: s });
+      hand.push({ t: t.close, v: hh });
+    }
+    return { sys, hand, sysNet: s, handNet: hh, sysN: sn, handN: hn };
+  }
+  function splitSvg(c, { W = 320, H: H5 = 120 } = {}) {
+    if (!c) return "";
+    const vs = [...c.sys, ...c.hand].map((p) => p.v), lo = Math.min(0, ...vs), hi = Math.max(0, ...vs), span = hi - lo || 1;
+    const t0 = c.sys[0].t, t1 = c.sys[c.sys.length - 1].t, tw = t1 - t0 || 1;
+    const x = (t) => ((t - t0) / tw * W).toFixed(1), y = (v) => (H5 - 8 - (v - lo) / span * (H5 - 16)).toFixed(1);
+    const line2 = (pts, col, dash) => `<polyline points="${pts.map((p) => `${x(p.t)},${y(p.v)}`).join(" ")}" fill="none" stroke="${col}" stroke-width="2.2" ${dash ? 'stroke-dasharray="5 4"' : ""} stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+    return `<svg class="plot" viewBox="0 0 ${W} ${H5}" preserveAspectRatio="none" role="img" aria-label="System trades against hand trades"><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>${line2(c.hand, "var(--bad)", true)}${line2(c.sys, "var(--accent)", false)}</svg>`;
+  }
+  function goalProgress(trades = [], kind = (t) => t.kind || "UNTAGGED", goal = 4500, now = Date.now()) {
+    const d = new Date(now), m0 = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1), dim = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    const mine = trades.filter((t) => t.close && t.close >= m0 && SYSTEM.has(kind(t)));
+    const net = mine.reduce((s, t) => s + t.net, 0), day = d.getUTCDate();
+    return { net, n: mine.length, goal, pct: Math.max(0, Math.min(1, net / goal)), pace: day >= 3 ? net / day * dim : null, dayOfMonth: day, daysInMonth: dim };
   }
 
   // node_modules/@noble/hashes/utils.js
@@ -4343,7 +4404,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
 
   // src/mind.js
   var H3 = 36e5;
-  var SYSTEM = /* @__PURE__ */ new Set(["BREAK", "D20"]);
+  var SYSTEM2 = /* @__PURE__ */ new Set(["BREAK", "D20"]);
   var money2 = (x) => (x < 0 ? "\u2212$" : "+$") + Math.abs(x).toLocaleString("en-US", { maximumFractionDigits: 0 });
   var pct = (x) => (x < 0 ? "\u2212" : "+") + Math.abs(x).toFixed(1) + "%";
   var rec2 = (list) => ({ n: list.length, w: list.filter((t) => t.net > 0).length, net: list.reduce((s, t) => s + t.net, 0) });
@@ -4353,7 +4414,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return { ...rec2(list), losses: list.filter((t) => t.net < 0).length, list };
   }
   function mirror({ trades = [], kind = () => "UNTAGGED", side, now = Date.now(), equity = 0 }) {
-    const hand = trades.filter((t) => !SYSTEM.has(kind(t))), out = [];
+    const hand = trades.filter((t) => !SYSTEM2.has(kind(t))), out = [];
     const ss = rec2(hand.filter((t) => t.side === side));
     if (ss.n >= 3) out.push(line(`Your hand ${side.toLowerCase()}s`, ss));
     const bucket = timeOf({ open: now }), tb = rec2(hand.filter((t) => timeOf(t) === bucket));
@@ -4816,6 +4877,16 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   }
   var tKind = (t) => t.kind || "UNTAGGED";
   var doneToday = () => store.get("doneDay", null) === dayOf(Date.now());
+  var calm = () => store.get("calm", true);
+  var myRules = () => store.get("rules", {});
+  var ruleLine = (moment) => {
+    const r = ruleFor(myRules(), moment);
+    return r ? `<div class="rule"><span>Your rule</span>${h(r)}</div>` : "";
+  };
+  function rOf(p) {
+    const tr = store.get("nodTrack", {})[`${p.coin}|${p.entry}`], r0 = tr && tr.r0 > 0 ? tr.r0 : riskAt(p);
+    return r0 > 0 ? p.upnl / r0 : null;
+  }
   var WHY = [["mentor", "A mentor went against it"], ["run", "Took profit after a run"], ["structure", "Structure broke"], ["news", "News or event"], ["gut", "Gut feel"], ["auto", "Stop or target hit"]];
   var WHYL = Object.fromEntries(WHY);
   var WHYSEL = {};
@@ -4872,12 +4943,28 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const rows = Object.entries(by).sort((a, b2) => b2[1].n - a[1].n).map(([r, g]) => `<div class="wr"><span>${h(WHYL[r] || r)}</span><span>${g.n} ${g.n === 1 ? "exit" : "exits"}</span><b class="${g.scored ? g.left > 0 ? "bad" : "good" : ""}">${g.scored ? g.left > 0 ? "left " + fmt$(g.left) : "saved " + fmt$(-g.left) : "in 24h"}</b></div>`).join("");
     return `<div class="card week"><div class="calm-h">Your exits</div>${rows}<div class="row2">Left = what holding 24 hours longer would have added. Saved = the drop you avoided. Scored a day after each exit.</div><button class="ghost" id="why-copy">Copy for the coach</button></div>`;
   }
+  function earlyCost() {
+    const w = Object.entries(store.get("whys", {})).filter(([, x]) => !x.skip && !(x.reasons || []).includes("auto"));
+    let n = 0, left = 0;
+    for (const [k, x] of w) {
+      const p = AFTER[k];
+      if (p) {
+        n++;
+        left += (p - x.px) * (x.side === "LONG" ? 1 : -1) * x.size;
+      }
+    }
+    return n >= 2 && left > 0 ? `Your last ${n} early closes left ${fmt$(left, 0)} on the table a day later.` : null;
+  }
   function whyText() {
     const w = store.get("whys", {});
     return Object.entries(w).filter(([, x]) => !x.skip).sort((a, b2) => a[1].close - b2[1].close).map(([k, x]) => {
       const p = AFTER[k];
       return `${new Date(x.close).toISOString().slice(0, 16).replace("T", " ")} UTC ${disp(x.coin)} ${x.side.toLowerCase()} closed at ${x.px} (${signedUsd(x.net)}). Why: ${x.reasons.map((r) => WHYL[r] || r).join(", ")}${x.note ? ". " + x.note : ""}${p ? `. 24h later ${p} (${(p - x.px) * (x.side === "LONG" ? 1 : -1) * x.size >= 0 ? "holding would have added " : "exit saved "}${fmt$(Math.abs((p - x.px) * (x.side === "LONG" ? 1 : -1) * x.size))})` : ""}`;
     }).join("\n");
+  }
+  function shareText(r) {
+    const hand = r.groups.hand.n, breaks = (r.chase.n || 0) + (r.tiltDays || 0), sys = r.groups.scan.n + r.groups.copy.n;
+    return `My trading week: ${sys} system trade${sys === 1 ? "" : "s"}, ${hand} hand trade${hand === 1 ? "" : "s"}, ${breaks ? breaks + " rule break" + (breaks === 1 ? "" : "s") : "no rule breaks"}. ${r.n ? `Net ${r.net < 0 ? "-" : "+"}$${Math.abs(Math.round(r.net))}.` : ""} Goal: zero hand trades. Keep me honest.`;
   }
   function weekCard(home) {
     const tr = myTrades();
@@ -4892,7 +4979,15 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     ${row("Scanner", r.groups.scan)}${row("Mentor copies", r.groups.copy)}${row("Hand trades", r.groups.hand)}
     ${r.chase.n || r.tiltDays ? `<div class="row2"><span class="bad">Rule breaks:</span> ${[r.chase.n ? `${r.chase.n} hand ${r.chase.n === 1 ? "trade" : "trades"} within 2h of a loss` : "", r.tiltDays ? `kept going after 2 losses on ${r.tiltDays} ${r.tiltDays === 1 ? "day" : "days"}` : ""].filter(Boolean).join(" \xB7 ")}</div>` : r.n ? `<div class="row2">No rule breaks.</div>` : ""}
     ${r.n > 1 ? `<div class="row2">${r.best.net > 0 ? `Best ${nm(r.best)} \xB7 ` : ""}${r.worst.net < 0 ? `${r.best.net > 0 ? "biggest" : "Biggest"} loss ${nm(r.worst)}` : ""}</div>` : ""}
-    <div class="wl">${h(r.lesson)}</div>${home ? `<button class="link" data-seen="${r.week}">Got it</button>` : ""}</div>`;
+    <div class="wl">${h(r.lesson)}</div>${home ? `<button class="link" data-seen="${r.week}">Got it</button>` : ""}<button class="link" data-share="${h(shareText(r))}">Send to my accountability partner</button></div>`;
+  }
+  function rulesCard() {
+    const now = Date.now(), sunday = weekStart(now) === shiftDay(dayOf(now), -6);
+    if (!sunday || store.get("rulesSeen", null) === weekStart(now)) return "";
+    const r = myRules();
+    return `<div class="card week"><div class="calm-h">Your rules this week</div><div class="row2">Three if-then plans. Each one shows up at the moment it applies.</div>
+    ${RULE_MOMENTS.map(([k, l]) => `<div class="field"><span>${h(l)}</span><input id="rule-${k}" maxlength="160" value="${h(r[k] || RULE_DEFAULTS[k])}"></div>`).join("")}
+    <button class="primary" data-rulessave="1">Keep these</button></div>`;
   }
   function nodCard() {
     if (!S.snap) return "";
@@ -4916,6 +5011,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const noStop = S.snap.positions.filter((p) => stopFor(p.coin) === null).length;
     return `<div class="card calm"><div class="calm-h">Breathe</div>
     <div class="calm-n ${t.net < 0 ? "bad" : ""}">${t.net < 0 ? "\u2212" : "+"}${fmt$(Math.abs(t.net), 0)}<small>today \xB7 ${t.losses} of ${t.n} lost \xB7 ${pct(t.pct)}</small></div>
+    ${ruleLine("loss")}
     ${t.share ? `<div class="row2">Your 3 worst days made <b>${t.share}%</b> of your losses in the last 30 days. Red days get bigger when you keep going.</div>` : `<div class="row2">Red days get bigger when you keep going. Stopping here is a win.</div>`}
     <div class="row2">${noStop ? `Set the ${noStop === 1 ? "missing stop" : noStop + " missing stops"} first, then step away.` : S.snap.positions.length ? "Every position has its stop. Nothing here needs you." : "You're flat. Nothing here needs you."}</div>
     <button class="primary calm-btn" data-done="1">Done for today \xB7 lock hand trades</button><button class="link" data-tiltok="1">I'm good, keep going</button></div>`;
@@ -4966,14 +5062,14 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     if (!S.snap) return `<div class="tiles"><div class="tile hero"><div class="k">Equity</div><div class="v">${S.err || !S.cfg.account ? "\u2013" : "\u2026"}</div></div></div>`;
     const { equity, free, upnl } = S.snap;
     const heat = openRisk() / equity * 100;
-    return `<div class="tiles"><div class="tile hero"><div class="k">Equity</div><div class="v">${cents(fmt$(equity))}<small class="${upnl >= 0 ? "up" : "dn"}">${upnl >= 0 ? "+" : "\u2212"}${fmt$(Math.abs(upnl))} open</small></div>
+    return `<div class="tiles"><div class="tile hero"><div class="k">Equity</div><div class="v">${cents(fmt$(equity))}${calm() ? `<small class="calmnote">calm mode \xB7 live P&amp;L is in Manage</small>` : `<small class="${upnl >= 0 ? "up" : "dn"}">${upnl >= 0 ? "+" : "\u2212"}${fmt$(Math.abs(upnl))} open</small>`}</div>
     <div class="hsub">Free ${fmt$(free, 0)} \xB7 open risk <b>${heat.toFixed(1)}%</b> of ${HEAT_CAP}%${heat > HEAT_CAP ? " \xB7 over the limit" : ""}</div>${todayLine()}</div></div>`;
   }
   function todayLine() {
     const tr = myTrades();
     if (!tr) return "";
     const d = today(tr);
-    return `<div class="hsub">Today ${d.n ? `${d.net >= 0 ? "+" : "\u2212"}${fmt$(Math.abs(d.net), 0)} \xB7 ${d.n} closed${d.losses ? ", " + d.losses + " lost" : ""}` : "\xB7 no trades closed yet"}${doneToday() ? " \xB7 done for today" : ""}</div>`;
+    return `<div class="hsub">Today ${d.n ? `${calm() ? "" : `${d.net >= 0 ? "+" : "\u2212"}${fmt$(Math.abs(d.net), 0)} \xB7 `}${d.n} closed${d.losses ? ", " + d.losses + " lost" : ""}` : "\xB7 no trades closed yet"}${doneToday() ? " \xB7 done for today" : ""}</div>`;
   }
   function stopFor(coin) {
     const sl = S.snap ? slOrders(S.snap, coin) : [];
@@ -4995,7 +5091,9 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   function posCard(p, extra = "", slim = false) {
     const s = S.snap, side = p.szi > 0 ? "LONG" : "SHORT", mark = s.mids[p.coin], st = stopFor(p.coin), risk = riskAt(p);
     const roe = p.lev && p.entry ? p.upnl / (Math.abs(p.szi) * p.entry / p.lev) * 100 : null;
-    return `<div class="card rings ${p.upnl >= 0 ? "up" : "dn"}"><div class="row1"><span class="coin">${h(disp(p.coin))} ${sideChip(side)}</span><span class="pnlbig ${p.upnl >= 0 ? "good" : "bad"}">${roe === null ? (p.upnl >= 0 ? "+" : "") + fmt$(p.upnl) : (roe >= 0 ? "+" : "\u2212") + Math.abs(roe).toFixed(1) + "%"}${roe === null ? "" : `<small>${p.upnl >= 0 ? "+" : ""}${fmt$(p.upnl)} on margin</small>`}</span></div>
+    const rr = calm() && route() === "status" ? rOf(p) : void 0;
+    const big2 = rr !== void 0 ? rr === null ? `<span class="pnlbig">no risk<small>stop at entry or better</small></span>` : `<span class="pnlbig ${rr >= 0 ? "good" : "bad"}">${rr >= 0 ? "+" : "\u2212"}${Math.abs(rr).toFixed(1)}R<small>${rr >= 2 ? "running" : rr >= 0 ? "on plan" : "inside the stop"}</small></span>` : `<span class="pnlbig ${p.upnl >= 0 ? "good" : "bad"}">${roe === null ? (p.upnl >= 0 ? "+" : "") + fmt$(p.upnl) : (roe >= 0 ? "+" : "\u2212") + Math.abs(roe).toFixed(1) + "%"}${roe === null ? "" : `<small>${p.upnl >= 0 ? "+" : ""}${fmt$(p.upnl)} on margin</small>`}</span>`;
+    return `<div class="card rings ${p.upnl >= 0 ? "up" : "dn"}"><div class="row1"><span class="coin">${h(disp(p.coin))} ${sideChip(side)}</span>${big2}</div>
     ${slim ? `<div class="row2">UNITS ${fmtN(Math.abs(p.szi))}${p.lev ? " \xB7 " + p.lev + "x " + (p.isCross ? "cross" : "isolated") : ""}${st !== null ? ` \xB7 risk ${fmt$(risk)} (${(risk / s.equity * 100).toFixed(1)}%)` : ""}</div>` : `<div class="row2">UNITS ${fmtN(Math.abs(p.szi))} \xB7 in ${fmtN(p.entry)} \xB7 now ${mark ? fmtN(mark) : "?"}${p.lev ? " \xB7 " + p.lev + "x " + (p.isCross ? "cross" : "isolated") : ""}</div>
     <div class="row2">${st !== null ? `Stop ${fmtN(st)} \xB7 risk ${fmt$(risk)} (${(risk / s.equity * 100).toFixed(1)}%)` : `<span class="bad"><b>NO STOP</b> \xB7 risk to liquidation ${fmt$(risk)}</span>`}</div>`}${structRow(p, side)}${extra}</div>`;
   }
@@ -5017,7 +5115,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const pos = !s ? `<div class="empty">${h(noData())}</div>` : s.positions.length === 0 ? `<div class="empty">No open positions.</div>` : s.positions.map((p) => posCard(p, `<button class="link more" data-go="manage">Manage \u203A</button>`)).join("");
     const ords = !s || !s.orders.length ? "" : fold("orders", `Open orders \xB7 ${s.orders.length}`, `<div class="group">${s.orders.map((o) => orderRow(o)).join("")}</div>`);
     const warn = s && (!s.ordersRead || s.errors.length) ? `<div class="note warn"><div>${s.ordersRead ? "" : "Orders not read. "}${h(s.errors.join("; "))}</div></div>` : "";
-    return { top: `${levelCard()}${equityBar()}${warn}`, a: `${nodCard()}${weekCard(true)}${exitCard()}${tiltCard()}${coachBlock()}`, b: `<h3>Positions</h3>${pos}${ords}`, stack: true };
+    return { top: `${levelCard()}${equityBar()}${warn}`, a: `${nodCard()}${rulesCard()}${weekCard(true)}${exitCard()}${tiltCard()}${coachBlock()}`, b: `<h3>Positions</h3>${pos}${ords}`, stack: true };
   }
   function help() {
     return `<h3>How it sizes</h3><div class="card thin">Risk is ${h(S.cfg.risk)}% of live equity. UNITS = risk divided by the distance from entry to stop. Leverage comes from the stop distance, capped at 10x. The stop is attached in the same order. BREAK adds a one-third limit at +2R after the fill. D20 is a post-only limit at the daily close with no target.</div>`;
@@ -5166,7 +5264,16 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     ${w.map((x) => `<div class="note ${x.block ? "bad" : "warn"}"><div>${h(x.m)}</div></div>`).join("")}
     ${S.ticket.exp ? `<div class="note thin"><div>Good until ${h(calHM(S.ticket.exp))} Calgary.</div></div>` : ""}
     ${S.cfg.dry ? `<div class="note thin"><div>Dry run: built and signed, not sent. Turn it off in Setup.</div></div>` : ""}
-    <div class="sticky"><button id="place" class="primary ${p.side === "LONG" ? "long" : "short"}" ${blocked || keyProblem() || S.busy ? "disabled" : ""}>${S.busy ? "Placing\u2026" : S.cfg.dry ? "Dry run: build and sign" : "Place " + p.side.toLowerCase() + " now"}</button></div></div>`;
+    ${S.bump && S.bump.hash === location.hash ? bumpHtml() : `<div class="sticky"><button id="place" class="primary ${p.side === "LONG" ? "long" : "short"}" ${blocked || keyProblem() || S.busy ? "disabled" : ""}>${S.busy ? "Placing\u2026" : S.cfg.dry ? "Dry run: build and sign" : "Place " + p.side.toLowerCase() + " now"}</button></div>`}</div>`;
+  }
+  var BUMP_S = 60;
+  function bumpHtml() {
+    const left = Math.max(0, Math.ceil((S.bump.until - Date.now()) / 1e3));
+    return `<div class="card bump"><div class="calm-h">Give it a minute</div>
+    <div class="row2">This one comes from you, not the system. Your hand trades this week: ${h(S.bump.record)}.</div>
+    ${ruleLine("hand")}
+    <div class="bumpt" id="bumpt">${left ? left + " s" : "Your call."}</div>
+    <div class="quicks two"><button class="ghost" id="bumpno">Not now</button><button class="primary" id="bumpgo" ${left ? "disabled" : ""}>Place anyway</button></div></div>`;
   }
   function errHelp(msg) {
     const m = String(msg || "");
@@ -5445,6 +5552,10 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     <div class="field"><span>Network</span><select id="s-net"><option value="mainnet" ${c.net !== "testnet" ? "selected" : ""}>Mainnet (real money)</option><option value="testnet" ${c.net === "testnet" ? "selected" : ""}>Testnet (practice)</option></select></div>
     <div class="field"><span>Risk per order, % of equity (max ${RISK_CAP})</span><input id="s-risk" inputmode="decimal" value="${h(c.risk)}"></div>
     <label class="check"><input id="s-dry" type="checkbox" ${c.dry ? "checked" : ""}> Dry run: build and sign, do not send</label>
+    <label class="check"><input id="s-calm" type="checkbox" ${calm() ? "checked" : ""}> Calm mode: no live dollars on Home, R instead</label>
+    <div class="field"><span>Monthly goal from system trades ($)</span><input id="s-goal" inputmode="decimal" value="${h(store.get("goal", 4500))}"></div>
+    <h3>Your if-then rules</h3>
+    ${RULE_MOMENTS.map(([k, l]) => `<div class="field"><span>${h(l)}</span><input id="s-rule-${k}" maxlength="160" value="${h(myRules()[k] || RULE_DEFAULTS[k])}"></div>`).join("")}
     <button class="primary" type="submit">Save</button>
     <button type="button" class="danger" id="forget">Forget key</button>
     ${S.hl && c.key && !keyProblem() ? `<div class="meta">Signing as API wallet ${h(S.hl.agentAddress)}</div>` : ""}</form>`,
@@ -5493,6 +5604,16 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const head = v === "pnl" ? `<div class="hero-num ${st.pnl >= 0 ? "good" : "bad"}">${sign2(st.pnl)}</div><div class="sum">trading P&amp;L${st.pnlPct === null ? "" : ` \xB7 ${(st.pnlPct >= 0 ? "+" : "\u2212") + Math.abs(st.pnlPct * 100).toFixed(1)}% of the money in play`}</div>` : `<div class="hero-num">${fmt$(st.end)}</div><div class="sum">balance \xB7 ${sign2(st.end - st.start)} in this range</div>`;
     const meta = [`Deepest drop ${fmt$(st.ddUsd)}${st.ddPct ? ` (${(st.ddPct * 100).toFixed(0)}%)` : ""}`, Math.abs(st.flows) >= 1 ? `${st.flows >= 0 ? "deposits" : "withdrawals"} ${fmt$(Math.abs(st.flows))} (not counted as P&amp;L)` : "no deposits or withdrawals"];
     return `<h3>Equity curve</h3><div class="card thin eqcard rings ${st.pnl >= 0 ? "up" : "dn"}"><div class="eqtop">${seg("eqv", [["pnl", "P&amp;L"], ["balance", "Balance"]], v)}<div>${head}</div></div>${equitySvg(st)}${seg("eqr", EQ_R, r)}<div class="row2">${meta.join(" \xB7 ")}${v === "balance" && st.marks.length ? ". White dots are deposits." : "."}</div></div>`;
+  }
+  function splitCard(trades) {
+    const c = splitCurves(trades, tKind);
+    if (!c || c.sysN + c.handN < 2) return "";
+    const m = (x) => (x < 0 ? "\u2212" : "+") + fmt$(Math.abs(x), 0);
+    return `<h3>System vs hand</h3><div class="card thin">${splitSvg(c)}<div class="legend"><span class="lg sys"><i></i>System ${m(c.sysNet)} \xB7 ${c.sysN}</span><span class="lg hand"><i></i>Hand ${m(c.handNet)} \xB7 ${c.handN}</span></div><div class="row2">Closed trades, last 90 days. System is tickets and copies; hand is everything else.</div></div>`;
+  }
+  function goalCard(trades) {
+    const g = goalProgress(trades, tKind, Number(store.get("goal", 4500)) || 4500);
+    return `<h3>Monthly goal</h3><div class="card thin"><div class="row1"><span>System trades this month</span><b class="${g.net >= 0 ? "good" : "bad"}">${g.net < 0 ? "\u2212" : "+"}${fmt$(Math.abs(g.net), 0)} <span class="row2">of ${fmt$(g.goal, 0)}</span></b></div><div class="bar green"><i style="width:${Math.max(2, g.pct * 100).toFixed(0)}%"></i></div><div class="row2">${g.n} system trade${g.n === 1 ? "" : "s"} closed${g.pace !== null ? ` \xB7 pace ${g.pace < 0 ? "\u2212" : ""}${fmt$(Math.abs(g.pace), 0)} for the month` : ""}. Only the system counts toward it.</div></div>`;
   }
   var J_TAGS = ["Followed plan", "Hand trade", "Revenge", "Oversized", "FOMO", "Moved my stop", "Cut too early", "No setup"];
   var KIND_LABEL = { BREAK: "BREAK", D20: "D20", COPY: "Copy", "OFF-PLAN": "Off-plan", UNTAGGED: "Hand trade", DISCRETION: "Your call" };
@@ -5594,7 +5715,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     if (tab === "game") return { top: seg, a: gc.a, b: `${roadCard()}${gc.b}${score}${decLine}`, stack: true };
     const jv = journalView(trades);
     const sysFold = fold("systems", "Results by system \xB7 export", `${rows || `<div class="card thin">No closed trades in 90 days.</div>`}<button class="ghost" id="csv">Export trades (CSV) for your accountant</button><div class="meta">Trades placed from this app or the server carry their system in the order. Anything else counts as a hand trade.</div>`);
-    return { top: seg + equityCard() + weekCard(false) + jv.top, a: exitsCard() + jv.a, b: fold("reports", "Reports \xB7 where it was won and lost", jv.b, window.innerWidth >= 600) + sysFold, stack: true };
+    return { top: seg + equityCard() + splitCard(trades) + goalCard(trades) + weekCard(false) + jv.top, a: exitsCard() + jv.a, b: fold("reports", "Reports \xB7 where it was won and lost", jv.b, window.innerWidth >= 600) + sysFold, stack: true };
   }
   var utc12 = (ms) => new Date(ms).toISOString().replace(/[-:T]/g, "").slice(0, 12);
   function pfmt(m, v) {
@@ -5776,7 +5897,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.40.0";
+  var APP_V = "0.41.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -5812,7 +5933,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     stop: "Stop moved. Protect the bag.",
     close: "Closed per plan. On to the next one."
   };
-  var XP_FOR = { cut: 15, setstop: 10, break: 50, d20: 50, copy: 15, manual: 10, breakeven: 20, trail: 20, third: 20, stop: 10, close: 10 };
+  var XP_FOR = { cut: 15, setstop: 10, break: 50, d20: 50, copy: 0, manual: 0, breakeven: 20, trail: 20, third: 20, stop: 10, close: 10 };
   function lvlOf(xp) {
     let i = 0;
     LEVELS.forEach(([, at], k) => {
@@ -6425,12 +6546,70 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       S.autoPlace = b2.dataset.place;
       location.hash = b2.dataset.place;
     }));
+    if ($("bumpno")) $("bumpno").addEventListener("click", () => {
+      S.bump = null;
+      log("trade", "Passed after the speed bump");
+      alertNote("Good call. Nothing placed.");
+      location.hash = "ticket";
+    });
+    if ($("bumpgo")) $("bumpgo").addEventListener("click", () => {
+      if (!S.bump || Date.now() < S.bump.until) return;
+      S.bumpOk = S.bump.hash;
+      S.bump = null;
+      render();
+      setTimeout(() => {
+        const b2 = $("place");
+        if (b2) b2.click();
+      }, 50);
+    });
+    if ($("bumpt") && S.bump) {
+      clearInterval(S.bumpTick);
+      S.bumpTick = setInterval(() => {
+        const el = $("bumpt"), go2 = $("bumpgo");
+        if (!el || !S.bump) {
+          clearInterval(S.bumpTick);
+          return;
+        }
+        const left = Math.max(0, Math.ceil((S.bump.until - Date.now()) / 1e3));
+        el.textContent = left ? left + " s" : "Your call.";
+        if (!left && go2) {
+          go2.disabled = false;
+          clearInterval(S.bumpTick);
+        }
+      }, 500);
+    }
+    document.querySelectorAll("[data-rulessave]").forEach((b2) => b2.addEventListener("click", () => {
+      store.set("rules", Object.fromEntries(RULE_MOMENTS.map(([k]) => [k, ($("rule-" + k) || {}).value?.trim() || RULE_DEFAULTS[k]])));
+      store.set("rulesSeen", weekStart(Date.now()));
+      alertNote("Rules set for the week.");
+      render();
+    }));
+    document.querySelectorAll("[data-share]").forEach((b2) => b2.addEventListener("click", async () => {
+      const text = b2.dataset.share;
+      try {
+        if (navigator.share) await navigator.share({ text });
+        else {
+          await navigator.clipboard.writeText(text);
+          alertNote("Copied. Paste it in your chat with her.");
+        }
+      } catch {
+      }
+    }));
     const pl = $("place");
     if (pl) pl.addEventListener("click", async () => {
       if (S.busy) return;
       const shown = S.planned;
       const opts = { dryRun: !!S.cfg.dry };
       const hash = location.hash;
+      if (shown && shown.kind === "manual" && S.bumpOk !== hash) {
+        const wk = (myTrades() || []).filter((t) => t.close > Date.now() - 7 * 864e5 && !["BREAK", "D20", "COPY"].includes(tKind(t)));
+        const net = wk.reduce((a, t) => a + t.net, 0);
+        S.bump = { hash, until: Date.now() + BUMP_S * 1e3, record: wk.length ? `${wk.filter((t) => t.net > 0).length} of ${wk.length} won, ${net < 0 ? "\u2212" : "+"}${fmt$(Math.abs(net), 0)}` : "none yet" };
+        log("trade", "Speed bump on a hand " + (S.ticket && S.ticket.copy ? "copy" : "trade"));
+        render();
+        return;
+      }
+      S.bumpOk = null;
       S.busy = true;
       render();
       let p;
@@ -6575,8 +6754,9 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       }
       if (act === "close") {
         const pos = S.snap.positions.find((x) => x.coin === coin), k = pos ? kindOf(pos, S.mentors ? S.mentors.rows : [], /* @__PURE__ */ new Set(), S.snap.orders, localDisc(), fillTags()).kind : null;
-        const ex = pos && ["BREAK", "D20", "COPY"].includes(k) && !b2.dataset.decide ? earlyExit({ trades: myTrades() || [], upnl: pos.upnl }) : null;
-        if (!confirmBox(`${ex ? ex + " " : ""}Close ALL of ${disp(coin)} at market and cancel its orders?`)) return;
+        const sysWin = pos && ["BREAK", "D20", "COPY"].includes(k) && !b2.dataset.decide && pos.upnl > 0;
+        const ex = sysWin ? earlyExit({ trades: myTrades() || [], upnl: pos.upnl }) : null, cost = sysWin ? earlyCost() : null, rule = sysWin ? ruleFor(myRules(), "close") : null;
+        if (!confirmBox(`${rule ? "Your rule: " + rule + " " : ""}${cost ? cost + " " : ""}${ex ? ex + " " : ""}Close ALL of ${disp(coin)} at market and cancel its orders?`)) return;
         await runSteps(`close ${disp(coin)}${opts.dryRun ? " (dry)" : ""}`, () => closeAll(S.hl, { coin, snap: S.snap }, opts));
       }
       if (act === "cancel") {
@@ -6601,6 +6781,10 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
           alertNote(p + " Not saved.");
           return;
         }
+        store.set("calm", $("s-calm").checked);
+        const goal = Number($("s-goal").value);
+        if (goal > 0) store.set("goal", goal);
+        store.set("rules", Object.fromEntries(RULE_MOMENTS.map(([k]) => [k, $("s-rule-" + k).value.trim() || RULE_DEFAULTS[k]])));
         S.cfg = cfg;
         saveCfg();
         makeHL();
