@@ -598,6 +598,14 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
 .mini .lv{stroke-width:1;vector-effect:non-scaling-stroke;stroke-dasharray:3 2;fill:none}
 .mini .lv.e{stroke:rgba(255,255,255,.55)}.mini .lv.s{stroke:var(--short)}
 
+/* equity curve (v0.39.0) */
+.eqcard .eqtop{display:flex;flex-direction:column;gap:10px;margin-bottom:6px}
+.eqcard .hero-num{white-space:nowrap}
+.eqseg{margin:4px 0 8px;grid-template-columns:repeat(4,1fr)}
+.eqcard .eqtop .eqseg{grid-template-columns:1fr 1fr;margin:0;max-width:220px;align-self:flex-end}
+.eqseg button{padding:6px 10px;font-size:13px}
+.eqplot{height:130px}
+
 </style>
 </head>
 <body>
@@ -642,6 +650,52 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       } else s += `<line class="lv ${cls}" x1="0" x2="${w}" y1="${y(v)}" y2="${y(v)}"/>`;
     }
     return s + `</svg><span class="tfk">${label}</span>`;
+  }
+
+  // src/equity.js
+  function equityStats(series, view = "pnl") {
+    const av = series?.av || [], pnl = series?.pnl || [];
+    if (av.length < 2 || pnl.length < 2) return null;
+    const at = (arr, t) => {
+      let v = arr[0][1];
+      for (const [ti, x] of arr) {
+        if (ti > t) break;
+        v = x;
+      }
+      return v;
+    };
+    const ts = [.../* @__PURE__ */ new Set([...av.map((x) => x[0]), ...pnl.map((x) => x[0])])].sort((a, b2) => a - b2);
+    const pts = ts.map((t) => ({ t, v: view === "balance" ? at(av, t) : at(pnl, t), av: at(av, t), p: at(pnl, t) }));
+    const marks = [];
+    for (let i = 1; i < pts.length; i++) {
+      const flow = pts[i].av - pts[i - 1].av - (pts[i].p - pts[i - 1].p);
+      if (Math.abs(flow) > Math.max(5, 0.02 * Math.max(pts[i - 1].av, 1))) marks.push({ t: pts[i].t, amt: flow });
+    }
+    let peak = -Infinity, ddUsd = 0, ddPct = 0;
+    for (const x of pts) {
+      if (x.p > peak) peak = x.p;
+      const d = peak - x.p;
+      if (d > ddUsd) ddUsd = d;
+      const den = x.av + d;
+      if (den > 0 && d / den > ddPct) ddPct = d / den;
+    }
+    const s = pts[0], e = pts[pts.length - 1], pnlR = e.p - s.p, flows = e.av - s.av - pnlR;
+    const inPlay = s.av + Math.max(0, flows);
+    return { pts, start: s.av, end: e.av, pnl: pnlR, pnlPct: inPlay > 0 ? pnlR / inPlay : null, flows, ddUsd, ddPct, marks, view };
+  }
+  function equitySvg(st, { W = 320, H: H3 = 130 } = {}) {
+    if (!st) return "";
+    const vs = st.pts.map((p) => p.v), lo = Math.min(st.view === "pnl" ? 0 : Infinity, ...vs), hi = Math.max(st.view === "pnl" ? 0 : -Infinity, ...vs), span = hi - lo || 1;
+    const t0 = st.pts[0].t, t1 = st.pts[st.pts.length - 1].t, tw = t1 - t0 || 1;
+    const x = (t) => ((t - t0) / tw * W).toFixed(1), y = (v) => (H3 - 8 - (v - lo) / span * (H3 - 16)).toFixed(1);
+    const line2 = st.pts.map((p) => `${x(p.t)},${y(p.v)}`).join(" "), up = st.view === "pnl" ? vs[vs.length - 1] >= 0 : st.end >= st.start;
+    const col = up ? "var(--good)" : "var(--bad)", floor = st.view === "pnl" ? y(0) : (H3 - 2).toFixed(1);
+    const zero = st.view === "pnl" ? `<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>` : "";
+    const dots = st.view === "balance" ? st.marks.map((m) => {
+      const p = st.pts.find((q) => q.t === m.t);
+      return p ? `<circle cx="${x(m.t)}" cy="${y(p.v)}" r="3.2" fill="${m.amt > 0 ? "var(--ink)" : "var(--muted)"}"/>` : "";
+    }).join("") : "";
+    return `<svg class="plot eqplot" viewBox="0 0 ${W} ${H3}" preserveAspectRatio="none" role="img" aria-label="Equity curve"><defs><linearGradient id="eqg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs><polygon points="0,${floor} ${line2} ${W},${floor}" fill="url(#eqg)"/>${zero}<polyline points="${line2}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${dots}</svg>`;
   }
 
   // node_modules/@noble/hashes/utils.js
@@ -2845,6 +2899,12 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       const m = {};
       for (const src of [mids, midsx]) if (ok(src)) for (const [k, v] of Object.entries(src)) m[k] = Number(v);
       return { equity, free, upnl, positions, orders, mids: m, errors, ordersRead: ok(oo) && (!hasXyz || ok(oox)) };
+    }
+    async portfolio() {
+      const A = this.account;
+      if (!A) throw new Error("main account address not set");
+      const r = await this.info({ type: "portfolio", user: A });
+      return Object.fromEntries((Array.isArray(r) ? r : []).map(([k, v]) => [k, { av: (v.accountValueHistory || []).map(([t, x]) => [t, Number(x)]), pnl: (v.pnlHistory || []).map(([t, x]) => [t, Number(x)]) }]));
     }
     async fills(since) {
       const A = this.account;
@@ -5336,6 +5396,32 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     }
   }
   var BT = { BREAK: "+0.23R a trade over six years (about +1.2% of the account at 5% risk)", D20: "+0.38R a trade, +0.48R with the 2-same-direction cap (about +2 to 2.4% of the account at 5% risk)", COPY: "no tested edge yet", "OFF-PLAN": "no tested edge", DISCRETION: "your read, scored here. To beat the systems it has to clear about +0.3R a trade over 20+ calls", UNTAGGED: "placed outside the app and the server, so no tested system behind them" };
+  async function loadEquity() {
+    if (!S.cfg.account || S.eqLoading) return;
+    S.eqLoading = true;
+    try {
+      if (!S.hl) makeHL();
+      S.eq = await S.hl.portfolio();
+      S.eqAt = Date.now();
+    } catch {
+      S.eqErr = true;
+    } finally {
+      S.eqLoading = false;
+      if (route() === "log" && !typing()) render();
+    }
+  }
+  var EQ_R = [["day", "24H"], ["week", "1W"], ["month", "1M"], ["allTime", "All"]];
+  function equityCard() {
+    if ((!S.eq || Date.now() - (S.eqAt || 0) > 6e5) && !S.eqLoading) loadEquity();
+    const r = S.eqR || store.get("eqR", "week"), v = S.eqV || store.get("eqV", "pnl");
+    const seg = (attr, opts, cur) => `<div class="seg eqseg">${opts.map(([k, l]) => `<button data-${attr}="${k}" class="${cur === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+    const st = S.eq ? equityStats(S.eq[r], v) : null;
+    if (!st) return `<h3>Equity curve</h3><div class="card thin">${S.eq ? "Not enough history in this range yet." : S.eqErr ? "Could not read the history. It retries in a few minutes." : "Reading your account history\u2026"}${S.eq ? seg("eqr", EQ_R, r) : ""}</div>`;
+    const sign2 = (x) => (x >= 0 ? "+" : "\u2212") + fmt$(Math.abs(x));
+    const head = v === "pnl" ? `<div class="hero-num ${st.pnl >= 0 ? "good" : "bad"}">${sign2(st.pnl)}</div><div class="sum">trading P&amp;L${st.pnlPct === null ? "" : ` \xB7 ${(st.pnlPct >= 0 ? "+" : "\u2212") + Math.abs(st.pnlPct * 100).toFixed(1)}% of the money in play`}</div>` : `<div class="hero-num">${fmt$(st.end)}</div><div class="sum">balance \xB7 ${sign2(st.end - st.start)} in this range</div>`;
+    const meta = [`Deepest drop ${fmt$(st.ddUsd)}${st.ddPct ? ` (${(st.ddPct * 100).toFixed(0)}%)` : ""}`, Math.abs(st.flows) >= 1 ? `${st.flows >= 0 ? "deposits" : "withdrawals"} ${fmt$(Math.abs(st.flows))} (not counted as P&amp;L)` : "no deposits or withdrawals"];
+    return `<h3>Equity curve</h3><div class="card thin eqcard rings ${st.pnl >= 0 ? "up" : "dn"}"><div class="eqtop">${seg("eqv", [["pnl", "P&amp;L"], ["balance", "Balance"]], v)}<div>${head}</div></div>${equitySvg(st)}${seg("eqr", EQ_R, r)}<div class="row2">${meta.join(" \xB7 ")}${v === "balance" && st.marks.length ? ". White dots are deposits." : "."}</div></div>`;
+  }
   var J_TAGS = ["Followed plan", "Hand trade", "Revenge", "Oversized", "FOMO", "Moved my stop", "Cut too early", "No setup"];
   var KIND_LABEL = { BREAK: "BREAK", D20: "D20", COPY: "Copy", "OFF-PLAN": "Off-plan", UNTAGGED: "Hand trade", DISCRETION: "Your call" };
   var dayDate = (day) => /* @__PURE__ */ new Date(day + "T12:00:00Z");
@@ -5436,7 +5522,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     if (tab === "game") return { top: seg, a: gc.a, b: `${roadCard()}${gc.b}${score}${decLine}`, stack: true };
     const jv = journalView(trades);
     const sysFold = fold("systems", "Results by system \xB7 export", `${rows || `<div class="card thin">No closed trades in 90 days.</div>`}<button class="ghost" id="csv">Export trades (CSV) for your accountant</button><div class="meta">Trades placed from this app or the server carry their system in the order. Anything else counts as a hand trade.</div>`);
-    return { top: seg + weekCard(false) + jv.top, a: exitsCard() + jv.a, b: fold("reports", "Reports \xB7 where it was won and lost", jv.b, window.innerWidth >= 600) + sysFold, stack: true };
+    return { top: seg + equityCard() + weekCard(false) + jv.top, a: exitsCard() + jv.a, b: fold("reports", "Reports \xB7 where it was won and lost", jv.b, window.innerWidth >= 600) + sysFold, stack: true };
   }
   var utc12 = (ms) => new Date(ms).toISOString().replace(/[-:T]/g, "").slice(0, 12);
   function pfmt(m, v) {
@@ -5618,7 +5704,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.38.2";
+  var APP_V = "0.39.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -6005,6 +6091,16 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     }));
     document.querySelectorAll("[data-jrange]").forEach((b2) => b2.addEventListener("click", () => {
       S.jRange = b2.dataset.jrange;
+      render();
+    }));
+    document.querySelectorAll("[data-eqr]").forEach((b2) => b2.addEventListener("click", () => {
+      S.eqR = b2.dataset.eqr;
+      store.set("eqR", S.eqR);
+      render();
+    }));
+    document.querySelectorAll("[data-eqv]").forEach((b2) => b2.addEventListener("click", () => {
+      S.eqV = b2.dataset.eqv;
+      store.set("eqV", S.eqV);
       render();
     }));
     document.querySelectorAll("[data-jtag]").forEach((b2) => b2.addEventListener("click", () => {
