@@ -2891,7 +2891,7 @@ var MENTORS = [
 ];
 var WHO = Object.fromEntries(MENTORS.map((m) => [m.tag, m.name]));
 function setMentors(list) {
-  const ok = (list || []).filter((m) => m && /^0x[0-9a-fA-F]{40}$/.test(m.addr) && /^[A-Z0-9]{2,6}$/.test(m.tag) && typeof m.name === "string" && m.name.length <= 32).map((m) => ({ name: m.name, tag: m.tag, addr: m.addr, ...m.swing ? { rule: SWING } : {} }));
+  const ok = (list || []).filter((m) => m && /^0x[0-9a-fA-F]{40}$/.test(m.addr) && /^[A-Z0-9]{2,6}$/.test(m.tag) && typeof m.name === "string" && m.name.length <= 32).map((m) => ({ name: m.name, tag: m.tag, addr: m.addr, ...m.swing || m.auto ? { rule: SWING } : {} }));
   if (!ok.length || new Set(ok.map((m) => m.tag)).size !== ok.length) return false;
   MENTORS.splice(0, MENTORS.length, ...ok);
   for (const k of Object.keys(WHO)) delete WHO[k];
