@@ -15,8 +15,16 @@ setup)
   echo "Second trade manager setup. Nothing is sent to anyone but Hyperliquid and her Telegram."
   read -r -p "Her Hyperliquid account address (main wallet, 0x...): " ADDR
   [[ "$ADDR" =~ ^0x[0-9a-fA-F]{40}$ ]] || { echo "That is not an address. Nothing saved."; exit 1; }
-  read -r -s -p "Her API wallet private key (hidden as she types): " KEY; echo
-  [[ "$KEY" =~ ^(0x)?[0-9a-fA-F]{64}$ ]] || { echo "That is not a private key. Nothing saved."; KEY=""; exit 1; }
+  read -r -s -p "Her API wallet private key (hidden, paste is fine): " KEY; echo
+  # clean what a paste can carry: bracketed-paste markers, spaces, line ends, quotes, the 0x prefix
+  KEY="${KEY//$'\e[200~'/}"; KEY="${KEY//$'\e[201~'/}"; KEY=$(printf '%s' "$KEY" | tr -d '[:space:]"'"'"); KEY="${KEY#0x}"; KEY="${KEY#0X}"
+  if ! [[ "$KEY" =~ ^[0-9a-fA-F]{64}$ ]]; then
+    N=${#KEY}; KEY=""
+    if [ "$N" -eq 40 ]; then echo "That looks like a wallet address, not the private key. Copy the private key Hyperliquid showed when the API wallet was made (64 characters after 0x). Nothing saved."
+    elif [ "$N" -eq 0 ]; then echo "Nothing came through. Paste the key, then press Enter. Nothing saved."
+    else echo "That was $N characters; a private key is 64 after the 0x. Nothing saved."; fi
+    exit 1
+  fi
   TOKEN=$(grep '^TELEGRAM_TOKEN=' /opt/manager/.env | cut -d= -f2-); MAIN=$(grep '^TELEGRAM_CHAT=' /opt/manager/.env | cut -d= -f2-)
   echo "Telegram: she opens the Trade Alerts bot, presses Start and sends any message. Press Enter here when she has."; read -r _
   CHAT=$(TOKEN="$TOKEN" MAIN="$MAIN" /usr/bin/node -e 'fetch(`https://api.telegram.org/bot${process.env.TOKEN}/getUpdates`).then(r=>r.json()).then(u=>{const c=(u.result||[]).map(x=>(x.message||{}).chat).filter(c=>c&&c.type==="private"&&String(c.id)!==String(process.env.MAIN));console.log(c.length?String(c[c.length-1].id):"")}).catch(()=>console.log(""))')
