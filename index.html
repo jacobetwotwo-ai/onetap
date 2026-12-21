@@ -3806,6 +3806,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     sizing: { t: "Professionals fix the share of the account they lose if a trade fails. Betting more than about twice the growth-best fraction lowers long-run growth even when the edge is real.", s: "Kelly (1956); Vince, The Mathematics of Money Management (1992)" },
     ourRisk: { t: "Your 20,000-run test: at 5% a trade, about a 5% chance of a 40% drawdown in 200 days; at 10%, 58%. With no edge, 10% risk halved the account 39% of the time.", s: "risk-level-test, Nov 25, 2026" },
     heat: { t: "Crypto positions tend to move together, so several open at once behave like one bigger bet. The 12% cap keeps one bad day survivable: in the 6-year portfolio replay, 3% a trade with a 12% cap had a worst drawdown of 48% against 84% at 5% and 24%.", s: "equity-curve-loss-cut-test, Dec 20, 2026" },
+    d20third: { t: "Same replay at 3% risk and 12% heat: taking a third off a breakout at +2R kept growth (115% a year) and lowered the worst drawdown (48% to 45%), the best of the partials tried. Half off at +1R raised the win rate but cost growth.", s: "equity-curve-loss-cut-test, Dec 20, 2026" },
     d20cut: { t: "Portfolio replay, 18 markets, 2020 to 2026: getting out of a breakout that closes back inside its level within 3 days, or that is still losing after 5 days, freed capital from dead trades and improved return for the drawdown in 9 of 12 risk settings.", s: "equity-curve-loss-cut-test, Dec 20, 2026" },
     liq: { t: "Liquidation closes you at the exchange's price, not yours. If it sits before your stop, the stop never gets to fire and you lose more than you planned.", s: "Hyperliquid margining" },
     breakPlan: { t: "Your BREAK exit (breakeven at +1R, a third at +2R, trail the rest) made +0.35R a signal over 203 signals, as good as any exit tested and clearly best in the account replay. BREAK on BTC and gold: +0.23R a trade over six years.", s: "scanner-backtest-200d, Nov 25; six-year-test, Dec 13, 2026" },
@@ -3846,7 +3847,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     if (held >= 5 && (last - entry) * dir < 0) return { cut: "dead", held, level };
     return { cut: null, held, level };
   }
-  function recommend({ positions, orders, mids, equity, stopFor: stopFor2, mentorRows = [], scanItems = [], systemTickets = /* @__PURE__ */ new Set(), localDisc: localDisc2 = /* @__PURE__ */ new Set(), fillTags: fillTags2 = {}, mentorsRead = false, swing = () => null, d20Days = {} }) {
+  function recommend({ positions, orders, mids, equity, stopFor: stopFor2, mentorRows = [], scanItems = [], systemTickets = /* @__PURE__ */ new Set(), localDisc: localDisc2 = /* @__PURE__ */ new Set(), fillTags: fillTags2 = {}, mentorsRead = false, swing = () => null, d20Days = {}, partials = /* @__PURE__ */ new Set() }) {
     const out = [];
     let heat = 0;
     for (const p of positions) {
@@ -3887,7 +3888,12 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
         if (exit) out.push({ ...base, level: "act", title: "D20 exit: close it", detail: "The daily close crossed the 10-day extreme. The system is out.", ev: ["d20", "disposition"], btn: { q: "close", label: "Close all" } });
         else if (cut.cut === "failed") out.push({ ...base, level: "act", title: "D20 exit: failed breakout", detail: `The daily close went back inside the breakout level (${fmtP(cut.level)}) within ${cut.held} day${cut.held > 1 ? "s" : ""}. Out with a small loss, capital freed.`, ev: ["d20cut", "d20"], btn: { q: "close", label: "Close all" } });
         else if (cut.cut === "dead") out.push({ ...base, level: "act", title: "D20 exit: still losing after 5 days", detail: `${cut.held} daily closes and still below the entry. Dead trade: out, capital freed.`, ev: ["d20cut", "d20"], btn: { q: "close", label: "Close all" } });
-        else out.push({ ...base, level: "hold", title: "Hold. No stop move, no partial", detail: "D20 is out only on a daily close beyond the 10-day extreme, or the stop.", ev: ["d20", "trend"] });
+        else {
+          const R = beDone ? null : Math.abs(p.entry - st), r = R ? (side === "LONG" ? mid - p.entry : p.entry - mid) / R : null;
+          const thirdOn = orders.some((o) => o.coin === p.coin && o.ro && !o.trig);
+          if (r !== null && r >= 2 && !thirdOn && !partials.has(p.coin)) out.push({ ...base, level: "act", title: "Take a third at +2R", detail: `Price is ${r.toFixed(1)}R in profit. Bank a third; the rest rides to the 10-day exit with the stop where it is.`, ev: ["d20third", "d20"], btn: { q: "third", price: side === "LONG" ? p.entry + 2 * R : p.entry - 2 * R, label: "Take a third" } });
+          else out.push({ ...base, level: "hold", title: partials.has(p.coin) ? "Hold. Third banked" : "Hold. No stop move", detail: partials.has(p.coin) ? "The rest rides to the 10-day exit or the stop." : `D20 is out on a daily close beyond the 10-day extreme, or the stop. A third comes off at +2R${R ? " (" + fmtP(side === "LONG" ? p.entry + 2 * R : p.entry - 2 * R) + ")" : ""}.`, ev: ["d20", "trend"] });
+        }
       } else if (K.kind === "DISCRETION") {
         out.push({ ...base, level: "hold", title: "Your call: discretion trade", detail: "You overrode the off-plan rules for this one. Stop stays, risk 5% or less; the Stats tab scores how your calls do.", ev: ["discretion"] });
       } else if (K.kind === "COPY" && !K.mentor) {
@@ -3933,6 +3939,15 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       usd += st === null ? p.liq ? Math.abs(p.entry - p.liq) * size : Math.abs(p.pv) : Math.max(0, (side === "LONG" ? p.entry - st : st - p.entry) * size);
     }
     return { usd, pct: equity ? usd / equity * 100 : 0, cap: HEAT, noStop };
+  }
+  function partialsTaken(fills, positions) {
+    const out = /* @__PURE__ */ new Set();
+    for (const p of positions || []) {
+      let at = null;
+      for (const f2 of fills || []) if (f2.coin === p.coin && Number(f2.startPosition) === 0 && /^Open/.test(f2.dir || "") && (!at || f2.time > at)) at = f2.time;
+      if (at && (fills || []).some((f2) => f2.coin === p.coin && f2.time > at && /^Close/.test(f2.dir || ""))) out.add(p.coin);
+    }
+    return out;
   }
 
   // src/scalein.js
@@ -5556,6 +5571,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     }
     return recommend({
       d20Days,
+      partials: partialsTaken(S.fills, s.positions),
       positions: s.positions,
       orders: s.orders,
       mids: s.mids,
@@ -5602,7 +5618,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.38.0";
+  var APP_V = "0.38.1";
   var OV = {};
   function hashStr(x) {
     let v = 0;
