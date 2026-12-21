@@ -588,17 +588,18 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
 .rpick button small{font:600 9.5px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .rpick button.on{background:var(--ink);color:#000;border-color:var(--ink)}.rpick button.on small{color:#555}
 /* mini charts: 1D, 4H, 1H at a glance (daily on the left) */
-.minis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 4px}
-.mini{background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:7px 7px 6px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.minis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0 4px}
+.mini{background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:7px 5px 5px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .mini .mh{display:flex;justify-content:space-between;align-items:baseline;gap:4px}
 .mini .tfk{font:700 11px/1 var(--body);letter-spacing:.06em;color:var(--ink2)}
 .mini .chg{font:600 10.5px/1 var(--body);color:var(--muted);white-space:nowrap}
 .mini .chg.u{color:var(--long)}.mini .chg.d{color:var(--short)}
-.mini .cv{position:relative;height:66px}
+.mini .cv{position:relative;height:92px}
 .mini svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .mini line.u,.mini rect.u{stroke:var(--long);fill:var(--long)}
 .mini line.d,.mini rect.d{stroke:var(--short);fill:var(--short)}
-.mini line.u,.mini line.d{stroke-width:1;vector-effect:non-scaling-stroke;opacity:.75}
+.mini line.u,.mini line.d{stroke-width:1.4;vector-effect:non-scaling-stroke}
+.mini rect.u,.mini rect.d{stroke:none}
 .mini .lv{stroke-width:1;vector-effect:non-scaling-stroke;stroke-dasharray:4 3;fill:none}
 .mini .lv.e{stroke:rgba(255,255,255,.7)}.mini .lv.s{stroke:var(--short)}
 .mini .lv.p{stroke:rgba(255,255,255,.22);stroke-dasharray:1 3}
@@ -618,12 +619,12 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
 
   // src/minis.js
   var MINI_TF = [
-    { k: "1D", iv: "1d", n: 40, ms: 864e5, ttl: 9e5 },
-    { k: "4H", iv: "4h", n: 36, ms: 4 * 36e5, ttl: 3e5 },
-    { k: "1H", iv: "1h", n: 36, ms: 36e5, ttl: 12e4 }
+    { k: "1D", iv: "1d", n: 24, ms: 864e5, ttl: 9e5 },
+    { k: "4H", iv: "4h", n: 24, ms: 4 * 36e5, ttl: 3e5 },
+    { k: "1H", iv: "1h", n: 24, ms: 36e5, ttl: 12e4 }
   ];
   var f = (x) => Math.round(x * 10) / 10;
-  function miniSvg(candles, { entry = null, stop = null, w = 100, h: h2 = 66 } = {}) {
+  function miniSvg(candles, { entry = null, stop = null, w = 100, h: h2 = 92 } = {}) {
     const c = (candles || []).map((x) => ({ o: +x.o, h: +x.h, l: +x.l, c: +x.c })).filter((x) => x.h > 0);
     if (c.length < 3) return "";
     let lo = Math.min(...c.map((x) => x.l)), hi = Math.max(...c.map((x) => x.h));
@@ -637,11 +638,11 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       } else lv.push([v, cls, true]);
     }
     const pad = (hi - lo) * 0.06 || hi * 5e-3, top = 2, bot = h2 - 2, y = (v) => f(bot - (v - (lo - pad)) / (hi + 2 * pad - lo) * (bot - top));
-    const cw = w / c.length, bw = Math.max(0.8, cw * 0.66);
+    const cw = w / c.length, bw = Math.max(1, cw * 0.72);
     let s = `<svg viewBox="0 0 ${w} ${h2}" preserveAspectRatio="none" aria-hidden="true">`;
     for (let i = 0; i < c.length; i++) {
       const x = c[i], cx = f(i * cw + cw / 2), up = x.c >= x.o, cl = up ? "u" : "d";
-      s += `<line class="${cl}" x1="${cx}" x2="${cx}" y1="${y(x.h)}" y2="${y(x.l)}"/><rect class="${cl}" x="${f(cx - bw / 2)}" width="${f(bw)}" y="${Math.min(y(x.o), y(x.c))}" height="${Math.max(0.8, Math.abs(y(x.o) - y(x.c)))}"/>`;
+      s += `<line class="${cl}" x1="${cx}" x2="${cx}" y1="${y(x.h)}" y2="${y(x.l)}"/><rect class="${cl}" x="${f(cx - bw / 2)}" width="${f(bw)}" y="${Math.min(y(x.o), y(x.c))}" height="${Math.max(1.4, Math.abs(y(x.o) - y(x.c)))}"/>`;
     }
     const last = c[c.length - 1].c;
     s += `<line class="lv p" x1="0" x2="${w}" y1="${y(last)}" y2="${y(last)}"/>`;
@@ -5591,7 +5592,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.37.1";
+  var APP_V = "0.37.2";
   var OV = {};
   function hashStr(x) {
     let v = 0;
