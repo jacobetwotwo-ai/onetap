@@ -3627,9 +3627,10 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     };
     if (!sig) return { ...base, kind: "watch" };
     const P2 = sig === "LONG" ? Math.min(close, px2 || close) : Math.max(close, px2 || close), S2 = sig === "LONG" ? P2 - 2 * a : P2 + 2 * a;
-    const live = now < closeAt + D3 && (sig === "LONG" ? !(px2 <= S2) : !(px2 >= S2));
+    const back = !!px2 && (sig === "LONG" ? px2 < hi20 : px2 > lo20);
+    const live = now < closeAt + D3 && !back && (sig === "LONG" ? !(px2 <= S2) : !(px2 >= S2));
     const started = CORE20.has(mkt2) || closeAt >= D20_NEW_FROM;
-    return { ...base, side: sig, P: P2, S: S2, kind: !live ? "watch" : !started ? "before" : "ticket", exp: closeAt + D3 };
+    return { ...base, side: sig, P: P2, S: S2, lvl: sig === "LONG" ? hi20 : lo20, back, kind: !live ? "watch" : !started ? "before" : "ticket", exp: closeAt + D3 };
   }
   async function liveScan(hl, now = Date.now()) {
     const jobs = [];
@@ -6242,7 +6243,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.46.0";
+  var APP_V = "0.46.1";
   var OV = {};
   function hashStr(x) {
     let v = 0;
