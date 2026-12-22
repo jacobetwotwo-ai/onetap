@@ -115,7 +115,8 @@ var atr20 = (cd, i) => {
   for (let j = i - 19; j <= i; j++) s += Math.max(cd[j].h - cd[j].l, Math.abs(cd[j].h - cd[j - 1].c), Math.abs(cd[j].l - cd[j - 1].c));
   return s / 20;
 };
-var exitAt = (cl, i, side) => i >= 10 && (side === "LONG" ? cl[i] < Math.min(...cl.slice(i - 10, i)) : cl[i] > Math.max(...cl.slice(i - 10, i)));
+var D20_EXIT = 14;
+var exitAt = (cl, i, side, n = D20_EXIT) => i >= n && (side === "LONG" ? cl[i] < Math.min(...cl.slice(i - n, i)) : cl[i] > Math.max(...cl.slice(i - n, i)));
 function scanD20(mkt, cd, px, now) {
   if (cd.length < 42) return { sys: "D20", mkt, kind: "err", why: "too few daily candles" };
   const cl = cd.map((x) => x.c), i = cl.length - 1, a = atr20(cd, i), prev = cl.slice(i - 20, i);
@@ -135,8 +136,8 @@ function scanD20(mkt, cd, px, now) {
     toDown: px ? (1 - nextDown / px) * 100 : null,
     exitLong: exitAt(cl, i, "LONG"),
     exitShort: exitAt(cl, i, "SHORT"),
-    exitLongLevel: Math.min(...cl.slice(-10)),
-    exitShortLevel: Math.max(...cl.slice(-10))
+    exitLongLevel: Math.min(...cl.slice(-D20_EXIT)),
+    exitShortLevel: Math.max(...cl.slice(-D20_EXIT))
   };
   if (!sig) return { ...base, kind: "watch" };
   const P = sig === "LONG" ? Math.min(close, px || close) : Math.max(close, px || close), S = sig === "LONG" ? P - 2 * a : P + 2 * a;
@@ -629,7 +630,7 @@ for (const m of D20_MKTS) {
           px = d > 0 ? Math.min(S, b.o) : Math.max(S, b.o);
           break;
         }
-        const prev = C.slice(k - 10, k).map((x) => x.c);
+        const prev = C.slice(k - D20_EXIT, k).map((x) => x.c);
         if (d > 0 ? b.c < Math.min(...prev) : b.c > Math.max(...prev)) {
           px = b.c;
           break;

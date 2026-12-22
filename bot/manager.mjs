@@ -2783,7 +2783,8 @@ var atr20 = (cd, i) => {
   for (let j = i - 19; j <= i; j++) s += Math.max(cd[j].h - cd[j].l, Math.abs(cd[j].h - cd[j - 1].c), Math.abs(cd[j].l - cd[j - 1].c));
   return s / 20;
 };
-var exitAt = (cl, i, side) => i >= 10 && (side === "LONG" ? cl[i] < Math.min(...cl.slice(i - 10, i)) : cl[i] > Math.max(...cl.slice(i - 10, i)));
+var D20_EXIT = 14;
+var exitAt = (cl, i, side, n = D20_EXIT) => i >= n && (side === "LONG" ? cl[i] < Math.min(...cl.slice(i - n, i)) : cl[i] > Math.max(...cl.slice(i - n, i)));
 function scanD20(mkt2, cd, px2, now) {
   if (cd.length < 42) return { sys: "D20", mkt: mkt2, kind: "err", why: "too few daily candles" };
   const cl = cd.map((x) => x.c), i = cl.length - 1, a = atr20(cd, i), prev = cl.slice(i - 20, i);
@@ -2803,8 +2804,8 @@ function scanD20(mkt2, cd, px2, now) {
     toDown: px2 ? (1 - nextDown / px2) * 100 : null,
     exitLong: exitAt(cl, i, "LONG"),
     exitShort: exitAt(cl, i, "SHORT"),
-    exitLongLevel: Math.min(...cl.slice(-10)),
-    exitShortLevel: Math.max(...cl.slice(-10))
+    exitLongLevel: Math.min(...cl.slice(-D20_EXIT)),
+    exitShortLevel: Math.max(...cl.slice(-D20_EXIT))
   };
   if (!sig) return { ...base, kind: "watch" };
   const P2 = sig === "LONG" ? Math.min(close, px2 || close) : Math.max(close, px2 || close), S = sig === "LONG" ? P2 - 2 * a : P2 + 2 * a;
@@ -2918,11 +2919,11 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
       const it = scanItems.find((x) => x.sys === "D20" && x.mkt === K.m);
       const exit = it && (side === "LONG" && it.exitLong || side === "SHORT" && it.exitShort);
       const cut = d20Days[p.coin] ? d20Cut({ side, entry: p.entry, ...d20Days[p.coin] }) : { cut: null };
-      if (exit) out.push({ ...base, level: "act", title: "D20 exit: close it", detail: "The daily close crossed the 10-day extreme. The system is out.", ev: ["d20", "disposition"], btn: { q: "close", label: "Close all" } });
+      if (exit) out.push({ ...base, level: "act", title: "D20 exit: close it", detail: "The daily close crossed the 14-day extreme. The system is out.", ev: ["d20", "disposition"], btn: { q: "close", label: "Close all" } });
       else if (cut.cut === "failed") out.push({ ...base, level: "act", title: "D20 exit: failed breakout", detail: `The daily close went back inside the breakout level (${fmtP(cut.level)}) within ${cut.held} day${cut.held > 1 ? "s" : ""}. Out with a small loss, capital freed.`, ev: ["d20cut", "d20"], btn: { q: "close", label: "Close all" } });
       else if (cut.cut === "dead") out.push({ ...base, level: "act", title: "D20 exit: still losing after 5 days", detail: `${cut.held} daily closes and still below the entry. Dead trade: out, capital freed.`, ev: ["d20cut", "d20"], btn: { q: "close", label: "Close all" } });
       else {
-        out.push({ ...base, level: "hold", title: "Hold. No stop move", detail: "D20 is out on a daily close beyond the 10-day extreme, or the stop. Nothing comes off early: the few trades that run far pay for the rest.", ev: ["d20hold", "d20", "trend"] });
+        out.push({ ...base, level: "hold", title: "Hold. No stop move", detail: "D20 is out on a daily close beyond the 14-day extreme, or the stop. Nothing comes off early: the few trades that run far pay for the rest.", ev: ["d20hold", "d20", "trend"] });
       }
     } else if (K.kind === "DISCRETION") {
       out.push({ ...base, level: "hold", title: "Your call: discretion trade", detail: "You overrode the off-plan rules for this one. Stop stays, risk 5% or less; the Stats tab scores how your calls do.", ev: ["discretion"] });
@@ -4304,7 +4305,7 @@ function ticketAlerts(items, positions, state, now = Date.now()) {
     if (state.ticketed[key] || held.has(MARKETS[x.mkt] || x.mkt)) continue;
     if (x.sys === "D20" && d20Count(positions || [], x.side) >= D20_SAME_DIR) continue;
     state.ticketed[key] = now;
-    out.push({ key, text: x.sys === "BREAK" ? `TICKET: BREAK ${x.mkt} ${x.side}${x.late ? " (confirmed a candle ago)" : ""}. Market order now, stop ${n(x.S)}. Tap to place at 3% risk. Good for about an hour.` : `TICKET: D20 ${x.mkt} ${x.side}. Limit ${n(x.P)}, stop ${n(x.S)}, no target: hold to the 10-day exit. Tap to place at 3% risk.` });
+    out.push({ key, text: x.sys === "BREAK" ? `TICKET: BREAK ${x.mkt} ${x.side}${x.late ? " (confirmed a candle ago)" : ""}. Market order now, stop ${n(x.S)}. Tap to place at 3% risk. Good for about an hour.` : `TICKET: D20 ${x.mkt} ${x.side}. Limit ${n(x.P)}, stop ${n(x.S)}, no target: hold to the 14-day exit. Tap to place at 3% risk.` });
   }
   for (const k of Object.keys(state.ticketed)) if (now - state.ticketed[k] > 7 * 864e5) delete state.ticketed[k];
   return out;
