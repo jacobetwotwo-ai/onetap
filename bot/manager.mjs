@@ -2278,7 +2278,7 @@ var HL = class {
     const free = unified ? usdc - hold : wd;
     const m = {};
     for (const src of [mids, midsx]) if (ok(src)) for (const [k, v] of Object.entries(src)) m[k] = Number(v);
-    return { equity, free, upnl, positions, orders, mids: m, errors, ordersRead: ok(oo) && (!hasXyz || ok(oox)) };
+    return { equity, free, upnl, positions, orders, mids: m, errors, ordersRead: ok(oo) && (!hasXyz || ok(oox)), posRead: ok(ch) && (!hasXyz || ok(chx)) };
   }
   async portfolio() {
     const A = this.account;
@@ -3915,6 +3915,10 @@ async function main() {
     log(STATE, { now, note: "orders not read: nothing done this run" });
     return;
   }
+  if (snap.posRead === false) {
+    log(STATE, { now, note: "positions not read: nothing done this run" });
+    return;
+  }
   const AUTO = process.env.AUTO_ENTRY === "1";
   const scanDue = !state.scan || now - state.scan.at >= 5 * 6e4 - 2e4;
   const [mentors, scan, fills, watch] = await Promise.all([readMentors(hl).catch(() => null), scanDue ? liveScan(hl).catch(() => null) : Promise.resolve(state.scan.data), hl.fills(now - 14 * DAY).catch(() => null), readWatch(hl).catch(() => ({ rows: [], read: 0, of: 0 }))]);
@@ -3987,6 +3991,10 @@ async function main() {
   if (twoL) report.unshift(twoL);
   for (const a of acts) {
     snap = await hl.snapshot();
+    if (snap.posRead === false || !snap.ordersRead) {
+      quiet.push(`${a.coin}: account not fully read, ${a.do} waits for the next run`);
+      continue;
+    }
     if (a.do === "note") {
       quiet.push(`${a.coin.replace(/^xyz:/, "")}: ${a.why} \u2192 left as is, ${a.yours ? "you manage this one" : "your call"}`);
       continue;
@@ -4037,6 +4045,10 @@ async function main() {
       const key2 = pre + copyKey(r);
       if (state.copied[key2]) continue;
       snap = await hl.snapshot();
+      if (snap.posRead === false || !snap.ordersRead) {
+        quiet.push("account not fully read: no new copies this run");
+        break;
+      }
       const coin = r.coin, label = `AUTO COPY ${r.who} ${coin.replace(/^xyz:/, "")} ${r.side}`;
       const say = (msg2, push) => {
         (push && LIVE ? report : quiet).push(`${LIVE ? "" : "[dry] "}${label}: ${msg2}`);
@@ -4094,13 +4106,15 @@ async function main() {
       state.killNoted = true;
     }
     snap = await hl.snapshot();
+    const fullRead = snap.posRead !== false && snap.ordersRead;
+    if (!fullRead) quiet.push("account not fully read: no new entries this run");
     const openRiskPct = snap.positions.reduce((t, p) => {
       const st = stopFor(p.coin);
       const r = st === null ? Math.abs(p.pv) : Math.max(0, (p.szi > 0 ? p.entry - st : st - p.entry) * Math.abs(p.szi));
       return t + r;
     }, 0) / snap.equity * 100 + pendingRisk(snap.orders) / snap.equity * 100;
     const before = state.breakDay;
-    const { entries, skipped } = pickEntries({ items: scan.items, positions: snap.positions, openRiskPct, fills, state, now, riskPct, orders: snap.orders });
+    const { entries, skipped } = fullRead ? pickEntries({ items: scan.items, positions: snap.positions, openRiskPct, fills, state, now, riskPct, orders: snap.orders }) : { entries: [], skipped: [] };
     for (const e of entries) {
       try {
         const p = plan(hl, { kind: e.sys === "BREAK" ? "break" : "d20", coin: e.coin, side: e.side, stop: Number(roundPrice(e.stop, hl.asset(e.coin).szDecimals)), price: e.price ? Number(roundPrice(e.price, hl.asset(e.coin).szDecimals)) : null, riskPct, snap });
@@ -4120,7 +4134,7 @@ async function main() {
   }
   try {
     snap = await hl.snapshot();
-    if (snap.ordersRead) recordPositions(state, snap.positions, snap.orders, stopFor);
+    if (snap.ordersRead && snap.posRead !== false) recordPositions(state, snap.positions, snap.orders, stopFor);
   } catch {
   }
   const calDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton" }).format(new Date(now));
