@@ -141,9 +141,10 @@ function scanD20(mkt, cd, px, now) {
   };
   if (!sig) return { ...base, kind: "watch" };
   const P = sig === "LONG" ? Math.min(close, px || close) : Math.max(close, px || close), S = sig === "LONG" ? P - 2 * a : P + 2 * a;
-  const live2 = now < closeAt + D && (sig === "LONG" ? !(px <= S) : !(px >= S));
+  const back = !!px && (sig === "LONG" ? px < hi20 : px > lo20);
+  const live2 = now < closeAt + D && !back && (sig === "LONG" ? !(px <= S) : !(px >= S));
   const started = CORE20.has(mkt) || closeAt >= D20_NEW_FROM;
-  return { ...base, side: sig, P, S, kind: !live2 ? "watch" : !started ? "before" : "ticket", exp: closeAt + D };
+  return { ...base, side: sig, P, S, lvl: sig === "LONG" ? hi20 : lo20, back, kind: !live2 ? "watch" : !started ? "before" : "ticket", exp: closeAt + D };
 }
 
 // src/audit.js

@@ -2809,9 +2809,10 @@ function scanD20(mkt2, cd, px2, now) {
   };
   if (!sig) return { ...base, kind: "watch" };
   const P2 = sig === "LONG" ? Math.min(close, px2 || close) : Math.max(close, px2 || close), S = sig === "LONG" ? P2 - 2 * a : P2 + 2 * a;
-  const live = now < closeAt + D && (sig === "LONG" ? !(px2 <= S) : !(px2 >= S));
+  const back = !!px2 && (sig === "LONG" ? px2 < hi20 : px2 > lo20);
+  const live = now < closeAt + D && !back && (sig === "LONG" ? !(px2 <= S) : !(px2 >= S));
   const started = CORE20.has(mkt2) || closeAt >= D20_NEW_FROM;
-  return { ...base, side: sig, P: P2, S, kind: !live ? "watch" : !started ? "before" : "ticket", exp: closeAt + D };
+  return { ...base, side: sig, P: P2, S, lvl: sig === "LONG" ? hi20 : lo20, back, kind: !live ? "watch" : !started ? "before" : "ticket", exp: closeAt + D };
 }
 async function liveScan(hl, now = Date.now()) {
   const jobs = [];
@@ -3649,6 +3650,10 @@ function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct
     }
     if (coin.startsWith("xyz:") && goldHours(new Date(now)) !== "open") {
       skip("gold market closed (next run)");
+      continue;
+    }
+    if (x.sys === "D20" && (fills || []).some((f) => f.coin === coin && f.time >= x.closeAt && (x.side === "LONG" ? /^Close Long/ : /^Close Short/).test(f.dir || ""))) {
+      skip("already traded on this signal");
       continue;
     }
     if (x.sys === "D20" && d20Count(held, x.side) >= D20_SAME_DIR) {
