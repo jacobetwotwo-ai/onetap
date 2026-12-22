@@ -629,6 +629,17 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
 .away-n{font:600 22px var(--display);margin:2px 0 6px}
 .away-n.good{color:var(--good)}.away-n.bad{color:var(--bad)}
 .away-n small{font:400 13px var(--body);color:var(--muted)}
+/* wins and progress (v0.43.0) */
+.wins .win-k{font:600 13px var(--body);text-transform:uppercase;letter-spacing:.4px;color:var(--accent);margin-bottom:2px}
+.wins .win-big{font:700 30px var(--display);margin:2px 0 8px;white-space:nowrap}
+.wins .win-big small{font:400 13px var(--body);color:var(--muted);margin-left:6px;white-space:normal}
+.wins .win-r{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.wins .win-r small{color:var(--muted);display:block;font-size:12.5px;margin-top:2px}
+.wins .win-r .good{font-weight:600;white-space:nowrap}
+.wins .win-h{font-size:14px;padding:6px 0 6px 14px;position:relative;border-top:1px solid var(--line)}
+.wins .win-h::before{content:"";position:absolute;left:0;top:13px;width:6px;height:6px;border-radius:3px;background:var(--accent)}
+.wins .dim{color:var(--muted);margin-top:10px}
+.wins.hot{border:1px solid var(--accent);background:linear-gradient(180deg,var(--accent-soft),var(--panel) 70%)}
 
 </style>
 </head>
@@ -802,7 +813,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       ["paid1k", "Four figures", "Plan trades have paid you $1,000", net >= 1e3],
       ["call", "Good read", "A call of your own, with a reason, closes green", trades.some((t) => t.kind === "DISCRETION" && t.net > 0)]
     ];
-    return list.map(([id, name3, how, now]) => ({ id, name: name3, how, got: !!(have[id] || now) }));
+    return list.map(([id, name4, how, now]) => ({ id, name: name4, how, got: !!(have[id] || now) }));
   }
 
   // src/nods.js
@@ -910,6 +921,46 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const h2 = Math.round(m / 60);
     if (h2 < 48) return `${h2} hour${h2 === 1 ? "" : "s"}`;
     return `${Math.round(h2 / 24)} days`;
+  }
+
+  // src/wins.js
+  var PLAN2 = /* @__PURE__ */ new Set(["BREAK", "D20", "COPY"]);
+  var DAY2 = 864e5;
+  var name3 = (c) => String(c).replace(/^xyz:/, "");
+  function winsReport({ trades = [], now = Date.now(), seenAt = 0 }) {
+    const closed2 = trades.filter((t) => t.close).sort((a, b2) => a.close - b2.close);
+    const wins = closed2.filter((t) => t.net > 0);
+    const mo = dayOf(now).slice(0, 7), prevMo = dayOf(now - 31 * DAY2).slice(0, 7);
+    const tally = (m) => {
+      const x = closed2.filter((t) => dayOf(t.close).slice(0, 7) === m);
+      return { n: x.length, wins: x.filter((t) => t.net > 0).length, net: x.reduce((s, t) => s + t.net, 0), plan: x.filter((t) => PLAN2.has(t.kind)).length };
+    };
+    const month = tally(mo), prevMonth = tally(prevMo);
+    let streak = 0;
+    for (let i = closed2.length - 1; i >= 0 && closed2[i].net > 0; i--) streak++;
+    const best = wins.reduce((b2, t) => !b2 || t.net > b2.net ? t : b2, null);
+    const fresh = wins.filter((t) => t.close > seenAt && seenAt > 0).reverse();
+    const recent = wins.filter((t) => t.close >= now - 30 * DAY2).slice(-3).reverse();
+    const share = (m) => m.n ? Math.round(m.plan / m.n * 100) : null;
+    let milestone = null;
+    const top = fresh[0];
+    if (top && best && top === best && wins.length > 1) milestone = `Best win yet: ${name3(top.coin)} ${top.side.toLowerCase()}`;
+    else if (streak >= 3) milestone = `${streak} wins in a row`;
+    else if (top && PLAN2.has(top.kind) && wins.filter((t) => PLAN2.has(t.kind)).length === 1) milestone = "First win from the system";
+    return { fresh, recent, month, prevMonth, streak, best, planShare: share(month), prevPlanShare: share(prevMonth), milestone };
+  }
+  function habitLines({ month, prevMonth, planShare, prevPlanShare, handFreeDays = 0, allStopped = false }) {
+    const out = [];
+    if (planShare !== null && prevPlanShare !== null && planShare > prevPlanShare) out.push(`${planShare}% of your trades came from the plan this month, up from ${prevPlanShare}%`);
+    else if (planShare !== null && planShare >= 50) out.push(`${planShare}% of your trades came from the plan this month`);
+    if (handFreeDays >= 2) out.push(`${handFreeDays} days in a row with no hand trades`);
+    if (allStopped) out.push("Every open trade has its stop");
+    if (prevMonth.n && month.n && month.n < prevMonth.n && planShare !== null && planShare >= (prevPlanShare || 0)) out.push(`Fewer, better trades: ${month.n} this month vs ${prevMonth.n} last month`);
+    return out.slice(0, 3);
+  }
+  function heldText(t) {
+    const h2 = Math.max(1, Math.round((t.close - t.open) / 36e5));
+    return h2 < 48 ? `${h2}h` : `${Math.round(h2 / 24)}d`;
   }
 
   // src/rules.js
@@ -1929,14 +1980,14 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       throw new Error("invert: does not exist");
     return M(x, modulo);
   };
-  var _hash = (name3) => {
-    const fn = hashes[name3];
+  var _hash = (name4) => {
+    const fn = hashes[name4];
     if (typeof fn !== "function")
-      throw new Error("hashes." + name3 + " not set");
+      throw new Error("hashes." + name4 + " not set");
     return fn;
   };
-  var callHash = (name3, a, b2) => abytes2(_hash(name3)(a, b2), L, "digest");
-  var callHashAsync = async (name3, a, b2) => abytes2(await _hash(name3)(a, b2), L, "digest");
+  var callHash = (name4, a, b2) => abytes2(_hash(name4)(a, b2), L, "digest");
+  var callHashAsync = async (name4, a, b2) => abytes2(await _hash(name4)(a, b2), L, "digest");
   var apoint = (p) => {
     if (p instanceof Point)
       return p;
@@ -4113,7 +4164,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     }
     const score = (r) => (!r.rate.ok ? 9 : { good: 0, ok: 1, weak: 2 }[r.rate.grade]) * 1e3 + (r.rate.ok ? r.rate.late : 0);
     rows.sort((a, b2) => score(a) - score(b2) || b2.pv - a.pv);
-    return { at: now, people: people.map(({ name: name3, tag, error, acct, positions }) => ({ name: name3, tag, error: error || null, acct: acct || null, n: positions ? positions.length : 0 })), rows };
+    return { at: now, people: people.map(({ name: name4, tag, error, acct, positions }) => ({ name: name4, tag, error: error || null, acct: acct || null, n: positions ? positions.length : 0 })), rows };
   }
   var copyKey = (r) => `${r.tag}:${r.coin}:${r.side}:${r.openedAt}`;
   var COPY_PCT = { base: 3, boost: 4, against: 2 };
@@ -4834,11 +4885,11 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       return "confirm";
     }
     S.lastHash = hsh;
-    const name3 = hsh.slice(1);
-    return ["status", "scan", "ticket", "confirm", "manage", "setup", "log"].includes(name3) ? name3 : "status";
+    const name4 = hsh.slice(1);
+    return ["status", "scan", "ticket", "confirm", "manage", "setup", "log"].includes(name4) ? name4 : "status";
   }
-  function go(name3) {
-    if (location.hash !== "#" + name3) location.hash = name3;
+  function go(name4) {
+    if (location.hash !== "#" + name4) location.hash = name4;
     else render();
   }
   var ICONS = {
@@ -5051,6 +5102,36 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     ${RULE_MOMENTS.map(([k, l]) => `<div class="field"><span>${h(l)}</span><input id="rule-${k}" maxlength="160" value="${h(r[k] || RULE_DEFAULTS[k])}"></div>`).join("")}
     <button class="primary" data-rulessave="1">Keep these</button></div>`;
   }
+  var KIND_WORD = { BREAK: "System", D20: "System", COPY: "Copy", DISCRETION: "Your call" };
+  function winsCard() {
+    const tr = myTrades();
+    if (!tr || !S.snap || !S.cfg.account) return "";
+    const key = "winsSeen:" + S.cfg.account.toLowerCase(), now = Date.now();
+    let seen = store.get(key, null);
+    if (seen === null) {
+      store.set(key, now);
+      seen = now;
+    }
+    const w = winsReport({ trades: tr, now, seenAt: seen }), eq = S.snap.equity || 0;
+    const pct2 = (x) => eq > 0 ? ` <small>${(x / eq * 100).toFixed(1)}% of your account</small>` : "";
+    const line2 = (t) => `<div class="win-r"><span><b>${h(t.coin.replace(/^xyz:/, ""))}</b> ${t.side.toLowerCase()} <small>${h(KIND_WORD[t.kind] || "Hand trade")} \xB7 held ${heldText(t)}</small></span><span class="good">${money3(t.net)}</span></div>`;
+    if (w.fresh.length) {
+      const sum = w.fresh.reduce((s, t) => s + t.net, 0);
+      return `<div class="card wins hot"><div class="win-k">${h(w.milestone || (w.fresh.length > 1 ? `${w.fresh.length} new wins` : "New win"))}</div>
+      <div class="win-big good">${money3(sum)}${pct2(sum)}</div>${w.fresh.slice(0, 3).map(line2).join("")}
+      ${w.month.n ? `<div class="row2">${w.month.wins} of ${w.month.n} trades won this month${w.streak >= 2 ? ` \xB7 ${w.streak} in a row` : ""}</div>` : ""}
+      <button class="link" data-winsseen="1">Nice</button></div>`;
+    }
+    const lastHand = Math.max(0, ...opensFrom(S.fills || []).filter((o) => o.hand).map((o) => o.t));
+    const handFreeDays = lastHand ? Math.floor((now - lastHand) / 864e5) : 0;
+    const allStopped = S.snap.positions.length > 0 && S.snap.positions.every((p) => stopFor(p.coin) !== null);
+    const habits = habitLines({ ...w, handFreeDays, allStopped });
+    const head = w.month.n ? `<div class="win-k">This month</div><div class="win-big ${w.month.net >= 0 ? "good" : ""}">${w.month.wins} win${w.month.wins === 1 ? "" : "s"}<small> of ${w.month.n} trades${w.month.net >= 0 ? " \xB7 " + money3(w.month.net) : ""}</small></div>` : `<div class="win-k">Your progress</div>`;
+    const recent = w.recent.length ? `<div class="row2 dim">Recent wins</div>${w.recent.map(line2).join("")}` : "";
+    const prog = habits.length ? `<div class="row2 dim">Getting better</div>${habits.map((x) => `<div class="win-h">${h(x)}</div>`).join("")}` : "";
+    if (!recent && !prog && !w.month.n) return "";
+    return `<div class="card wins">${head}${recent}${prog}${w.best && w.best.net > 0 ? `<div class="row2 dim">Best win so far: ${h(w.best.coin.replace(/^xyz:/, ""))} ${money3(w.best.net)}</div>` : ""}</div>`;
+  }
   var AWAY_GAP = 20 * 6e4;
   function awayCard() {
     if (!S.snap || !S.fills || !S.snap.ordersRead || !S.cfg.account) return "";
@@ -5205,7 +5286,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const pos = !s ? `<div class="empty">${h(noData())}</div>` : s.positions.length === 0 ? `<div class="empty">No open positions.</div>` : s.positions.map((p) => posCard(p, `<button class="link more" data-go="manage">Manage \u203A</button>`)).join("");
     const ords = !s || !s.orders.length ? "" : fold("orders", `Open orders \xB7 ${s.orders.length}`, `<div class="group">${s.orders.map((o) => orderRow(o)).join("")}</div>`);
     const warn = s && (!s.ordersRead || s.errors.length) ? `<div class="note warn"><div>${s.ordersRead ? "" : "Orders not read. "}${h(s.errors.join("; "))}</div></div>` : "";
-    return { top: `${levelCard()}${equityBar()}${warn}`, a: `${awayCard()}${nodCard()}${rulesCard()}${weekCard(true)}${exitCard()}${tiltCard()}${coachBlock()}`, b: `<h3>Positions</h3>${pos}${ords}`, stack: true };
+    return { top: `${levelCard()}${equityBar()}${warn}`, a: `${winsCard()}${awayCard()}${nodCard()}${rulesCard()}${weekCard(true)}${exitCard()}${tiltCard()}${coachBlock()}`, b: `<h3>Positions</h3>${pos}${ords}`, stack: true };
   }
   function help() {
     return `<h3>How it sizes</h3><div class="card thin">Risk is ${h(S.cfg.risk)}% of live equity. UNITS = risk divided by the distance from entry to stop. Leverage comes from the stop distance, capped at 10x. The stop is attached in the same order. BREAK adds a one-third limit at +2R after the fill. D20 is a post-only limit at the daily close with no target.</div>`;
@@ -5498,11 +5579,11 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   function posOrders(p) {
     const os = S.snap.orders.filter((o) => o.coin === p.coin);
     if (!os.length) return "";
-    const seen = {}, name3 = (o) => o.trig ? /take profit/i.test(o.type || "") ? "Target" : "Stop" : o.ro ? "Take some off" : o.side === "B" === p.szi > 0 ? "Add" : o.side === "B" ? "Buy" : "Sell";
+    const seen = {}, name4 = (o) => o.trig ? /take profit/i.test(o.type || "") ? "Target" : "Stop" : o.ro ? "Take some off" : o.side === "B" === p.szi > 0 ? "Add" : o.side === "B" ? "Buy" : "Sell";
     return `<div class="pords">${os.map((o) => {
-      const key = name3(o) + (o.trig ? o.tpx : o.px) + ":" + o.sz, dup = seen[key];
+      const key = name4(o) + (o.trig ? o.tpx : o.px) + ":" + o.sz, dup = seen[key];
       seen[key] = true;
-      return `<div class="row1"><span>${name3(o)} <b>${fmtN(o.trig ? o.tpx : o.px)}</b> <span class="row2">${fmtN(o.sz)} units${dup ? ' \xB7 <b class="bad">duplicate, safe to cancel</b>' : ""}</span></span><button class="link" data-act="cancel" data-coin="${h(o.coin)}" data-oid="${o.oid}">Cancel</button></div>`;
+      return `<div class="row1"><span>${name4(o)} <b>${fmtN(o.trig ? o.tpx : o.px)}</b> <span class="row2">${fmtN(o.sz)} units${dup ? ' \xB7 <b class="bad">duplicate, safe to cancel</b>' : ""}</span></span><button class="link" data-act="cancel" data-coin="${h(o.coin)}" data-oid="${o.oid}">Cancel</button></div>`;
     }).join("")}</div>`;
   }
   function vManage() {
@@ -5987,7 +6068,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.42.0";
+  var APP_V = "0.43.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -6121,19 +6202,19 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   var BADGE_IC = { first: "1st", combo3: "3x", combo5: "5x", streak7: "7d", streak30: "30d", cleanweek: "CW", paid100: "$100", paid1k: "$1K", call: "GC" };
   var money3 = (x) => (x >= 0 ? "+" : "\u2212") + fmt$(Math.abs(x));
   function levelCard() {
-    const i = lvlOf(G2.xp), [name3] = LEVELS[i], next = LEVELS[i + 1], from = LEVELS[i][1];
+    const i = lvlOf(G2.xp), [name4] = LEVELS[i], next = LEVELS[i + 1], from = LEVELS[i][1];
     const pct2 = next ? Math.min(100, (G2.xp - from) / (next[1] - from) * 100) : 100;
     const naked = S.snap && S.snap.positions.some((p) => stopFor(p.coin) === null);
     const g = gameState();
     const extra = g ? ` \xB7 ${g.combo ? "Combo \xD7" + g.combo + " \xB7 " : ""}plan paid ${money3(g.paid.week.plan)} this week` : "";
     return `<div class="lvl pc" data-go="log" data-stab="game" role="button" aria-label="Open your game"><div class="ovr"><b>${g ? g.skills.ovr : "\u2013"}</b><span>OVR</span></div><div class="pcb">
-    <div class="top1"><span class="name">${h(name3)}<small>Lv ${i + 1} \xB7 ${G2.xp} XP</small></span><span class="streak">${naked ? "Set your stop" : G2.streak ? G2.streak + "-day streak" : "Start a streak"}</span></div>
+    <div class="top1"><span class="name">${h(name4)}<small>Lv ${i + 1} \xB7 ${G2.xp} XP</small></span><span class="streak">${naked ? "Set your stop" : G2.streak ? G2.streak + "-day streak" : "Start a streak"}</span></div>
     <div class="bar"><i style="width:${Math.max(2, pct2).toFixed(1)}%"></i></div><div class="meta2">${next ? `${next[1] - G2.xp} XP to ${h(next[0])}` : "Top level. Stay locked in."}${extra}</div></div></div>`;
   }
   function gameCards() {
     const g = gameState();
     if (!g) return { a: "", b: "" };
-    const k = g.skills, row = (name3, v, hint) => `<div class="skill"><span class="k">${name3}<small>${hint}</small></span><div class="bar"><i style="width:${v === null ? 0 : Math.max(3, v)}%"></i></div><span class="n">${v === null ? "\u2013" : v}</span></div>`;
+    const k = g.skills, row = (name4, v, hint) => `<div class="skill"><span class="k">${name4}<small>${hint}</small></span><div class="bar"><i style="width:${v === null ? 0 : Math.max(3, v)}%"></i></div><span class="n">${v === null ? "\u2013" : v}</span></div>`;
     const card = `<div class="lvl"><div class="top1"><span class="name">Overall ${k.ovr}<small>out of 99 \xB7 last 30 days</small></span><span class="streak">${g.combo ? "Combo \xD7" + g.combo : ""}</span></div>
     ${row("Discipline", k.discipline, "trades from the plan")}${row("Risk", k.risk, "stops set, inside the cap")}${row("Patience", k.patience, "no trades right after a loss")}${row("Payoff", k.payoff, "winners bigger than losers")}
     <div class="meta2">${k.n ? "Rated on how you follow the plan, never on how much you trade." : "No closed trades in 30 days yet. Ratings fill in as trades close."}</div></div>`;
@@ -6487,6 +6568,10 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       const d = dayOf(Date.now());
       store.set("doneDay", d);
       award("done:" + d, 25, "Walked away on a red day. That's how you protect the bag.");
+      render();
+    }));
+    document.querySelectorAll("[data-winsseen]").forEach((b2) => b2.addEventListener("click", () => {
+      if (S.cfg.account) store.set("winsSeen:" + S.cfg.account.toLowerCase(), Date.now());
       render();
     }));
     document.querySelectorAll("[data-away]").forEach((b2) => b2.addEventListener("click", () => {
