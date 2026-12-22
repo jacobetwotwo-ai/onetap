@@ -3569,9 +3569,16 @@ function decide2(recs, { state, now, positions, hands = /* @__PURE__ */ new Set(
   const acts = [], done = /* @__PURE__ */ new Set();
   const today = new Date(now).toISOString().slice(0, 10);
   const recent = (coin, what) => (state.acted[`${coin}:${what}`] || "") === today;
+  const exitsOn = (c) => hands.has(c) && /changed by hand/.test(((state.pos || {})[c] || {}).why || "");
   for (const r of recs) {
     if (!r.coin || !r.btn || done.has(r.coin)) continue;
     const b2 = r.btn;
+    if (exitsOn(r.coin) && b2.q === "close" && r.kind === "D20" && /^D20 exit/.test(r.title)) {
+      acts.push({ coin: r.coin, do: "close", why: r.title });
+      done.add(r.coin);
+      continue;
+    }
+    if (exitsOn(r.coin) && (state.copies[r.coin] || {}).gone && b2.q !== "setstop") continue;
     if (hands.has(r.coin) && b2.q !== "setstop") {
       if (r.level === "act") acts.push({ coin: r.coin, do: "note", why: r.title, yours: true });
       done.add(r.coin);
@@ -3604,7 +3611,7 @@ function decide2(recs, { state, now, positions, hands = /* @__PURE__ */ new Set(
     const p = positions.find((x) => x.coin === coin);
     if (!p || (p.szi > 0 ? "LONG" : "SHORT") !== c.side) continue;
     if (c.gone && !done.has(coin)) {
-      acts.push(hands.has(coin) ? { coin, do: "note", why: `${c.mentor} closed his ${c.side.toLowerCase()}`, yours: true, exit: true } : { coin, do: "close", why: `${c.mentor} closed his ${c.side.toLowerCase()}`, exit: true });
+      acts.push(hands.has(coin) && !exitsOn(coin) ? { coin, do: "note", why: `${c.mentor} closed his ${c.side.toLowerCase()}`, yours: true, exit: true } : { coin, do: "close", why: `${c.mentor} closed his ${c.side.toLowerCase()}`, exit: true });
       done.add(coin);
     }
   }
