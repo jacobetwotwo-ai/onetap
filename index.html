@@ -622,6 +622,14 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
 .lg i{display:inline-block;width:14px;height:3px;margin-right:6px;vertical-align:middle;border-radius:2px}
 .lg.sys i{background:var(--accent)}.lg.hand i{background:var(--bad)}
 
+/* while you were away (v0.42.0) */
+.away .away-r{font-size:14px;padding:6px 0;border-top:1px solid var(--line)}
+.away .away-r.good{color:var(--good)}
+.away .away-r.bad{color:var(--bad)}
+.away-n{font:600 22px var(--display);margin:2px 0 6px}
+.away-n.good{color:var(--good)}.away-n.bad{color:var(--bad)}
+.away-n small{font:400 13px var(--body);color:var(--muted)}
+
 </style>
 </head>
 <body>
@@ -794,7 +802,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       ["paid1k", "Four figures", "Plan trades have paid you $1,000", net >= 1e3],
       ["call", "Good read", "A call of your own, with a reason, closes green", trades.some((t) => t.kind === "DISCRETION" && t.net > 0)]
     ];
-    return list.map(([id, name2, how, now]) => ({ id, name: name2, how, got: !!(have[id] || now) }));
+    return list.map(([id, name3, how, now]) => ({ id, name: name3, how, got: !!(have[id] || now) }));
   }
 
   // src/nods.js
@@ -848,6 +856,60 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       if (m) list.push({ key: `calm-${m}-${lastHand.open}`, title: `${m} days, no hand trades`, text: m >= 14 ? "Nothing to prove, nothing to chase. The system's doing the work and you're letting it." : "The system's doing the work. Keep it boring." });
     }
     return list.find((x) => !has(x.key)) || null;
+  }
+
+  // src/away.js
+  var side = (dir) => /Long/.test(dir) ? "long" : "short";
+  var name2 = (coin) => String(coin).replace(/^xyz:/, "");
+  function stopsOf(orders) {
+    const out = {};
+    for (const o of orders || []) if (o.ro && o.trig && o.tpx) out[o.coin] = o.tpx;
+    return out;
+  }
+  function awaySummary({ fills, since, positions = [], orders = [], prevStops = null }) {
+    const held = new Set(positions.map((p) => p.coin));
+    const groups = /* @__PURE__ */ new Map();
+    for (const f2 of fills || []) {
+      if (!(f2.time > since) || !/^(Open|Close) (Long|Short)$/.test(f2.dir || "")) continue;
+      const k = f2.coin + "|" + f2.dir;
+      const g = groups.get(k) || { coin: f2.coin, dir: f2.dir, t: 0, sz: 0, pnl: 0, fee: 0, px: 0 };
+      g.t = Math.max(g.t, f2.time);
+      g.sz += Number(f2.sz);
+      g.pnl += Number(f2.closedPnl || 0);
+      g.fee += Number(f2.fee || 0);
+      g.px = Number(f2.px);
+      groups.set(k, g);
+    }
+    const items = [];
+    let net = 0;
+    for (const g of groups.values()) {
+      const s = side(g.dir), c = name2(g.coin);
+      if (/^Open/.test(g.dir)) {
+        items.push({ t: g.t, text: `Opened ${c} ${s} at ${g.px}`, tone: "" });
+        continue;
+      }
+      const p = g.pnl - g.fee;
+      net += p;
+      const money4 = `${p >= 0 ? "+" : "\u2212"}$${Math.abs(p).toFixed(2)}`;
+      items.push({ t: g.t, text: held.has(g.coin) ? `Took some ${c} ${s} off: ${money4}` : `Closed ${c} ${s}: ${money4}`, tone: p >= 0 ? "good" : "bad" });
+    }
+    if (prevStops) {
+      const now = stopsOf(orders);
+      for (const [coin, px2] of Object.entries(now)) {
+        const was = prevStops[coin];
+        if (was && was !== px2 && held.has(coin)) items.push({ t: since + 1, text: `Moved the ${name2(coin)} stop from ${was} to ${px2}`, tone: "" });
+      }
+    }
+    if (!items.length) return null;
+    items.sort((a, b2) => b2.t - a.t);
+    return { items, net };
+  }
+  function agoText(ms) {
+    const m = Math.max(1, Math.round(ms / 6e4));
+    if (m < 60) return `${m} min`;
+    const h2 = Math.round(m / 60);
+    if (h2 < 48) return `${h2} hour${h2 === 1 ? "" : "s"}`;
+    return `${Math.round(h2 / 24)} days`;
   }
 
   // src/rules.js
@@ -1867,14 +1929,14 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       throw new Error("invert: does not exist");
     return M(x, modulo);
   };
-  var _hash = (name2) => {
-    const fn = hashes[name2];
+  var _hash = (name3) => {
+    const fn = hashes[name3];
     if (typeof fn !== "function")
-      throw new Error("hashes." + name2 + " not set");
+      throw new Error("hashes." + name3 + " not set");
     return fn;
   };
-  var callHash = (name2, a, b2) => abytes2(_hash(name2)(a, b2), L, "digest");
-  var callHashAsync = async (name2, a, b2) => abytes2(await _hash(name2)(a, b2), L, "digest");
+  var callHash = (name3, a, b2) => abytes2(_hash(name3)(a, b2), L, "digest");
+  var callHashAsync = async (name3, a, b2) => abytes2(await _hash(name3)(a, b2), L, "digest");
   var apoint = (p) => {
     if (p instanceof Point)
       return p;
@@ -3175,8 +3237,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     p = Number(p.toFixed(maxDec));
     return String(p);
   }
-  function stopOnLosingSide(side, entry, stop) {
-    return side === "LONG" ? stop < entry : stop > entry;
+  function stopOnLosingSide(side2, entry, stop) {
+    return side2 === "LONG" ? stop < entry : stop > entry;
   }
   function sizeOrder({ equity, free, entry, stop, riskPct, maxLev, maintPct, szDecimals }) {
     if (!(riskPct > 0) || riskPct > RISK_CAP) throw new Error(`risk ${riskPct}% is outside 0 to ${RISK_CAP}%`);
@@ -3191,9 +3253,9 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const slider = free > 0 ? Math.max(1, Math.round(notional / (free * lev) * 100)) : null;
     return { units, risk: units * dist, riskPct: units * dist / equity * 100, stopPct, lev, notional, slider, tooSmall: notional < 10 || units <= 0, overMargin: slider !== null && slider > 100 };
   }
-  function breakLevels({ entry, stop, units, szDecimals, side }) {
+  function breakLevels({ entry, stop, units, szDecimals, side: side2 }) {
     const R = Math.abs(entry - stop);
-    const d = side === "LONG" ? 1 : -1;
+    const d = side2 === "LONG" ? 1 : -1;
     return { r1: entry + d * R, r2: entry + 2 * d * R, third: roundSize(units / 3, szDecimals) };
   }
   function zonedParts(date, tz) {
@@ -3307,22 +3369,22 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     }
     return { hi, lo };
   }
-  function brk(cd, hi, lo, side) {
-    const pts = side === "LONG" ? lo : hi;
+  function brk(cd, hi, lo, side2) {
+    const pts = side2 === "LONG" ? lo : hi;
     if (pts.length < 3) return null;
     const [p1, p2, p3] = pts.slice(-3);
-    if (!(side === "LONG" ? p1.p < p2.p && p2.p < p3.p : p1.p > p2.p && p2.p > p3.p)) return null;
+    if (!(side2 === "LONG" ? p1.p < p2.p && p2.p < p3.p : p1.p > p2.p && p2.p > p3.p)) return null;
     const seg = cd.slice(p2.i, p3.i + 1);
-    const C = side === "LONG" ? Math.max(...seg.map((x) => x.h)) : Math.min(...seg.map((x) => x.l));
+    const C = side2 === "LONG" ? Math.max(...seg.map((x) => x.h)) : Math.min(...seg.map((x) => x.l));
     let bi = -1;
-    for (let i = p3.i + 1; i < cd.length; i++) if (side === "LONG" ? cd[i].c > C : cd[i].c < C) {
+    for (let i = p3.i + 1; i < cd.length; i++) if (side2 === "LONG" ? cd[i].c > C : cd[i].c < C) {
       bi = i;
       break;
     }
     const base = { C, L3: p3.p };
     if (bi < 0) return { ...base, state: "WATCH" };
     let inv = false;
-    for (let i = bi + 1; i < cd.length; i++) if (side === "LONG" ? cd[i].c < p3.p : cd[i].c > p3.p) inv = true;
+    for (let i = bi + 1; i < cd.length; i++) if (side2 === "LONG" ? cd[i].c < p3.p : cd[i].c > p3.p) inv = true;
     return { ...base, state: "BREAK", bc: cd[bi].c, bT: cd[bi].T + 1, closedAfter: cd.length - 1 - bi, invalidated: inv };
   }
   function dtrend(d) {
@@ -3331,19 +3393,19 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const c = cl[cl.length - 1], s50 = cl.slice(-50).reduce((a, b2) => a + b2, 0) / 50, m1 = c / cl[cl.length - 22] - 1;
     return { c, s50, m1, cdLong: c < s50 && m1 < 0, cdShort: c > s50 && m1 > 0 };
   }
-  function breakStop(b2, side, a4) {
-    let S2 = side === "LONG" ? b2.L3 - 0.2 * a4 : b2.L3 + 0.2 * a4;
-    if (Math.abs(b2.C - S2) < 1.5 * a4) S2 = side === "LONG" ? b2.C - 1.5 * a4 : b2.C + 1.5 * a4;
+  function breakStop(b2, side2, a4) {
+    let S2 = side2 === "LONG" ? b2.L3 - 0.2 * a4 : b2.L3 + 0.2 * a4;
+    if (Math.abs(b2.C - S2) < 1.5 * a4) S2 = side2 === "LONG" ? b2.C - 1.5 * a4 : b2.C + 1.5 * a4;
     return S2;
   }
   function scanBreak(mkt2, c4, d, px2, now) {
     const { hi, lo } = swings(c4), a4 = atr(c4, 14), dt = dtrend(d), out = [];
-    for (const side of ["LONG", "SHORT"]) {
-      const b2 = brk(c4, hi, lo, side);
+    for (const side2 of ["LONG", "SHORT"]) {
+      const b2 = brk(c4, hi, lo, side2);
       if (!b2 || !a4) continue;
-      const S2 = breakStop(b2, side, a4), item = { sys: "BREAK", mkt: mkt2, side, C: b2.C, L3: b2.L3, S: S2, px: px2 };
+      const S2 = breakStop(b2, side2, a4), item = { sys: "BREAK", mkt: mkt2, side: side2, C: b2.C, L3: b2.L3, S: S2, px: px2 };
       if (b2.state === "WATCH") {
-        const beyond = side === "LONG" ? px2 > b2.C : px2 < b2.C;
+        const beyond = side2 === "LONG" ? px2 > b2.C : px2 < b2.C;
         if (beyond) out.push({ ...item, kind: "ready", at: Math.ceil(now / H4) * H4 });
         else out.push({ ...item, kind: "watch" });
         continue;
@@ -3353,7 +3415,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
         out.push({ ...item, kind: "old", bT: b2.bT });
         continue;
       }
-      const why = (side === "LONG" ? dt.cdLong : dt.cdShort) ? "against the daily trend" : mkt2 === "GOLD" && goldHours(new Date(now)) !== "open" ? "gold closed" : Math.abs(px2 - S2) < 0.5 * a4 || (side === "LONG" ? px2 <= S2 : px2 >= S2) ? "stop too close" : null;
+      const why = (side2 === "LONG" ? dt.cdLong : dt.cdShort) ? "against the daily trend" : mkt2 === "GOLD" && goldHours(new Date(now)) !== "open" ? "gold closed" : Math.abs(px2 - S2) < 0.5 * a4 || (side2 === "LONG" ? px2 <= S2 : px2 >= S2) ? "stop too close" : null;
       out.push({ ...item, kind: why ? "skip" : "ticket", why, bT: b2.bT, late: b2.closedAfter > 0 });
     }
     return out;
@@ -3364,7 +3426,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     for (let j = i - 19; j <= i; j++) s += Math.max(cd[j].h - cd[j].l, Math.abs(cd[j].h - cd[j - 1].c), Math.abs(cd[j].l - cd[j - 1].c));
     return s / 20;
   };
-  var exitAt = (cl, i, side) => i >= 10 && (side === "LONG" ? cl[i] < Math.min(...cl.slice(i - 10, i)) : cl[i] > Math.max(...cl.slice(i - 10, i)));
+  var exitAt = (cl, i, side2) => i >= 10 && (side2 === "LONG" ? cl[i] < Math.min(...cl.slice(i - 10, i)) : cl[i] > Math.max(...cl.slice(i - 10, i)));
   function scanD20(mkt2, cd, px2, now) {
     if (cd.length < 42) return { sys: "D20", mkt: mkt2, kind: "err", why: "too few daily candles" };
     const cl = cd.map((x) => x.c), i = cl.length - 1, a = atr20(cd, i), prev = cl.slice(i - 20, i);
@@ -3439,8 +3501,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return l2 > l1 && h2 >= h1 ? "up" : l2 < l1 && h2 <= h1 ? "down" : "range";
   }
   var TF = { "4H": "4-hour", D: "daily" };
-  function structure4({ side, c4, tf = "4H" }) {
-    const L2 = side === "LONG", dir = L2 ? 1 : -1, w = TF[tf];
+  function structure4({ side: side2, c4, tf = "4H" }) {
+    const L2 = side2 === "LONG", dir = L2 ? 1 : -1, w = TF[tf];
     if (!c4 || c4.length < 20) return { ok: false, why: `not enough ${w} history yet` };
     const a = atr(c4, 14), { hi, lo } = swings(c4), pull = L2 ? lo : hi, lead = L2 ? hi : lo;
     if (!a || pull.length < 2) return { ok: false, why: `no clear ${w} swings yet` };
@@ -3453,8 +3515,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     if (!after.some((x) => (x.c - top.p) * dir > 0)) return { ok: false, why: L2 ? `no ${w} close above the last swing high yet` : `no ${w} close below the last swing low yet`, level: top.p };
     return { ok: true, swing: b2.p, prev: p.p, broke: top.p, stop: b2.p - dir * TRAIL_BUF * a, atr: a, T: b2.T };
   }
-  function trailCheck({ side, kind, entry, mark, stop, size, equity, c4, cD = null, mentor = null }) {
-    const dir = side === "LONG" ? 1 : -1;
+  function trailCheck({ side: side2, kind, entry, mark, stop, size, equity, c4, cD = null, mentor = null }) {
+    const dir = side2 === "LONG" ? 1 : -1;
     if (stop === null || stop === void 0) return { ok: false, why: "set a stop first" };
     if (kind === "D20") return { ok: false, rule: true, why: "D20 never moves its stop. It is out on the 10-day close" };
     if (kind === "BREAK") return { ok: false, rule: true, why: "the BREAK plan runs its own trail: breakeven at +1R, then behind each 4-hour swing" };
@@ -3467,7 +3529,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     if (m && (mark - m.sl) * dir > 0 && Math.abs(m.sl - stop) > tol)
       return { ok: true, src: "MENTOR", who: m.who, stop: m.sl, from: stop, wider: (m.sl - stop) * dir < 0, moved: m.prev > 0 && Math.abs(m.sl - m.prev) > tol ? m.prev : null, lock: lock(m.sl) };
     const one = (tf, c) => {
-      const s = structure4({ side, c4: c, tf });
+      const s = structure4({ side: side2, c4: c, tf });
       if (!s.ok) return s;
       if ((s.stop - stop) * dir <= tol) return { ok: false, why: `your stop is already behind the latest ${TF[tf]} swing`, swing: s.swing };
       if ((mark - s.stop) * dir < TRAIL_ROOM * s.atr) return { ok: false, why: `the latest ${TF[tf]} swing is too close to price. A stop there gets hit by noise`, swing: s.swing };
@@ -3478,8 +3540,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     if (d1.ok) return d1;
     return cD ? { ...h4, whyD: d1.why } : h4;
   }
-  function trailWords(t, { side, f: f2 = String, usd: usd2 = (x) => "$" + Math.round(x) }) {
-    const L2 = side === "LONG";
+  function trailWords(t, { side: side2, f: f2 = String, usd: usd2 = (x) => "$" + Math.round(x) }) {
+    const L2 = side2 === "LONG";
     const does = t.lock.usd >= 0 ? `Worst case becomes a win of about ${usd2(t.lock.usd)}, before fees` : `Risk drops from ${t.lock.riskWasPct.toFixed(1)}% to ${t.lock.riskPct.toFixed(1)}% of the account`;
     if (t.src === "MENTOR") {
       const up = t.lock.riskPct > t.lock.riskWasPct + 0.05 ? `Risk goes from ${t.lock.riskWasPct.toFixed(1)}% to ${t.lock.riskPct.toFixed(1)}% of the account` : does;
@@ -3519,8 +3581,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       throw e;
     }
   }
-  function stopChild(hl, coin, side, stop, units, cloid) {
-    const isBuy = side === "SHORT";
+  function stopChild(hl, coin, side2, stop, units, cloid) {
+    const isBuy = side2 === "SHORT";
     return orderWire({
       assetId: hl.asset(coin).id,
       isBuy,
@@ -3531,8 +3593,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       ...cloid ? { cloid } : {}
     });
   }
-  function marketEntry(hl, coin, side, mid, units, tag) {
-    const isBuy = side === "LONG";
+  function marketEntry(hl, coin, side2, mid, units, tag) {
+    const isBuy = side2 === "LONG";
     return orderWire({ assetId: hl.asset(coin).id, isBuy, px: px(hl, coin, mid * (isBuy ? 1 + MKT_SLIP : 1 - MKT_SLIP)), sz: sz(hl, coin, units), reduceOnly: false, type: { limit: { tif: "Ioc" } }, cloid: newCloid(tag) });
   }
   async function setLeverage(hl, coin, lev, snap, out, opts) {
@@ -3543,9 +3605,9 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     if (res.status !== "dry" && st.error) throw fail(`leverage rejected: ${st.error}. Nothing was placed.`, out);
     out.push({ label: `leverage isolated ${lev}x`, res });
   }
-  async function ensureStop(hl, coin, side, stop, units, out, opts, why) {
+  async function ensureStop(hl, coin, side2, stop, units, out, opts, why) {
     try {
-      const res = await hl.send(orderAction([stopChild(hl, coin, side, stop, units)], "positionTpsl"), opts);
+      const res = await hl.send(orderAction([stopChild(hl, coin, side2, stop, units)], "positionTpsl"), opts);
       const st = statusAt(res, 0);
       if (res.status !== "dry" && st.error) out.push({ label: `${why}: replacement stop ${px(hl, coin, stop)} REJECTED. SET THE STOP BY HAND NOW.`, error: st.error });
       else out.push({ label: `${why}: replacement stop ${px(hl, coin, stop)} placed on ${sz(hl, coin, units)}`, res, warn: true });
@@ -3553,12 +3615,12 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       out.push({ label: `${why}: replacement stop FAILED. SET THE STOP BY HAND NOW.`, error: String(e.message || e) });
     }
   }
-  function plan(hl, { kind, coin, side, stop, price, riskPct, snap }) {
+  function plan(hl, { kind, coin, side: side2, stop, price, riskPct, snap }) {
     const a = hl.asset(coin);
     const mid = snap.mids[coin];
     if (!(mid > 0)) throw new Error(`no price for ${coin}`);
     let entry = kind === "d20" || kind === "manual" && price ? price : mid;
-    if (kind === "d20") entry = side === "LONG" ? Math.min(price, mid) : Math.max(price, mid);
+    if (kind === "d20") entry = side2 === "LONG" ? Math.min(price, mid) : Math.max(price, mid);
     const s = sizeOrder({ equity: snap.equity, free: snap.free, entry, stop, riskPct, maxLev: a.maxLev, maintPct: 100 / (2 * a.maxLev), szDecimals: a.szDecimals });
     if (s.overMargin) {
       s.units = roundSize(snap.free * s.lev / entry * 0.98, a.szDecimals);
@@ -3568,8 +3630,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       s.slider = 98;
       s.tooSmall = s.notional < 10 || s.units <= 0;
     }
-    const lv = kind === "break" ? breakLevels({ entry, stop, units: s.units, szDecimals: a.szDecimals, side }) : null;
-    return { kind, coin, side, stop, entry, mid, ...s, levels: lv, isMarket: kind === "break" || kind === "manual" && !price };
+    const lv = kind === "break" ? breakLevels({ entry, stop, units: s.units, szDecimals: a.szDecimals, side: side2 }) : null;
+    return { kind, coin, side: side2, stop, entry, mid, ...s, levels: lv, isMarket: kind === "break" || kind === "manual" && !price };
   }
   async function marketWithStop(hl, p, out, opts) {
     const entry = marketEntry(hl, p.coin, p.side, p.mid, p.units, p.tag || "BREAK");
@@ -3668,14 +3730,14 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   }
   async function placeAdd(hl, { coin, price, units, stop, snap }, opts = {}) {
     const pos = position(snap, coin);
-    const side = pos.szi > 0 ? "LONG" : "SHORT";
+    const side2 = pos.szi > 0 ? "LONG" : "SHORT";
     const out = [], mid = snap.mids[coin];
     if (!(mid > 0)) throw fail(`no price for ${coin}. Nothing was placed.`, out);
-    if (side === "LONG" ? price >= mid : price <= mid) throw fail(`price is already at ${px(hl, coin, mid)}, past the add level ${px(hl, coin, price)}: it would fill at once. Nothing was placed.`, out);
-    if (side === "LONG" ? stop >= price : stop <= price) throw fail("the stop is on the wrong side of the add. Nothing was placed.", out);
+    if (side2 === "LONG" ? price >= mid : price <= mid) throw fail(`price is already at ${px(hl, coin, mid)}, past the add level ${px(hl, coin, price)}: it would fill at once. Nothing was placed.`, out);
+    if (side2 === "LONG" ? stop >= price : stop <= price) throw fail("the stop is on the wrong side of the add. Nothing was placed.", out);
     const r = await sendKeep(hl, orderAction([
-      orderWire({ assetId: hl.asset(coin).id, isBuy: side === "LONG", px: px(hl, coin, price), sz: sz(hl, coin, units), reduceOnly: false, type: { limit: { tif: "Gtc" } }, cloid: newCloid("MANUAL") }),
-      stopChild(hl, coin, side, stop, units)
+      orderWire({ assetId: hl.asset(coin).id, isBuy: side2 === "LONG", px: px(hl, coin, price), sz: sz(hl, coin, units), reduceOnly: false, type: { limit: { tif: "Gtc" } }, cloid: newCloid("MANUAL") }),
+      stopChild(hl, coin, side2, stop, units)
     ], "normalTpsl"), opts, out);
     if (r.status === "dry") {
       out.push({ label: `add ${sz(hl, coin, units)} waiting at ${px(hl, coin, price)} with its stop at ${px(hl, coin, stop)}`, res: r });
@@ -3697,16 +3759,16 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   function tpOrders(snap, coin) {
     return snap.orders.filter((o) => o.coin === coin && o.trig && o.ro && /take profit/i.test(o.type || ""));
   }
-  function tpWire(hl, coin, side, target, units) {
-    const isBuy = side === "SHORT";
+  function tpWire(hl, coin, side2, target, units) {
+    const isBuy = side2 === "SHORT";
     return orderWire({ assetId: hl.asset(coin).id, isBuy, px: px(hl, coin, target * (isBuy ? 1 + STOP_SLIP : 1 - STOP_SLIP)), sz: sz(hl, coin, units), reduceOnly: true, type: { trigger: { isMarket: true, triggerPx: px(hl, coin, target), tpsl: "tp" } } });
   }
   async function setTarget(hl, { coin, target, snap }, opts = {}) {
     const pos = position(snap, coin);
-    const side = pos.szi > 0 ? "LONG" : "SHORT";
+    const side2 = pos.szi > 0 ? "LONG" : "SHORT";
     const out = [], mid = snap.mids[coin];
-    if (mid > 0 && (side === "LONG" ? target <= mid : target >= mid)) throw fail(`target ${px(hl, coin, target)} is not past the current price. Nothing was changed.`, out);
-    const res = await sendKeep(hl, orderAction([tpWire(hl, coin, side, target, Math.abs(pos.szi))], "positionTpsl"), opts, out);
+    if (mid > 0 && (side2 === "LONG" ? target <= mid : target >= mid)) throw fail(`target ${px(hl, coin, target)} is not past the current price. Nothing was changed.`, out);
+    const res = await sendKeep(hl, orderAction([tpWire(hl, coin, side2, target, Math.abs(pos.szi))], "positionTpsl"), opts, out);
     const st = statusAt(res, 0);
     if (res.status !== "dry" && st.error) throw fail(`target rejected: ${st.error}. Nothing was changed.`, out);
     out.push({ label: `target ${px(hl, coin, target)} on the full position`, res });
@@ -3777,10 +3839,10 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   }
   async function moveStop(hl, { coin, newStop, snap, tag }, opts = {}) {
     const pos = position(snap, coin);
-    const side = pos.szi > 0 ? "LONG" : "SHORT";
+    const side2 = pos.szi > 0 ? "LONG" : "SHORT";
     const out = [];
     const keep = tag || (slOrders(snap, coin).some((o) => cloidTag(o.cloid) === "DISC") ? "DISC" : null);
-    const res = await sendKeep(hl, orderAction([stopChild(hl, coin, side, newStop, Math.abs(pos.szi), keep ? newCloid(keep) : void 0)], "positionTpsl"), opts, out);
+    const res = await sendKeep(hl, orderAction([stopChild(hl, coin, side2, newStop, Math.abs(pos.szi), keep ? newCloid(keep) : void 0)], "positionTpsl"), opts, out);
     const st = statusAt(res, 0);
     if (res.status !== "dry" && st.error) throw fail(`new stop rejected: ${st.error}. The old stop is still in place.`, out);
     out.push({ label: `stop ${px(hl, coin, newStop)} on the full position`, res });
@@ -3831,7 +3893,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     else out.push({ label: `close did not fill (IOC). Position and stop unchanged, nothing cancelled.`, res, warn: true });
     return out;
   }
-  async function swingLevel(hl, coin, side) {
+  async function swingLevel(hl, coin, side2) {
     const now = Date.now();
     const cs = await hl.info({ type: "candleSnapshot", req: { coin, interval: "4h", startTime: now - 20 * 864e5, endTime: now } });
     const cd = (cs || []).filter((x) => x.T < now).map((x) => ({ h: Number(x.h), l: Number(x.l), c: Number(x.c), T: x.T }));
@@ -3841,14 +3903,14 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     atr2 /= 14;
     let sw = null;
     for (let i = cd.length - 3; i >= 2; i--) {
-      const ok = side === "LONG" ? [i - 1, i - 2, i + 1, i + 2].every((j) => cd[i].l < cd[j].l) : [i - 1, i - 2, i + 1, i + 2].every((j) => cd[i].h > cd[j].h);
+      const ok = side2 === "LONG" ? [i - 1, i - 2, i + 1, i + 2].every((j) => cd[i].l < cd[j].l) : [i - 1, i - 2, i + 1, i + 2].every((j) => cd[i].h > cd[j].h);
       if (ok) {
-        sw = { level: side === "LONG" ? cd[i].l : cd[i].h, closed: cd[i].T + 1 };
+        sw = { level: side2 === "LONG" ? cd[i].l : cd[i].h, closed: cd[i].T + 1 };
         break;
       }
     }
     if (!sw) throw new Error("no 4H swing found");
-    return { swing: sw.level, atr: atr2, stop: side === "LONG" ? sw.level - 0.2 * atr2 : sw.level + 0.2 * atr2, closed: sw.closed };
+    return { swing: sw.level, atr: atr2, stop: side2 === "LONG" ? sw.level - 0.2 * atr2 : sw.level + 0.2 * atr2, closed: sw.closed };
   }
   async function cancelOrders(hl, { coin, oids }, opts = {}) {
     const out = [];
@@ -3897,21 +3959,21 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   function agreement(r, mentorRows = [], watchRows = []) {
     const real = (x) => !x.small && !(x.acct > 0 && x.pv < 0.02 * x.acct);
     const others = [...mentorRows.filter(real), ...watchRows].filter((x) => x.who !== r.who && x.coin === r.coin);
-    const names = (side) => [...new Set(others.filter((x) => x.side === side).map((x) => x.who))];
+    const names = (side2) => [...new Set(others.filter((x) => x.side === side2).map((x) => x.who))];
     const w = names(r.side), a = names(r.side === "LONG" ? "SHORT" : "LONG");
     return { with: w, against: a, agree: w.length >= 1 && w.length > a.length, warn: a.length > w.length };
   }
-  function hisStop(orders, coin, side, mid) {
-    const sl = orders.filter((o) => o.coin === coin && o.trig && o.tpx && !/take profit/i.test(o.type || "")).map((o) => o.tpx).filter((p) => side === "LONG" ? p < mid : p > mid);
+  function hisStop(orders, coin, side2, mid) {
+    const sl = orders.filter((o) => o.coin === coin && o.trig && o.tpx && !/take profit/i.test(o.type || "")).map((o) => o.tpx).filter((p) => side2 === "LONG" ? p < mid : p > mid);
     if (!sl.length) return null;
-    return side === "LONG" ? Math.max(...sl) : Math.min(...sl);
+    return side2 === "LONG" ? Math.max(...sl) : Math.min(...sl);
   }
-  function hisTarget(orders, coin, side, mid) {
-    const tp = orders.filter((o) => o.coin === coin && o.side === (side === "LONG" ? "A" : "B")).map((o) => o.trig ? /take profit/i.test(o.type || "") ? o.tpx : null : o.ro ? o.px : null).filter((p) => p > 0 && (side === "LONG" ? p > mid : p < mid));
+  function hisTarget(orders, coin, side2, mid) {
+    const tp = orders.filter((o) => o.coin === coin && o.side === (side2 === "LONG" ? "A" : "B")).map((o) => o.trig ? /take profit/i.test(o.type || "") ? o.tpx : null : o.ro ? o.px : null).filter((p) => p > 0 && (side2 === "LONG" ? p > mid : p < mid));
     if (!tp.length) return null;
-    return side === "LONG" ? Math.min(...tp) : Math.max(...tp);
+    return side2 === "LONG" ? Math.min(...tp) : Math.max(...tp);
   }
-  function rateCopy({ side, entry, mid, sl, daily, c4 = null, rule = null }) {
+  function rateCopy({ side: side2, entry, mid, sl, daily, c4 = null, rule = null }) {
     const n = daily ? daily.length : 0;
     const a20 = n >= 21 ? atr(daily, 20) : null;
     const s50 = n >= 50 ? daily.slice(-50).reduce((s, x) => s + x.c, 0) / 50 : null;
@@ -3919,24 +3981,24 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     let stop = sl, own = false;
     const a4 = rule && rule.atr4 && c4 && c4.length >= 16 ? atr(c4, 14) : null;
     if (!(stop > 0) && a4) {
-      stop = side === "LONG" ? mid - rule.atr4 * a4 : mid + rule.atr4 * a4;
+      stop = side2 === "LONG" ? mid - rule.atr4 * a4 : mid + rule.atr4 * a4;
       own = "4h";
     }
     if (!(stop > 0) && a20) {
-      stop = side === "LONG" ? mid - 2 * a20 : mid + 2 * a20;
+      stop = side2 === "LONG" ? mid - 2 * a20 : mid + 2 * a20;
       own = "daily";
     }
     if (!(stop > 0)) return { ok: false, why: "no stop: too little price history" };
     const dist = Math.abs(mid - stop);
-    const moved = side === "LONG" ? mid - entry : entry - mid;
+    const moved = side2 === "LONG" ? mid - entry : entry - mid;
     const drift = moved / entry * 100;
     const late = Math.max(0, moved) / dist;
     const trend = s50 === null ? null : c > s50 ? "up" : "down";
-    const withTrend = trend === null ? null : side === "LONG" === (trend === "up");
+    const withTrend = trend === null ? null : side2 === "LONG" === (trend === "up");
     const near = late <= 0.5;
     const grade = late > 1.5 ? "weak" : rule ? near ? "good" : "ok" : withTrend && near ? "good" : withTrend || near ? "ok" : "weak";
     const sma5 = n >= 6 ? daily.slice(-5).reduce((s, x) => s + x.c, 0) / 5 : null;
-    const fade = sma5 === null ? null : side === "LONG" ? mid < sma5 : mid > sma5;
+    const fade = sma5 === null ? null : side2 === "LONG" ? mid < sma5 : mid > sma5;
     return { ok: true, stop, ownStop: own, dist, drift, late, trend, withTrend, near, grade, fade };
   }
   function copyTiming(r, now = Date.now()) {
@@ -4030,8 +4092,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     }
     const rows = [];
     for (const p of people) for (const x of p.positions || []) {
-      const side = x.szi > 0 ? "LONG" : "SHORT", m = mid[x.coin] || null, g = gate(p, x);
-      const base = { who: p.name, tag: p.tag, coin: x.coin, side, entry: x.entry, mid: m, pv: Math.abs(x.pv), upnl: x.upnl, lev: x.lev, openedAt: p.opened[x.coin] || null, acct: p.acct, swing: !!p.rule };
+      const side2 = x.szi > 0 ? "LONG" : "SHORT", m = mid[x.coin] || null, g = gate(p, x);
+      const base = { who: p.name, tag: p.tag, coin: x.coin, side: side2, entry: x.entry, mid: m, pv: Math.abs(x.pv), upnl: x.upnl, lev: x.lev, openedAt: p.opened[x.coin] || null, acct: p.acct, swing: !!p.rule };
       if (g === "small") {
         rows.push({ ...base, small: true, rate: { ok: false, why: "a small part of his account" } });
         continue;
@@ -4040,18 +4102,18 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
         rows.push({ ...base, rate: { ok: false, why: "no price" } });
         continue;
       }
-      const sl = p.ordersRead ? hisStop(p.orders, x.coin, side, m) : null;
+      const sl = p.ordersRead ? hisStop(p.orders, x.coin, side2, m) : null;
       if (g) {
         rows.push({ ...base, hisSl: sl, stale: true, rate: { ok: false, why: g } });
         continue;
       }
-      const rate = rateCopy({ side, entry: x.entry, mid: m, sl, daily: daily[x.coin], c4: c4[x.coin], rule: p.rule || null });
-      const hisTp = p.ordersRead ? hisTarget(p.orders, x.coin, side, m) : null, tpR = hisTp && rate.ok ? Math.abs(hisTp - m) / rate.dist : null;
+      const rate = rateCopy({ side: side2, entry: x.entry, mid: m, sl, daily: daily[x.coin], c4: c4[x.coin], rule: p.rule || null });
+      const hisTp = p.ordersRead ? hisTarget(p.orders, x.coin, side2, m) : null, tpR = hisTp && rate.ok ? Math.abs(hisTp - m) / rate.dist : null;
       rows.push({ ...base, hisSl: sl, hisTp, tpR, tp: tpR !== null && tpR >= 1 ? hisTp : null, rate });
     }
     const score = (r) => (!r.rate.ok ? 9 : { good: 0, ok: 1, weak: 2 }[r.rate.grade]) * 1e3 + (r.rate.ok ? r.rate.late : 0);
     rows.sort((a, b2) => score(a) - score(b2) || b2.pv - a.pv);
-    return { at: now, people: people.map(({ name: name2, tag, error, acct, positions }) => ({ name: name2, tag, error: error || null, acct: acct || null, n: positions ? positions.length : 0 })), rows };
+    return { at: now, people: people.map(({ name: name3, tag, error, acct, positions }) => ({ name: name3, tag, error: error || null, acct: acct || null, n: positions ? positions.length : 0 })), rows };
   }
   var copyKey = (r) => `${r.tag}:${r.coin}:${r.side}:${r.openedAt}`;
   var COPY_PCT = { base: 3, boost: 4, against: 2 };
@@ -4086,22 +4148,22 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   };
   var mkt = (coin) => Object.keys(MARKETS).find((k) => MARKETS[k] === coin) || null;
   function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set(), orders = [], localDisc2 = /* @__PURE__ */ new Set(), fillTags2 = {}) {
-    const side = p.szi > 0 ? "LONG" : "SHORT";
+    const side2 = p.szi > 0 ? "LONG" : "SHORT";
     if (localDisc2.has(p.coin) || (orders || []).some((o) => o.coin === p.coin && o.trig && o.ro && cloidTag(o.cloid) === "DISC")) return { kind: "DISCRETION", m: mkt(p.coin) };
-    const mAll = (mentorRows || []).find((r) => r.coin === p.coin && r.side === side), m = (mentorRows || []).find((r) => r.coin === p.coin && r.side === side && !r.small);
+    const mAll = (mentorRows || []).find((r) => r.coin === p.coin && r.side === side2), m = (mentorRows || []).find((r) => r.coin === p.coin && r.side === side2 && !r.small);
     const k = mkt(p.coin);
     const ft = fillTags2[p.coin];
     if (ft === "COPY") return { kind: "COPY", m: k, mentor: mAll ? mAll.who : null, mentorSl: mAll ? mAll.hisSl || null : null };
     if (ft === "BREAK" || ft === "D20") return { kind: ft, m: k };
     if (ft === "MANUAL") return { kind: "OFF-PLAN", m: k };
-    if (m && !systemTickets.has(p.coin + ":" + side)) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
+    if (m && !systemTickets.has(p.coin + ":" + side2)) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
     if (k && BREAK_MKTS.includes(k)) return { kind: "BREAK", m: k };
     if (k && D20_MKTS.includes(k)) return { kind: "D20", m: k, mentor: m ? m.who : null };
     if (m) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
     return { kind: "OFF-PLAN", m: k };
   }
-  function d20Cut({ side, entry, openedAt: openedAt2, daily }) {
-    const D4 = 864e5, dir = side === "LONG" ? 1 : -1, c = daily || [];
+  function d20Cut({ side: side2, entry, openedAt: openedAt2, daily }) {
+    const D4 = 864e5, dir = side2 === "LONG" ? 1 : -1, c = daily || [];
     if (!openedAt2 || c.length < 22 || !(entry > 0)) return { cut: null };
     const sig = Math.floor(openedAt2 / D4) * D4 - D4, before = c.filter((x) => x.t < sig).slice(-20), after = c.filter((x) => x.t > sig);
     if (before.length < 20 || !after.length) return { cut: null, held: after.length };
@@ -4114,48 +4176,48 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const out = [];
     let heat = 0;
     for (const p of positions) {
-      const side = p.szi > 0 ? "LONG" : "SHORT", size = Math.abs(p.szi), mid = mids[p.coin] ?? p.entry;
+      const side2 = p.szi > 0 ? "LONG" : "SHORT", size = Math.abs(p.szi), mid = mids[p.coin] ?? p.entry;
       const K = kindOf(p, mentorRows, systemTickets, orders, localDisc2, fillTags2), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : K.kind === "COPY" ? CAP_COPY : K.kind === "DISCRETION" ? CAP_DISC : CAP_OFF;
       const st = stopFor2(p.coin);
-      const risk = st === null ? p.liq ? Math.abs(p.entry - p.liq) * size : Math.abs(p.pv) : Math.max(0, (side === "LONG" ? p.entry - st : st - p.entry) * size);
+      const risk = st === null ? p.liq ? Math.abs(p.entry - p.liq) * size : Math.abs(p.pv) : Math.max(0, (side2 === "LONG" ? p.entry - st : st - p.entry) * size);
       heat += risk;
       const rp = risk / equity * 100, base = { coin: p.coin, kind: K.kind, mentor: K.mentor || null };
       if (st === null) {
-        const lvl = K.mentorSl || (side === "LONG" ? mid - cap / 100 * equity / size : mid + cap / 100 * equity / size);
+        const lvl = K.mentorSl || (side2 === "LONG" ? mid - cap / 100 * equity / size : mid + cap / 100 * equity / size);
         out.push({ ...base, level: "act", title: "Set a stop now", detail: `No stop is resting. ${K.mentorSl ? "Use " + K.mentor + "'s stop" : "A stop here risks " + cap + "% from the current price"}.`, ev: ["stop", "liq"], btn: { q: "setstop", price: lvl, label: "Set stop" } });
         continue;
       }
-      const liqFirst = p.liq && (side === "LONG" ? p.liq > st : p.liq < st);
+      const liqFirst = p.liq && (side2 === "LONG" ? p.liq > st : p.liq < st);
       if (rp > Math.max(cap + 0.25, cap * 1.1)) {
         const cut = size * (1 - cap / rp);
         out.push({ ...base, level: "act", title: `Risk ${rp.toFixed(1)}%, cap is ${cap}%`, detail: `Cut ${fmtU(cut)} of ${fmtU(size)} to bring the loss at the stop to ${cap}% of the account.${liqFirst ? " Liquidation also sits before your stop now." : ""}`, ev: [...K.kind === "OFF-PLAN" ? ["guard"] : [], "sizing", "ourRisk", ...liqFirst ? ["liq"] : []], btn: { q: "cut", units: cut, label: `Cut ${fmtU(cut)}` } });
       } else if (liqFirst) {
         out.push({ ...base, level: "act", title: "Liquidation comes before your stop", detail: `Liquidation about ${fmtP(p.liq)}, stop ${fmtP(st)}. Cut a third or add margin so the stop can do its job.`, ev: ["liq", "stop"], btn: { q: "cut", units: size / 3, label: "Cut a third" } });
       }
-      const beDone = side === "LONG" ? st >= p.entry : st <= p.entry;
+      const beDone = side2 === "LONG" ? st >= p.entry : st <= p.entry;
       if (K.kind === "BREAK") {
-        const R = beDone ? null : Math.abs(p.entry - st), r = R ? (side === "LONG" ? mid - p.entry : p.entry - mid) / R : null;
-        const r2 = R ? side === "LONG" ? p.entry + 2 * R : p.entry - 2 * R : null;
+        const R = beDone ? null : Math.abs(p.entry - st), r = R ? (side2 === "LONG" ? mid - p.entry : p.entry - mid) / R : null;
+        const r2 = R ? side2 === "LONG" ? p.entry + 2 * R : p.entry - 2 * R : null;
         const thirdOn = orders.some((o) => o.coin === p.coin && o.ro && !o.trig);
         if (r !== null && r >= 2 && !thirdOn) out.push({ ...base, level: "act", title: "Take a third at +2R", detail: `Price is ${r.toFixed(1)}R in profit. Pay yourself a third, then breakeven on the rest.`, ev: ["breakPlan", "disposition"], btn: { q: "third", price: r2, label: "Take a third" } });
         else if (r !== null && r >= 1) out.push({ ...base, level: "tighten", title: "Move the stop to breakeven", detail: `Price is ${r.toFixed(1)}R in profit. From here this trade should not turn into a loss.`, ev: ["breakPlan", "disposition"], btn: { q: "be", price: p.entry, label: "Breakeven" } });
         else if (beDone) {
           const sw = swing(p.coin);
-          const better = sw && (side === "LONG" ? sw.stop > st : sw.stop < st);
+          const better = sw && (side2 === "LONG" ? sw.stop > st : sw.stop < st);
           out.push({ ...base, level: better ? "tighten" : "hold", title: better ? "Trail the stop" : "Hold. Stop is safe", detail: better ? `New 4H swing: trail to ${sw.stop}.` : "Trail only behind new 4H swings. Let it run.", ev: ["breakPlan", "trend"], btn: better ? { q: "trail", price: sw.stop, label: "Trail" } : null });
-        } else out.push({ ...base, level: "hold", title: "Hold. Plan is working", detail: `Next step: breakeven at +1R (${fmtP(side === "LONG" ? p.entry + R : p.entry - R)}). Don't touch the stop before then.`, ev: ["breakPlan", "disposition"] });
+        } else out.push({ ...base, level: "hold", title: "Hold. Plan is working", detail: `Next step: breakeven at +1R (${fmtP(side2 === "LONG" ? p.entry + R : p.entry - R)}). Don't touch the stop before then.`, ev: ["breakPlan", "disposition"] });
       } else if (K.kind === "D20") {
         const it = scanItems.find((x) => x.sys === "D20" && x.mkt === K.m);
-        const exit = it && (side === "LONG" && it.exitLong || side === "SHORT" && it.exitShort);
-        const cut = d20Days[p.coin] ? d20Cut({ side, entry: p.entry, ...d20Days[p.coin] }) : { cut: null };
+        const exit = it && (side2 === "LONG" && it.exitLong || side2 === "SHORT" && it.exitShort);
+        const cut = d20Days[p.coin] ? d20Cut({ side: side2, entry: p.entry, ...d20Days[p.coin] }) : { cut: null };
         if (exit) out.push({ ...base, level: "act", title: "D20 exit: close it", detail: "The daily close crossed the 10-day extreme. The system is out.", ev: ["d20", "disposition"], btn: { q: "close", label: "Close all" } });
         else if (cut.cut === "failed") out.push({ ...base, level: "act", title: "D20 exit: failed breakout", detail: `The daily close went back inside the breakout level (${fmtP(cut.level)}) within ${cut.held} day${cut.held > 1 ? "s" : ""}. Out with a small loss, capital freed.`, ev: ["d20cut", "d20"], btn: { q: "close", label: "Close all" } });
         else if (cut.cut === "dead") out.push({ ...base, level: "act", title: "D20 exit: still losing after 5 days", detail: `${cut.held} daily closes and still below the entry. Dead trade: out, capital freed.`, ev: ["d20cut", "d20"], btn: { q: "close", label: "Close all" } });
         else {
-          const R = beDone ? null : Math.abs(p.entry - st), r = R ? (side === "LONG" ? mid - p.entry : p.entry - mid) / R : null;
+          const R = beDone ? null : Math.abs(p.entry - st), r = R ? (side2 === "LONG" ? mid - p.entry : p.entry - mid) / R : null;
           const thirdOn = orders.some((o) => o.coin === p.coin && o.ro && !o.trig);
-          if (r !== null && r >= 2 && !thirdOn && !partials.has(p.coin)) out.push({ ...base, level: "act", title: "Take a third at +2R", detail: `Price is ${r.toFixed(1)}R in profit. Bank a third; the rest rides to the 10-day exit with the stop where it is.`, ev: ["d20third", "d20"], btn: { q: "third", price: side === "LONG" ? p.entry + 2 * R : p.entry - 2 * R, label: "Take a third" } });
-          else out.push({ ...base, level: "hold", title: partials.has(p.coin) ? "Hold. Third banked" : "Hold. No stop move", detail: partials.has(p.coin) ? "The rest rides to the 10-day exit or the stop." : `D20 is out on a daily close beyond the 10-day extreme, or the stop. A third comes off at +2R${R ? " (" + fmtP(side === "LONG" ? p.entry + 2 * R : p.entry - 2 * R) + ")" : ""}.`, ev: ["d20", "trend"] });
+          if (r !== null && r >= 2 && !thirdOn && !partials.has(p.coin)) out.push({ ...base, level: "act", title: "Take a third at +2R", detail: `Price is ${r.toFixed(1)}R in profit. Bank a third; the rest rides to the 10-day exit with the stop where it is.`, ev: ["d20third", "d20"], btn: { q: "third", price: side2 === "LONG" ? p.entry + 2 * R : p.entry - 2 * R, label: "Take a third" } });
+          else out.push({ ...base, level: "hold", title: partials.has(p.coin) ? "Hold. Third banked" : "Hold. No stop move", detail: partials.has(p.coin) ? "The rest rides to the 10-day exit or the stop." : `D20 is out on a daily close beyond the 10-day extreme, or the stop. A third comes off at +2R${R ? " (" + fmtP(side2 === "LONG" ? p.entry + 2 * R : p.entry - 2 * R) + ")" : ""}.`, ev: ["d20", "trend"] });
         }
       } else if (K.kind === "DISCRETION") {
         out.push({ ...base, level: "hold", title: "Your call: discretion trade", detail: "You overrode the off-plan rules for this one. Stop stays, risk 5% or less; the Stats tab scores how your calls do.", ev: ["discretion"] });
@@ -4191,15 +4253,15 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     }
     return last ? last + hours * 36e5 : null;
   }
-  function d20Count(positions, side) {
-    return positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === side && kindOf(p).kind === "D20").length;
+  function d20Count(positions, side2) {
+    return positions.filter((p) => (p.szi > 0 ? "LONG" : "SHORT") === side2 && kindOf(p).kind === "D20").length;
   }
   function heatOf(positions, mids, equity, stopFor2) {
     let usd2 = 0, noStop = 0;
     for (const p of positions || []) {
-      const side = p.szi > 0 ? "LONG" : "SHORT", size = Math.abs(p.szi), st = stopFor2(p.coin);
+      const side2 = p.szi > 0 ? "LONG" : "SHORT", size = Math.abs(p.szi), st = stopFor2(p.coin);
       if (st === null) noStop++;
-      usd2 += st === null ? p.liq ? Math.abs(p.entry - p.liq) * size : Math.abs(p.pv) : Math.max(0, (side === "LONG" ? p.entry - st : st - p.entry) * size);
+      usd2 += st === null ? p.liq ? Math.abs(p.entry - p.liq) * size : Math.abs(p.pv) : Math.max(0, (side2 === "LONG" ? p.entry - st : st - p.entry) * size);
     }
     return { usd: usd2, pct: equity ? usd2 / equity * 100 : 0, cap: HEAT, noStop };
   }
@@ -4228,8 +4290,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     }
     return { highs, lows };
   }
-  function confirm5({ side, c5, entry, mark, stop, within = 18 }) {
-    const long = side === "LONG", dir = long ? 1 : -1;
+  function confirm5({ side: side2, c5, entry, mark, stop, within = 18 }) {
+    const long = side2 === "LONG", dir = long ? 1 : -1;
     if (!c5 || c5.length < 30) return { ok: false, why: "not enough 5-minute history yet" };
     if ((mark - entry) * dir <= 0) return { ok: false, why: "the trade isn't in profit. No adding to a loser" };
     const { highs, lows } = pivots(c5), pull = long ? lows : highs, lead = long ? highs : lows;
@@ -4253,8 +4315,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     }
     return { ok: false, why: long ? "no 5-minute close above the last swing high yet" : "no 5-minute close below the last swing low yet" };
   }
-  function addSize({ side, equity, capPct, size, entry, stop, level, szDecimals = 2, maxFrac = 0.5, minUsd = 10 }) {
-    const dir = side === "LONG" ? 1 : -1, dist = (level - stop) * dir;
+  function addSize({ side: side2, equity, capPct, size, entry, stop, level, szDecimals = 2, maxFrac = 0.5, minUsd = 10 }) {
+    const dir = side2 === "LONG" ? 1 : -1, dist = (level - stop) * dir;
     if (!(dist > 0)) return { units: 0, why: "the add would sit past your stop" };
     const cur = Math.max(0, (entry - stop) * dir) * size, room = capPct / 100 * equity - cur;
     if (room <= 0) return { units: 0, why: `the trade is already at its ${capPct}% risk cap. Tighten the stop to make room` };
@@ -4413,10 +4475,10 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const d = dayOf(now), list = (trades || []).filter((t) => t.close && dayOf(t.close) === d);
     return { ...rec2(list), losses: list.filter((t) => t.net < 0).length, list };
   }
-  function mirror({ trades = [], kind = () => "UNTAGGED", side, now = Date.now(), equity = 0 }) {
+  function mirror({ trades = [], kind = () => "UNTAGGED", side: side2, now = Date.now(), equity = 0 }) {
     const hand = trades.filter((t) => !SYSTEM2.has(kind(t))), out = [];
-    const ss = rec2(hand.filter((t) => t.side === side));
-    if (ss.n >= 3) out.push(line(`Your hand ${side.toLowerCase()}s`, ss));
+    const ss = rec2(hand.filter((t) => t.side === side2));
+    if (ss.n >= 3) out.push(line(`Your hand ${side2.toLowerCase()}s`, ss));
     const bucket = timeOf({ open: now }), tb = rec2(hand.filter((t) => timeOf(t) === bucket));
     if (tb.n >= 3) out.push(line(`Hand trades you opened in the ${bucket.replace(/ \(.*/, "").toLowerCase()}`, tb));
     const losses = trades.filter((t) => t.net < 0);
@@ -4460,8 +4522,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     for (const f2 of fills || []) if (f2.coin === coin && Number(f2.startPosition) === 0 && /^Open/.test(f2.dir || "")) t = Math.max(t || 0, f2.time);
     return t;
   }
-  function tradeHealth({ side, entry, mark, stop, c4, d, opened, kind, now = Date.now() }) {
-    const L2 = side === "LONG", fav = (x) => L2 ? x : -x;
+  function tradeHealth({ side: side2, entry, mark, stop, c4, d, opened, kind, now = Date.now() }) {
+    const L2 = side2 === "LONG", fav = (x) => L2 ? x : -x;
     const pts = [];
     let score = 0, broken = false;
     const R = stop !== null && stop !== void 0 && (L2 ? stop < entry : stop > entry) ? Math.abs(entry - stop) : null;
@@ -4772,11 +4834,11 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       return "confirm";
     }
     S.lastHash = hsh;
-    const name2 = hsh.slice(1);
-    return ["status", "scan", "ticket", "confirm", "manage", "setup", "log"].includes(name2) ? name2 : "status";
+    const name3 = hsh.slice(1);
+    return ["status", "scan", "ticket", "confirm", "manage", "setup", "log"].includes(name3) ? name3 : "status";
   }
-  function go(name2) {
-    if (location.hash !== "#" + name2) location.hash = name2;
+  function go(name3) {
+    if (location.hash !== "#" + name3) location.hash = name3;
     else render();
   }
   var ICONS = {
@@ -4989,6 +5051,34 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     ${RULE_MOMENTS.map(([k, l]) => `<div class="field"><span>${h(l)}</span><input id="rule-${k}" maxlength="160" value="${h(r[k] || RULE_DEFAULTS[k])}"></div>`).join("")}
     <button class="primary" data-rulessave="1">Keep these</button></div>`;
   }
+  var AWAY_GAP = 20 * 6e4;
+  function awayCard() {
+    if (!S.snap || !S.fills || !S.snap.ordersRead || !S.cfg.account) return "";
+    const key = "away:" + S.cfg.account.toLowerCase(), now = Date.now(), st = store.get(key, null);
+    const fresh = () => store.set(key, { at: now, stops: stopsOf(S.snap.orders) });
+    if (!st) {
+      fresh();
+      return "";
+    }
+    if (!st.showing) {
+      if (now - st.at < AWAY_GAP) {
+        fresh();
+        return "";
+      }
+      st.showing = now;
+      store.set(key, st);
+    }
+    const since = Math.max(st.at, now - 7 * 864e5);
+    const a = awaySummary({ fills: S.fills, since, positions: S.snap.positions, orders: S.snap.orders, prevStops: st.stops });
+    if (!a) {
+      fresh();
+      return "";
+    }
+    const rows = a.items.slice(0, 8).map((x) => `<div class="away-r ${x.tone}">${h(x.text)}</div>`).join("");
+    const more = a.items.length > 8 ? `<div class="row2">and ${a.items.length - 8} more in the Journal.</div>` : "";
+    const net = a.items.some((x) => x.tone) ? `<div class="away-n ${a.net < 0 ? "bad" : "good"}">${a.net < 0 ? "\u2212" : "+"}${fmt$(Math.abs(a.net), 2)}<small> from closed trades</small></div>` : "";
+    return `<div class="card away"><div class="nod-h">While you were away \xB7 ${h(agoText(st.showing - st.at))}</div>${net}${rows}${more}<button class="link" data-away="1">Got it</button></div>`;
+  }
   function nodCard() {
     if (!S.snap) return "";
     const track = trackPositions(store.get("nodTrack", {}), S.snap.positions, (p) => {
@@ -5017,7 +5107,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     <button class="primary calm-btn" data-done="1">Done for today \xB7 lock hand trades</button><button class="link" data-tiltok="1">I'm good, keep going</button></div>`;
   }
   var MINI = S.mini || (S.mini = {});
-  function minis(coin, side, lv = {}) {
+  function minis(coin, side2, lv = {}) {
     if (!coin) return "";
     const d = `${coin}|${lv.entry > 0 ? lv.entry : ""}|${lv.stop > 0 ? lv.stop : ""}`;
     return `<div class="minis" data-mini="${h(d)}">${MINI_TF.map((t) => `<div class="mini" data-tf="${t.k}">${miniHtml(coin, t, lv)}</div>`).join("")}</div>`;
@@ -5085,24 +5175,24 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   function openRisk() {
     return S.snap ? S.snap.positions.reduce((s, p) => s + riskAt(p), 0) : 0;
   }
-  function sideChip(side) {
-    return `<span class="side ${side.toLowerCase()}">${side}</span>`;
+  function sideChip(side2) {
+    return `<span class="side ${side2.toLowerCase()}">${side2}</span>`;
   }
   function posCard(p, extra = "", slim = false) {
-    const s = S.snap, side = p.szi > 0 ? "LONG" : "SHORT", mark = s.mids[p.coin], st = stopFor(p.coin), risk = riskAt(p);
+    const s = S.snap, side2 = p.szi > 0 ? "LONG" : "SHORT", mark = s.mids[p.coin], st = stopFor(p.coin), risk = riskAt(p);
     const roe = p.lev && p.entry ? p.upnl / (Math.abs(p.szi) * p.entry / p.lev) * 100 : null;
     const rr = calm() && route() === "status" ? rOf(p) : void 0;
     const big2 = rr !== void 0 ? rr === null ? `<span class="pnlbig">no risk<small>stop at entry or better</small></span>` : `<span class="pnlbig ${rr >= 0 ? "good" : "bad"}">${rr >= 0 ? "+" : "\u2212"}${Math.abs(rr).toFixed(1)}R<small>${rr >= 2 ? "running" : rr >= 0 ? "on plan" : "inside the stop"}</small></span>` : `<span class="pnlbig ${p.upnl >= 0 ? "good" : "bad"}">${roe === null ? (p.upnl >= 0 ? "+" : "") + fmt$(p.upnl) : (roe >= 0 ? "+" : "\u2212") + Math.abs(roe).toFixed(1) + "%"}${roe === null ? "" : `<small>${p.upnl >= 0 ? "+" : ""}${fmt$(p.upnl)} on margin</small>`}</span>`;
-    return `<div class="card rings ${p.upnl >= 0 ? "up" : "dn"}"><div class="row1"><span class="coin">${h(disp(p.coin))} ${sideChip(side)}</span>${big2}</div>
+    return `<div class="card rings ${p.upnl >= 0 ? "up" : "dn"}"><div class="row1"><span class="coin">${h(disp(p.coin))} ${sideChip(side2)}</span>${big2}</div>
     ${slim ? `<div class="row2">UNITS ${fmtN(Math.abs(p.szi))}${p.lev ? " \xB7 " + p.lev + "x " + (p.isCross ? "cross" : "isolated") : ""}${st !== null ? ` \xB7 risk ${fmt$(risk)} (${(risk / s.equity * 100).toFixed(1)}%)` : ""}</div>` : `<div class="row2">UNITS ${fmtN(Math.abs(p.szi))} \xB7 in ${fmtN(p.entry)} \xB7 now ${mark ? fmtN(mark) : "?"}${p.lev ? " \xB7 " + p.lev + "x " + (p.isCross ? "cross" : "isolated") : ""}</div>
-    <div class="row2">${st !== null ? `Stop ${fmtN(st)} \xB7 risk ${fmt$(risk)} (${(risk / s.equity * 100).toFixed(1)}%)` : `<span class="bad"><b>NO STOP</b> \xB7 risk to liquidation ${fmt$(risk)}</span>`}</div>`}${structRow(p, side)}${extra}</div>`;
+    <div class="row2">${st !== null ? `Stop ${fmtN(st)} \xB7 risk ${fmt$(risk)} (${(risk / s.equity * 100).toFixed(1)}%)` : `<span class="bad"><b>NO STOP</b> \xB7 risk to liquidation ${fmt$(risk)}</span>`}</div>`}${structRow(p, side2)}${extra}</div>`;
   }
-  function structRow(p, side) {
+  function structRow(p, side2) {
     const hc = HC[p.coin];
     if (!hc || Date.now() - hc.t > 3e5) loadHealth(p.coin);
     const one = (tf, c) => {
       const t = hc && c ? trendOf(c) : null, word = !t ? "\u2026" : t === "up" ? "Up" : t === "down" ? "Down" : "Range";
-      const cls = !t || t === "range" ? "flat" : t === "up" === (side === "LONG") ? "with" : "vs";
+      const cls = !t || t === "range" ? "flat" : t === "up" === (side2 === "LONG") ? "with" : "vs";
       return `<span class="ms ${cls}" title="${cls === "with" ? "with your trade" : cls === "vs" ? "against your trade" : "no clear trend"}"><i></i>${tf} ${word}</span>`;
     };
     return `<div class="mstruct">${one("4H", hc && hc.c4)}${one("1D", hc && hc.d)}</div>`;
@@ -5115,7 +5205,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const pos = !s ? `<div class="empty">${h(noData())}</div>` : s.positions.length === 0 ? `<div class="empty">No open positions.</div>` : s.positions.map((p) => posCard(p, `<button class="link more" data-go="manage">Manage \u203A</button>`)).join("");
     const ords = !s || !s.orders.length ? "" : fold("orders", `Open orders \xB7 ${s.orders.length}`, `<div class="group">${s.orders.map((o) => orderRow(o)).join("")}</div>`);
     const warn = s && (!s.ordersRead || s.errors.length) ? `<div class="note warn"><div>${s.ordersRead ? "" : "Orders not read. "}${h(s.errors.join("; "))}</div></div>` : "";
-    return { top: `${levelCard()}${equityBar()}${warn}`, a: `${nodCard()}${rulesCard()}${weekCard(true)}${exitCard()}${tiltCard()}${coachBlock()}`, b: `<h3>Positions</h3>${pos}${ords}`, stack: true };
+    return { top: `${levelCard()}${equityBar()}${warn}`, a: `${awayCard()}${nodCard()}${rulesCard()}${weekCard(true)}${exitCard()}${tiltCard()}${coachBlock()}`, b: `<h3>Positions</h3>${pos}${ords}`, stack: true };
   }
   function help() {
     return `<h3>How it sizes</h3><div class="card thin">Risk is ${h(S.cfg.risk)}% of live equity. UNITS = risk divided by the distance from entry to stop. Leverage comes from the stop distance, capped at 10x. The stop is attached in the same order. BREAK adds a one-third limit at +2R after the fill. D20 is a post-only limit at the daily close with no target.</div>`;
@@ -5295,7 +5385,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   }
   var BACK_TRADE = `<button class="link back" data-go="ticket">\u2039 Trade</button>`;
   function ladder(p) {
-    const side = p.szi > 0 ? "LONG" : "SHORT", dir = side === "LONG" ? 1 : -1, st = stopFor(p.coin), mark = S.snap.mids[p.coin] ?? p.entry;
+    const side2 = p.szi > 0 ? "LONG" : "SHORT", dir = side2 === "LONG" ? 1 : -1, st = stopFor(p.coin), mark = S.snap.mids[p.coin] ?? p.entry;
     if (st === null) return `<div class="note bad"><div><b>No stop set.</b>Set one under More before anything else.</div></div>`;
     const tps = tpOrders(S.snap, p.coin).map((o) => o.tpx).filter((x) => (x - mark) * dir > 0), tp = tps.length ? dir > 0 ? Math.min(...tps) : Math.max(...tps) : null;
     const locked = (st - p.entry) * dir >= 0, R = Math.abs(p.entry - st);
@@ -5332,24 +5422,24 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   }
   function trailFor(p) {
     if (!S.snap || !S.hl || !S.hl.assets[p.coin]) return null;
-    const side = p.szi > 0 ? "LONG" : "SHORT", st = stopFor(p.coin), mark = S.snap.mids[p.coin] ?? p.entry;
+    const side2 = p.szi > 0 ? "LONG" : "SHORT", st = stopFor(p.coin), mark = S.snap.mids[p.coin] ?? p.entry;
     const K = kindOf(p, S.mentors ? S.mentors.rows : [], /* @__PURE__ */ new Set(), S.snap.orders, localDisc(), fillTags());
-    if (K.kind === "BREAK" || K.kind === "D20" || st === null) return trailCheck({ side, kind: K.kind, entry: p.entry, mark, stop: st });
+    if (K.kind === "BREAK" || K.kind === "D20" || st === null) return trailCheck({ side: side2, kind: K.kind, entry: p.entry, mark, stop: st });
     const hc = HC[p.coin];
     if (!hc || Date.now() - hc.t > 3e5) loadHealth(p.coin);
     if (!hc || hc.loading && !hc.c4) return null;
     if (hc.error) return { ok: false, why: hc.error };
     let m = null;
     if (K.kind === "COPY" && K.mentorSl) {
-      const row = S.mentors.rows.find((r) => r.coin === p.coin && r.side === side && r.who === K.mentor), mem = row ? store.get("msl", {})[row.tag + ":" + p.coin + ":" + side] : null;
+      const row = S.mentors.rows.find((r) => r.coin === p.coin && r.side === side2 && r.who === K.mentor), mem = row ? store.get("msl", {})[row.tag + ":" + p.coin + ":" + side2] : null;
       m = { who: K.mentor, sl: K.mentorSl, prev: mem ? mem.prev || null : null };
     }
-    const t = trailCheck({ side, kind: K.kind, entry: p.entry, mark, stop: st, size: Math.abs(p.szi), equity: S.snap.equity, c4: hc.c4, cD: hc.d, mentor: m });
+    const t = trailCheck({ side: side2, kind: K.kind, entry: p.entry, mark, stop: st, size: Math.abs(p.szi), equity: S.snap.equity, c4: hc.c4, cD: hc.d, mentor: m });
     if (!t.ok) return t;
     const dec = S.hl.asset(p.coin).szDecimals, rp = (v) => v > 0 ? Number(roundPrice(v, dec)) : v, stop = rp(t.stop);
-    if (!stopOnLosingSide(side, mark, stop) || (side === "LONG" ? stop <= st : stop >= st)) return { ok: false, why: "your stop is already there" };
+    if (!stopOnLosingSide(side2, mark, stop) || (side2 === "LONG" ? stop <= st : stop >= st)) return { ok: false, why: "your stop is already there" };
     const alt = t.alt ? { ...t.alt, stop: rp(t.alt.stop), swing: rp(t.alt.swing), broke: rp(t.alt.broke) } : null;
-    return { ...t, alt, stop, swing: rp(t.swing), broke: rp(t.broke), kind: K.kind, mentor: K.mentor || null, side, go: `${t.src === "MENTOR" ? "Match his stop" : "Trail to"} ${fmtN(stop)} \xB7 one tap` };
+    return { ...t, alt, stop, swing: rp(t.swing), broke: rp(t.broke), kind: K.kind, mentor: K.mentor || null, side: side2, go: `${t.src === "MENTOR" ? "Match his stop" : "Trail to"} ${fmtN(stop)} \xB7 one tap` };
   }
   function trailRecs() {
     if (!S.snap || !S.hl || !S.meta) return [];
@@ -5385,8 +5475,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     if (route() === "manage" && !S.busy && !S.result && !typing()) render();
   }
   function scaleBlock(p) {
-    const side = p.szi > 0 ? "LONG" : "SHORT", st = stopFor(p.coin), mark = S.snap.mids[p.coin], dec = S.hl.asset(p.coin).szDecimals;
-    const waiting = S.snap.orders.find((o) => o.coin === p.coin && !o.ro && !o.trig && o.side === "B" === (side === "LONG"));
+    const side2 = p.szi > 0 ? "LONG" : "SHORT", st = stopFor(p.coin), mark = S.snap.mids[p.coin], dec = S.hl.asset(p.coin).szDecimals;
+    const waiting = S.snap.orders.find((o) => o.coin === p.coin && !o.ro && !o.trig && o.side === "B" === (side2 === "LONG"));
     if (waiting) return `<div class="mcall hold"><div class="row1"><span><b>Add waiting:</b> ${fmtN(waiting.sz)} at ${fmtN(waiting.px)}</span></div><div class="row2">It fills only if price comes back to it. Cancel it below if the picture changes.</div></div>`;
     const quiet = (why) => `<div class="scale"><b>Scale in:</b> not now. ${h(why.charAt(0).toUpperCase() + why.slice(1))}.</div>`;
     if (st === null) return quiet("set a stop first");
@@ -5394,12 +5484,12 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     if (!m || Date.now() - m.t > 12e4) loadM5(p.coin);
     if (!m || m.loading && !m.c5) return `<div class="scale"><b>Scale in:</b> reading the 5-minute chart\u2026</div>`;
     if (m.error) return quiet(m.error);
-    const c = confirm5({ side, c5: m.c5, entry: p.entry, mark, stop: st });
+    const c = confirm5({ side: side2, c5: m.c5, entry: p.entry, mark, stop: st });
     if (!c.ok) return quiet(c.why);
     const kind = kindOf(p, S.mentors ? S.mentors.rows : [], /* @__PURE__ */ new Set(), S.snap.orders, localDisc(), fillTags()).kind;
     const cap = kind === "BREAK" || kind === "D20" ? CAP_SYSTEM : kind === "COPY" ? CAP_COPY : kind === "DISCRETION" ? CAP_DISC : CAP_OFF;
-    const level = Number(roundPrice(c.level, dec)), a = addSize({ side, equity: S.snap.equity, capPct: cap, size: Math.abs(p.szi), entry: p.entry, stop: st, level, szDecimals: dec });
-    const seen = `5-minute ${side === "LONG" ? "higher low " + fmtN(c.swing) + ", then a close above " : "lower high " + fmtN(c.swing) + ", then a close below "}${fmtN(level)} ${c.agoMin ? c.agoMin + " min ago" : "just now"}`;
+    const level = Number(roundPrice(c.level, dec)), a = addSize({ side: side2, equity: S.snap.equity, capPct: cap, size: Math.abs(p.szi), entry: p.entry, stop: st, level, szDecimals: dec });
+    const seen = `5-minute ${side2 === "LONG" ? "higher low " + fmtN(c.swing) + ", then a close above " : "lower high " + fmtN(c.swing) + ", then a close below "}${fmtN(level)} ${c.agoMin ? c.agoMin + " min ago" : "just now"}`;
     if (!a.units) return `<div class="scale"><b>Scale in:</b> confirmed (${h(seen)}), but ${h(a.why)}.</div>`;
     return `<div class="mcall hold"><div class="row1"><span><b>Scale in: confirmed.</b></span><span class="tag">5M</span></div><div class="row2">${h(seen.charAt(0).toUpperCase() + seen.slice(1))}. The add waits at ${fmtN(level)} for a retest, so it can't fill at ${fmtN(mark)}. Same stop ${fmtN(st)}. Whole trade then risks ${a.riskAfterPct.toFixed(1)}% (cap ${cap}%).</div>
     ${keyProblem() ? "" : `<div class="decide solo"><button class="quick yes" data-act="add" data-coin="${h(p.coin)}" data-price="${level}" data-units="${a.units}" data-stop="${st}">${S.cfg.dry ? "Dry run: " : ""}Add ${fmtN(a.units)} at ${fmtN(level)} \xB7 one tap<small>limit order, stop ${fmtN(st)} attached${a.capped ? ", sized to the risk cap" : ", half your position"}</small></button></div>`}
@@ -5408,11 +5498,11 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   function posOrders(p) {
     const os = S.snap.orders.filter((o) => o.coin === p.coin);
     if (!os.length) return "";
-    const seen = {}, name2 = (o) => o.trig ? /take profit/i.test(o.type || "") ? "Target" : "Stop" : o.ro ? "Take some off" : o.side === "B" === p.szi > 0 ? "Add" : o.side === "B" ? "Buy" : "Sell";
+    const seen = {}, name3 = (o) => o.trig ? /take profit/i.test(o.type || "") ? "Target" : "Stop" : o.ro ? "Take some off" : o.side === "B" === p.szi > 0 ? "Add" : o.side === "B" ? "Buy" : "Sell";
     return `<div class="pords">${os.map((o) => {
-      const key = name2(o) + (o.trig ? o.tpx : o.px) + ":" + o.sz, dup = seen[key];
+      const key = name3(o) + (o.trig ? o.tpx : o.px) + ":" + o.sz, dup = seen[key];
       seen[key] = true;
-      return `<div class="row1"><span>${name2(o)} <b>${fmtN(o.trig ? o.tpx : o.px)}</b> <span class="row2">${fmtN(o.sz)} units${dup ? ' \xB7 <b class="bad">duplicate, safe to cancel</b>' : ""}</span></span><button class="link" data-act="cancel" data-coin="${h(o.coin)}" data-oid="${o.oid}">Cancel</button></div>`;
+      return `<div class="row1"><span>${name3(o)} <b>${fmtN(o.trig ? o.tpx : o.px)}</b> <span class="row2">${fmtN(o.sz)} units${dup ? ' \xB7 <b class="bad">duplicate, safe to cancel</b>' : ""}</span></span><button class="link" data-act="cancel" data-coin="${h(o.coin)}" data-oid="${o.oid}">Cancel</button></div>`;
     }).join("")}</div>`;
   }
   function vManage() {
@@ -5454,15 +5544,15 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       open = (need || s.positions[0] || {}).coin || null;
     }
     const head = (p, sel, compact = false) => {
-      const side = p.szi > 0 ? "LONG" : "SHORT", st = stopFor(p.coin), risk = riskAt(p), f2 = flagOf(p);
+      const side2 = p.szi > 0 ? "LONG" : "SHORT", st = stopFor(p.coin), risk = riskAt(p), f2 = flagOf(p);
       const roe = p.lev && p.entry ? p.upnl / (Math.abs(p.szi) * p.entry / p.lev) * 100 : null;
       const roeTxt = roe === null ? (p.upnl >= 0 ? "+" : "\u2212") + fmt$(Math.abs(p.upnl)) : (roe >= 0 ? "+" : "\u2212") + Math.abs(roe).toFixed(1) + "%";
       const flagTxt = `<span class="mflag ${f2}">${f2 === "act" ? "Needs you" : f2 === "sug" ? "Suggestion" : "On plan"}</span>`;
-      if (compact) return `<button class="mhead compact" data-mopen="${h(p.coin)}" aria-expanded="${sel}"><div class="mh1"><span class="coin">${h(disp(p.coin))}</span><span class="mroe ${p.upnl >= 0 ? "good" : "bad"}">${roeTxt}</span></div><div class="mh2">${sideChip(side)}${flagTxt}</div></button>`;
+      if (compact) return `<button class="mhead compact" data-mopen="${h(p.coin)}" aria-expanded="${sel}"><div class="mh1"><span class="coin">${h(disp(p.coin))}</span><span class="mroe ${p.upnl >= 0 ? "good" : "bad"}">${roeTxt}</span></div><div class="mh2">${sideChip(side2)}${flagTxt}</div></button>`;
       return `<button class="mhead" data-mopen="${h(p.coin)}" aria-expanded="${sel}">
-      <div class="mh1"><span class="coin">${h(disp(p.coin))} ${sideChip(side)}</span><span class="mroe ${p.upnl >= 0 ? "good" : "bad"}">${roe === null ? (p.upnl >= 0 ? "+" : "\u2212") + fmt$(Math.abs(p.upnl)) : (roe >= 0 ? "+" : "\u2212") + Math.abs(roe).toFixed(1) + "%"}</span></div>
+      <div class="mh1"><span class="coin">${h(disp(p.coin))} ${sideChip(side2)}</span><span class="mroe ${p.upnl >= 0 ? "good" : "bad"}">${roe === null ? (p.upnl >= 0 ? "+" : "\u2212") + fmt$(Math.abs(p.upnl)) : (roe >= 0 ? "+" : "\u2212") + Math.abs(roe).toFixed(1) + "%"}</span></div>
       <div class="mh2"><span>${p.upnl >= 0 ? "+" : "\u2212"}${fmt$(Math.abs(p.upnl))} \xB7 ${st !== null ? `risk ${(risk / s.equity * 100).toFixed(1)}%` : `<b class="bad">no stop</b>`}</span><span class="mflag ${f2}">${f2 === "act" ? "Needs you" : f2 === "sug" ? "Suggestion" : "On plan"}</span></div>
-      ${structRow(p, side)}</button>`;
+      ${structRow(p, side2)}</button>`;
     };
     const body = (p) => `<div class="mbody">${minis(p.coin, p.szi > 0 ? "LONG" : "SHORT", { entry: p.entry, stop: stopFor(p.coin) })}${ladder(p)}${mcall(p, recs)}${trailBlock(p)}${remark(p)}${quickRow(p)}
       ${fold("tools-" + p.coin, "More \xB7 trade read, scale in, edit, orders", `${healthBlock(p)}${scaleBlock(p)}
@@ -5511,8 +5601,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     if (!hc || Date.now() - hc.t > 3e5) loadHealth(p.coin);
     if (!hc || hc.loading) return `<div class="health"><div class="row2">Reading the chart structure\u2026</div></div>`;
     if (hc.error) return `<div class="health"><div class="row2">Trade read: ${h(hc.error)}</div></div>`;
-    const side = p.szi > 0 ? "LONG" : "SHORT", mark = S.snap.mids[p.coin] ?? p.entry;
-    const r = tradeHealth({ side, entry: p.entry, mark, stop: stopFor(p.coin), c4: hc.c4, d: hc.d, opened: openedAt(S.fills, p.coin), kind: kindOf(p, S.mentors ? S.mentors.rows : [], /* @__PURE__ */ new Set(), S.snap.orders, localDisc(), fillTags()).kind });
+    const side2 = p.szi > 0 ? "LONG" : "SHORT", mark = S.snap.mids[p.coin] ?? p.entry;
+    const r = tradeHealth({ side: side2, entry: p.entry, mark, stop: stopFor(p.coin), c4: hc.c4, d: hc.d, opened: openedAt(S.fills, p.coin), kind: kindOf(p, S.mentors ? S.mentors.rows : [], /* @__PURE__ */ new Set(), S.snap.orders, localDisc(), fillTags()).kind });
     const mark2 = (ok) => ok === true ? `<i class="ok"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></i>` : ok === false ? `<i class="no"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg></i>` : `<i class="mid">\u2022</i>`;
     const id = "read-" + p.coin;
     return `<details class="health ${r.tone}" data-fold="${h(id)}" ${FOLDS[id] ? "open" : ""}><summary><span class="hv">${h(r.verdict)}</span><span class="hr">${r.nowR !== null ? (r.nowR >= 0 ? "+" : "\u2212") + Math.abs(r.nowR).toFixed(1) + "R \xB7 " : ""}why</span></summary>
@@ -5520,23 +5610,23 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   }
   var SW = {};
   function quickRow(p) {
-    const side = p.szi > 0 ? "LONG" : "SHORT", st = stopFor(p.coin), sz2 = S.hl.asset(p.coin).szDecimals;
+    const side2 = p.szi > 0 ? "LONG" : "SHORT", st = stopFor(p.coin), sz2 = S.hl.asset(p.coin).szDecimals;
     const beAt = Number(roundPrice(p.entry, sz2));
     const mid = S.snap.mids[p.coin];
-    const beDone = st !== null && (side === "LONG" ? st >= p.entry : st <= p.entry);
-    const under = mid && (side === "LONG" ? mid <= beAt : mid >= beAt);
+    const beDone = st !== null && (side2 === "LONG" ? st >= p.entry : st <= p.entry);
+    const under = mid && (side2 === "LONG" ? mid <= beAt : mid >= beAt);
     const losing = st !== null && !beDone;
     const R = losing ? Math.abs(p.entry - st) : null;
-    const r2 = R ? Number(roundPrice(side === "LONG" ? p.entry + 2 * R : p.entry - 2 * R, sz2)) : null;
+    const r2 = R ? Number(roundPrice(side2 === "LONG" ? p.entry + 2 * R : p.entry - 2 * R, sz2)) : null;
     return `<div class="quicks two">
     <button class="quick" data-quick="be" data-coin="${h(p.coin)}" data-price="${beAt}" ${beDone || under ? "disabled" : ""}>Breakeven<small>${beDone ? "stop already at or past entry" : under ? "not in profit yet" : "stop to " + fmtN(beAt)}</small></button>
     <button class="quick" data-quick="third" data-coin="${h(p.coin)}" data-price="${r2 ?? ""}" ${r2 ? "" : "disabled"}>Third at +2R<small>${r2 ? "BREAK plan: limit " + fmtN(r2) : "needs a stop past entry"}</small></button></div>`;
   }
-  async function loadSwing(coin, side) {
+  async function loadSwing(coin, side2) {
     if (SW[coin] && Date.now() - SW[coin].t < 12e4) return;
     SW[coin] = { t: Date.now() };
     try {
-      SW[coin].data = await swingLevel(S.hl, coin, side);
+      SW[coin].data = await swingLevel(S.hl, coin, side2);
     } catch (e) {
       SW[coin].error = NET_FAIL.test(String(e.message || e)) ? "no connection" : String(e.message || e);
     }
@@ -5770,7 +5860,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       const hs = (x.kind === "ticket" || x.kind === "ready") && heldSide(x.mkt);
       return hs ? { ...x, kind: "skip", why: hs === x.side ? "you already hold it" : "conflicts with your open " + hs.toLowerCase() } : capHit(x) ? { ...x, kind: "skip", why: `blocked: already ${D20_SAME_DIR} D20 ${x.side.toLowerCase()}s open (correlation cap)` } : x;
     }), card = (title, sub, hash, label, cls = "") => `<div class="card"><div class="row1"><span class="coin">${title}</span></div><div class="row2">${sub}</div>${hash ? `<button class="ghost ${cls}" data-hash="${h(hash)}">${h(label)}</button>` : ""}</div>`;
-    const side = (s) => sideChip(s);
+    const side2 = (s) => sideChip(s);
     const tickets = it.filter((x) => x.kind === "ticket").map((x) => {
       const held = heldSide(x.mkt), hash = old && x.sys === "BREAK" ? null : hashFor(x, sc);
       const sub = x.sys === "BREAK" ? `BREAK${x.late ? ", break closed " + h(calHM(x.bT)) : ", confirmed on the " + h(calHM(x.bT)) + " close"} \xB7 market \xB7 stop ${pshow(x.mkt, x.S)}` : `Daily breakout on the ${h(calHM(x.closeAt))} close \xB7 limit ${pshow(x.mkt, x.P)} \xB7 stop ${pshow(x.mkt, x.S)}`;
@@ -5783,18 +5873,18 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       } catch {
       }
       const go2 = hash && !keyProblem() ? `<button class="primary ${x.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}Place ${x.side.toLowerCase()}</button><div class="links"><button class="link" data-hash="${h(hash)}">Check it first</button></div>` : "";
-      return `<div class="card sys"><div class="sby"><span class="sk">${x.sys}</span><span>${x.sys === "BREAK" ? "4-hour structure break" : "20-day breakout"}</span></div><div class="row1"><span class="coin">${h(x.mkt === "KPEPE" ? "kPEPE" : x.mkt)} ${side(x.side)}</span></div><div class="row2">${sub}${old && x.sys === "BREAK" ? ` \xB7 <span class="bad">scan again first</span>` : ""}</div>${minis(MARKETS[x.mkt], x.side, { entry: x.P, stop: x.S })}${sized}${go2}</div>`;
+      return `<div class="card sys"><div class="sby"><span class="sk">${x.sys}</span><span>${x.sys === "BREAK" ? "4-hour structure break" : "20-day breakout"}</span></div><div class="row1"><span class="coin">${h(x.mkt === "KPEPE" ? "kPEPE" : x.mkt)} ${side2(x.side)}</span></div><div class="row2">${sub}${old && x.sys === "BREAK" ? ` \xB7 <span class="bad">scan again first</span>` : ""}</div>${minis(MARKETS[x.mkt], x.side, { entry: x.P, stop: x.S })}${sized}${go2}</div>`;
     }).join("");
     const nm = (m) => m === "KPEPE" ? "kPEPE" : m;
     const dReady = it.filter((x) => x.sys === "D20" && x.kind === "watch" && x.toUp !== null && (x.toUp <= 0 || x.toDown <= 0) && !heldSide(x.mkt)).map((x) => {
       const up = x.toUp <= 0;
-      return card(`${h(nm(x.mkt))} ${side(up ? "LONG" : "SHORT")}`, `Daily breakout if the 6 pm close stays ${up ? "above " + pshow(x.mkt, x.nextUp) : "below " + pshow(x.mkt, x.nextDown)} \xB7 now ${pshow(x.mkt, x.px)}. The 5:50 pm scan sends the ticket.`, null, "");
+      return card(`${h(nm(x.mkt))} ${side2(up ? "LONG" : "SHORT")}`, `Daily breakout if the 6 pm close stays ${up ? "above " + pshow(x.mkt, x.nextUp) : "below " + pshow(x.mkt, x.nextDown)} \xB7 now ${pshow(x.mkt, x.px)}. The 5:50 pm scan sends the ticket.`, null, "");
     }).join("");
-    const ready = it.filter((x) => x.kind === "ready").map((x) => card(`${h(x.mkt)} ${side(x.side)}`, `Breaks if the ${h(calHM(x.at))} candle closes ${x.side === "LONG" ? "above" : "below"} ${pshow(x.mkt, x.C)} \xB7 now ${pshow(x.mkt, x.px)}`, hashFor(x, sc), "Get ready")).join("") + dReady;
+    const ready = it.filter((x) => x.kind === "ready").map((x) => card(`${h(x.mkt)} ${side2(x.side)}`, `Breaks if the ${h(calHM(x.at))} candle closes ${x.side === "LONG" ? "above" : "below"} ${pshow(x.mkt, x.C)} \xB7 now ${pshow(x.mkt, x.px)}`, hashFor(x, sc), "Get ready")).join("") + dReady;
     const exits = it.filter((x) => x.sys === "D20" && x.kind !== "err").map((x) => {
       const hs = heldSide(x.mkt);
       if (!hs || !(hs === "LONG" && x.exitLong || hs === "SHORT" && x.exitShort)) return "";
-      return card(`${h(x.mkt)} ${side(hs)}`, `D20 exit on the ${h(calHM(x.closeAt))} close: close it all`, `#close-${x.mkt}`, "Close position", "danger");
+      return card(`${h(x.mkt)} ${side2(hs)}`, `D20 exit on the ${h(calHM(x.closeAt))} close: close it all`, `#close-${x.mkt}`, "Close position", "danger");
     }).join("");
     const skips = it.filter((x) => x.kind === "skip" || x.kind === "before").map((x) => `<div><b>${h(x.mkt)} ${h(x.side)}</b> <span class="row2">${x.kind === "before" ? "signal before this coin's start (6 pm Dec 17)" : h(x.why)}</span></div>`).join("");
     return { tickets, ready, exits, skips, old };
@@ -5897,7 +5987,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.41.0";
+  var APP_V = "0.42.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -6031,19 +6121,19 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   var BADGE_IC = { first: "1st", combo3: "3x", combo5: "5x", streak7: "7d", streak30: "30d", cleanweek: "CW", paid100: "$100", paid1k: "$1K", call: "GC" };
   var money3 = (x) => (x >= 0 ? "+" : "\u2212") + fmt$(Math.abs(x));
   function levelCard() {
-    const i = lvlOf(G2.xp), [name2] = LEVELS[i], next = LEVELS[i + 1], from = LEVELS[i][1];
+    const i = lvlOf(G2.xp), [name3] = LEVELS[i], next = LEVELS[i + 1], from = LEVELS[i][1];
     const pct2 = next ? Math.min(100, (G2.xp - from) / (next[1] - from) * 100) : 100;
     const naked = S.snap && S.snap.positions.some((p) => stopFor(p.coin) === null);
     const g = gameState();
     const extra = g ? ` \xB7 ${g.combo ? "Combo \xD7" + g.combo + " \xB7 " : ""}plan paid ${money3(g.paid.week.plan)} this week` : "";
     return `<div class="lvl pc" data-go="log" data-stab="game" role="button" aria-label="Open your game"><div class="ovr"><b>${g ? g.skills.ovr : "\u2013"}</b><span>OVR</span></div><div class="pcb">
-    <div class="top1"><span class="name">${h(name2)}<small>Lv ${i + 1} \xB7 ${G2.xp} XP</small></span><span class="streak">${naked ? "Set your stop" : G2.streak ? G2.streak + "-day streak" : "Start a streak"}</span></div>
+    <div class="top1"><span class="name">${h(name3)}<small>Lv ${i + 1} \xB7 ${G2.xp} XP</small></span><span class="streak">${naked ? "Set your stop" : G2.streak ? G2.streak + "-day streak" : "Start a streak"}</span></div>
     <div class="bar"><i style="width:${Math.max(2, pct2).toFixed(1)}%"></i></div><div class="meta2">${next ? `${next[1] - G2.xp} XP to ${h(next[0])}` : "Top level. Stay locked in."}${extra}</div></div></div>`;
   }
   function gameCards() {
     const g = gameState();
     if (!g) return { a: "", b: "" };
-    const k = g.skills, row = (name2, v, hint) => `<div class="skill"><span class="k">${name2}<small>${hint}</small></span><div class="bar"><i style="width:${v === null ? 0 : Math.max(3, v)}%"></i></div><span class="n">${v === null ? "\u2013" : v}</span></div>`;
+    const k = g.skills, row = (name3, v, hint) => `<div class="skill"><span class="k">${name3}<small>${hint}</small></span><div class="bar"><i style="width:${v === null ? 0 : Math.max(3, v)}%"></i></div><span class="n">${v === null ? "\u2013" : v}</span></div>`;
     const card = `<div class="lvl"><div class="top1"><span class="name">Overall ${k.ovr}<small>out of 99 \xB7 last 30 days</small></span><span class="streak">${g.combo ? "Combo \xD7" + g.combo : ""}</span></div>
     ${row("Discipline", k.discipline, "trades from the plan")}${row("Risk", k.risk, "stops set, inside the cap")}${row("Patience", k.patience, "no trades right after a loss")}${row("Payoff", k.payoff, "winners bigger than losers")}
     <div class="meta2">${k.n ? "Rated on how you follow the plan, never on how much you trade." : "No closed trades in 30 days yet. Ratings fill in as trades close."}</div></div>`;
@@ -6153,9 +6243,9 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const lines = `${tm ? `<div class="timing-line t-${tm.key}">${h(tm.text)}</div>` : ""}
     <div class="row2">His entry ${fmtN(r.entry)} \u2192 now ${r.mid ? fmtN(r.mid) : "?"} \xB7 ${g.withTrend === null ? "trend not read" : g.withTrend ? "with the trend" : "against the trend"} \xB7 ${{ good: "good copy", ok: "fair copy", weak: "weak copy" }[g.grade]}</div>
     <div class="row2">Stop ${fmtN(Number(roundPrice(g.stop, A ? A.szDecimals : 2)))} (${g.ownStop === "4h" ? "2.5\xD7 the 4H range" : g.ownStop ? "2\xD7 the daily range" : "his"}) \xB7 ${r.tp ? `target ${fmtN(Number(roundPrice(r.tp, A ? A.szDecimals : 2)))} (his, ${r.tpR.toFixed(1)}R)` : "out when he closes"}</div>`;
-    const ag = agOf(r), with2 = ag.agree, plan0 = Math.min(S.cfg.risk, copyRisk(r, ag)), side = r.side.toLowerCase();
+    const ag = agOf(r), with2 = ag.agree, plan0 = Math.min(S.cfg.risk, copyRisk(r, ag)), side2 = r.side.toLowerCase();
     const ck = copyKey(r), picks = [.../* @__PURE__ */ new Set([1, 2, plan0])].filter((n) => n <= plan0).sort((a, b2) => a - b2), pct2 = picks.includes((S.copyPick || {})[ck]) ? S.copyPick[ck] : plan0;
-    const agreeNote = with2 ? `<div class="note good"><div>${h(ag.with.join(", "))} ${ag.with.length > 1 ? "are" : "is"} ${side} too. Tested stronger, so ${pct2}%.</div></div>` : "";
+    const agreeNote = with2 ? `<div class="note good"><div>${h(ag.with.join(", "))} ${ag.with.length > 1 ? "are" : "is"} ${side2} too. Tested stronger, so ${pct2}%.</div></div>` : "";
     const clash = ag.warn ? `<div class="note bad"><div><b>More top traders are against it</b>${h(ag.against.join(", "))} ${ag.against.length > 1 ? "are" : "is"} on the other side. Copies like this lost on average, so ${pct2}% and no auto-copy. Your call.</div></div>` : ag.against.length ? `<div class="note warn"><div>${h(ag.against.join(", "))} ${ag.against.length > 1 ? "are" : "is"} on the other side.</div></div>` : "";
     if (!A || A.delisted) return `<div class="card ment">${head}${his}${lines}<div class="row2">Not tradable from this page.</div><div class="links">${nope}</div></div>`;
     const held = S.snap && S.snap.positions.find((x) => x.coin === r.coin);
@@ -6181,7 +6271,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     if (doneToday()) return `<div class="card ment">${head}${his}${lines}${sized}<div class="row2">Done for today. Unlock on Home to copy.</div><div class="links">${nope}</div></div>`;
     const pick = keyProblem() || picks.length < 2 ? "" : `<div class="rpick" role="group" aria-label="Risk for this copy"><span>Risk</span>${picks.map((n) => `<button class="${n === pct2 ? "on" : ""}" data-cpick="${h(ck)}|${n}" aria-pressed="${n === pct2}">${n}%${n === plan0 ? "<small>plan</small>" : ""}</button>`).join("")}</div>`;
     const epick = keyProblem() || !limOk ? "" : `<div class="rpick" role="group" aria-label="How to enter"><span>Entry</span>${[["market", "Market now", !recLimit], ["limit", "Limit " + fmtN(lim), recLimit]].map(([k, lab, rec3]) => `<button class="${k === ent ? "on" : ""}" data-cent="${h(ck)}|${k}" aria-pressed="${k === ent}">${h(lab)}${rec3 ? "<small>best</small>" : ""}</button>`).join("")}</div>${ent === "limit" ? `<div class="row2">Waits at his entry. Cancels itself after 4 hours if it doesn't fill.</div>` : ""}`;
-    const go2 = keyProblem() ? "" : `${epick}${pick}<button class="primary ${r.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}${ag.warn ? "Copy anyway" : "Copy " + side} \xB7 ${pct2}%${pct2 < plan0 ? " (light)" : ""}${ent === "limit" ? " \xB7 limit" : ""}</button>`;
+    const go2 = keyProblem() ? "" : `${epick}${pick}<button class="primary ${r.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}${ag.warn ? "Copy anyway" : "Copy " + side2} \xB7 ${pct2}%${pct2 < plan0 ? " (light)" : ""}${ent === "limit" ? " \xB7 limit" : ""}</button>`;
     return `<div class="card ment${with2 ? " agree" : ag.warn ? " against" : ""}" id="cc-${h(r.tag)}-${h(r.coin)}">${with2 ? `<div class="agree-tag">TOP TRADERS AGREE \xB7 ${ag.with.length + 1}</div>` : ag.warn ? `<div class="agree-tag against">MORE AGAINST THAN WITH</div>` : ""}${head}${his}${minis(r.coin, r.side, { entry: r.entry, stop })}${lines}${sized}${agreeNote}${clash}${go2}<div class="links">${keyProblem() ? "" : `<button class="link" data-hash="${h(hash)}">Check it first</button>`}${nope}</div></div>`;
   }
   function vTrade() {
@@ -6397,6 +6487,10 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       const d = dayOf(Date.now());
       store.set("doneDay", d);
       award("done:" + d, 25, "Walked away on a red day. That's how you protect the bag.");
+      render();
+    }));
+    document.querySelectorAll("[data-away]").forEach((b2) => b2.addEventListener("click", () => {
+      if (S.snap && S.cfg.account) store.set("away:" + S.cfg.account.toLowerCase(), { at: Date.now(), stops: stopsOf(S.snap.orders) });
       render();
     }));
     document.querySelectorAll("[data-nod]").forEach((b2) => b2.addEventListener("click", () => {
@@ -6676,21 +6770,21 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       if (q !== "cut" && !(price > 0)) return;
       const pos = S.snap.positions.find((p) => p.coin === coin);
       if (!pos) return;
-      const side = pos.szi > 0 ? "LONG" : "SHORT";
+      const side2 = pos.szi > 0 ? "LONG" : "SHORT";
       if (q === "be" || q === "trail") {
         const st = stopFor(coin);
-        if (st !== null && (side === "LONG" ? price < st : price > st)) {
+        if (st !== null && (side2 === "LONG" ? price < st : price > st)) {
           alertNote("That would move the stop the wrong way. Use Move stop if you really mean it.");
           return;
         }
-        if (!stopOnLosingSide(side, S.snap.mids[coin], price)) {
+        if (!stopOnLosingSide(side2, S.snap.mids[coin], price)) {
           alertNote(`Price is already past ${fmtN(price)}. The stop cannot go there; close instead.`);
           return;
         }
         await runSteps(`${q === "be" ? "breakeven" : "trail"} ${disp(coin)} ${price}${opts.dryRun ? " (dry)" : ""}`, () => moveStop(S.hl, { coin, newStop: price, snap: S.snap }, opts));
       }
       if (q === "setstop") {
-        if (!stopOnLosingSide(side, S.snap.mids[coin], price)) {
+        if (!stopOnLosingSide(side2, S.snap.mids[coin], price)) {
           alertNote("That stop is on the wrong side of the price now. Refresh.");
           return;
         }
