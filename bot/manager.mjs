@@ -2922,10 +2922,7 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
       else if (cut.cut === "failed") out.push({ ...base, level: "act", title: "D20 exit: failed breakout", detail: `The daily close went back inside the breakout level (${fmtP(cut.level)}) within ${cut.held} day${cut.held > 1 ? "s" : ""}. Out with a small loss, capital freed.`, ev: ["d20cut", "d20"], btn: { q: "close", label: "Close all" } });
       else if (cut.cut === "dead") out.push({ ...base, level: "act", title: "D20 exit: still losing after 5 days", detail: `${cut.held} daily closes and still below the entry. Dead trade: out, capital freed.`, ev: ["d20cut", "d20"], btn: { q: "close", label: "Close all" } });
       else {
-        const R = beDone ? null : Math.abs(p.entry - st), r = R ? (side === "LONG" ? mid - p.entry : p.entry - mid) / R : null;
-        const thirdOn = orders.some((o) => o.coin === p.coin && o.ro && !o.trig);
-        if (r !== null && r >= 2 && !thirdOn && !partials.has(p.coin)) out.push({ ...base, level: "act", title: "Take a third at +2R", detail: `Price is ${r.toFixed(1)}R in profit. Bank a third; the rest rides to the 10-day exit with the stop where it is.`, ev: ["d20third", "d20"], btn: { q: "third", price: side === "LONG" ? p.entry + 2 * R : p.entry - 2 * R, label: "Take a third" } });
-        else out.push({ ...base, level: "hold", title: partials.has(p.coin) ? "Hold. Third banked" : "Hold. No stop move", detail: partials.has(p.coin) ? "The rest rides to the 10-day exit or the stop." : `D20 is out on a daily close beyond the 10-day extreme, or the stop. A third comes off at +2R${R ? " (" + fmtP(side === "LONG" ? p.entry + 2 * R : p.entry - 2 * R) + ")" : ""}.`, ev: ["d20", "trend"] });
+        out.push({ ...base, level: "hold", title: "Hold. No stop move", detail: "D20 is out on a daily close beyond the 10-day extreme, or the stop. Nothing comes off early: the few trades that run far pay for the rest.", ev: ["d20hold", "d20", "trend"] });
       }
     } else if (K.kind === "DISCRETION") {
       out.push({ ...base, level: "hold", title: "Your call: discretion trade", detail: "You overrode the off-plan rules for this one. Stop stays, risk 5% or less; the Stats tab scores how your calls do.", ev: ["discretion"] });
@@ -3593,7 +3590,7 @@ function decide2(recs, { state, now, positions, hands = /* @__PURE__ */ new Set(
     } else if (b2.q === "trail" && r.kind === "BREAK") {
       acts.push({ coin: r.coin, do: "stop", price: b2.price, why: r.title });
       done.add(r.coin);
-    } else if (b2.q === "third" && (r.kind === "BREAK" || r.kind === "D20") && !recent(r.coin, "third")) {
+    } else if (b2.q === "third" && r.kind === "BREAK" && !recent(r.coin, "third")) {
       acts.push({ coin: r.coin, do: "third", why: r.title });
       done.add(r.coin);
     } else if (b2.q === "close" && r.kind === "D20" && /^D20 exit/.test(r.title)) {
