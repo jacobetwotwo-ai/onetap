@@ -2333,6 +2333,7 @@ var MARKETS = {
   WLD: "WLD",
   KPEPE: "kPEPE"
 };
+var RISK_DEFAULT = 2;
 var RISK_CAP = 6.5;
 var LEV_CAP = 10;
 function roundSize(sz2, szDecimals) {
@@ -3187,7 +3188,7 @@ async function readMentors(hl, now = Date.now()) {
 }
 var copyable = (r) => !!(r.swing && !r.small && !r.stale && r.rate && r.rate.ok && r.rate.grade !== "weak" && r.openedAt);
 var copyKey = (r) => `${r.tag}:${r.coin}:${r.side}:${r.openedAt}`;
-var COPY_PCT = { base: 3, boost: 4, against: 2 };
+var COPY_PCT = { base: 2, boost: 3, against: 1 };
 var copyRisk = (r, ag) => ag && ag.warn ? COPY_PCT.against : ag && ag.agree || r.rate && r.rate.fade === true ? COPY_PCT.boost : COPY_PCT.base;
 function usualShare(fills, acct) {
   if (!(acct > 0)) return null;
@@ -3617,7 +3618,7 @@ function decide2(recs, { state, now, positions, hands = /* @__PURE__ */ new Set(
   }
   return acts;
 }
-function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct = 3, heatCap = HEAT, orders = [] }) {
+function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct = 2, heatCap = HEAT, orders = [] }) {
   const calDay = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton" }).format(new Date(ms));
   const side = (p) => p.szi > 0 ? "LONG" : "SHORT";
   const today = calDay(now);
@@ -3983,7 +3984,7 @@ async function main() {
   const hands = trackHands(state, snap.positions, snap.orders, tags, stopFor, !!fills, matched);
   const linkedNow = Object.keys(matched).filter((c) => wasHands.has(c) && !hands.has(c));
   const acts = decide2(recs, { state, now, positions: snap.positions, hands });
-  const fol = followStops(state, snap.positions, rows, mentorsRead, stopFor, { equity: snap.equity, mids: snap.mids });
+  const fol = followStops(state, snap.positions, rows, mentorsRead, stopFor, { equity: snap.equity, mids: snap.mids, budgetPct: COPY_PCT.boost });
   for (const a of fol.acts) if (!acts.some((x) => x.coin === a.coin && x.do !== "note")) acts.push(a);
   const report = [], quiet = [];
   if (mentors && existsSync2("./followers.json")) {
@@ -4113,7 +4114,7 @@ async function main() {
     state.entered ||= {};
     state.peak = Math.max(state.peak || 0, snap.equity);
     const dd = 1 - snap.equity / state.peak, KILL = Number(process.env.KILL_DD || 35) / 100;
-    const riskPct = dd >= KILL ? 1 : 3;
+    const riskPct = dd >= KILL ? 1 : RISK_DEFAULT;
     if (dd >= KILL && !state.killNoted) {
       report.push(`KILL SWITCH: ${Math.round(dd * 100)}% below the peak. Auto-entry now risks 1% until you type "manager reset".`);
       state.killNoted = true;
@@ -4317,7 +4318,7 @@ function ticketAlerts(items, positions, state, now = Date.now()) {
     if (state.ticketed[key] || held.has(MARKETS[x.mkt] || x.mkt)) continue;
     if (x.sys === "D20" && d20Count(positions || [], x.side) >= D20_SAME_DIR) continue;
     state.ticketed[key] = now;
-    out.push({ key, text: x.sys === "BREAK" ? `TICKET: BREAK ${x.mkt} ${x.side}${x.late ? " (confirmed a candle ago)" : ""}. Market order now, stop ${n(x.S)}. Tap to place at 3% risk. Good for about an hour.` : `TICKET: D20 ${x.mkt} ${x.side}. Limit ${n(x.P)}, stop ${n(x.S)}, no target: hold to the 14-day exit. Tap to place at 3% risk.` });
+    out.push({ key, text: x.sys === "BREAK" ? `TICKET: BREAK ${x.mkt} ${x.side}${x.late ? " (confirmed a candle ago)" : ""}. Market order now, stop ${n(x.S)}. Tap to place at ${RISK_DEFAULT}% risk. Good for about an hour.` : `TICKET: D20 ${x.mkt} ${x.side}. Limit ${n(x.P)}, stop ${n(x.S)}, no target: hold to the 14-day exit. Tap to place at ${RISK_DEFAULT}% risk.` });
   }
   for (const k of Object.keys(state.ticketed)) if (now - state.ticketed[k] > 7 * 864e5) delete state.ticketed[k];
   return out;
