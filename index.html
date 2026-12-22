@@ -657,6 +657,12 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
 .chartsheet .far{font:600 11px var(--body)}.chartsheet .far.s{fill:var(--short)}.chartsheet .far.e{fill:var(--ink2)}
 /* candles: gold up, white down (v0.44.1) */
 :root{--c-up:#d4af37;--c-down:#ecebe6}
+/* hold lines (v0.45.0) */
+.holdl{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:14px;background:var(--panel);padding:14px 16px;margin:10px 0}
+.holdl span{display:block;font:600 12px var(--body);color:var(--accent);margin-bottom:4px}
+.holdl b{display:block;font:600 19px/1.35 var(--display);color:var(--ink)}
+.holdl small{display:block;font:400 13px/1.4 var(--body);color:var(--muted);margin-top:8px}
+.holdl .link{padding:10px 0 0;margin:0;text-align:left}
 
 </style>
 </head>
@@ -988,8 +994,61 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return `${Math.round(h2 / 24)} days`;
   }
 
-  // src/wins.js
+  // src/hold.js
+  var D2 = 864e5;
   var PLAN2 = /* @__PURE__ */ new Set(["BREAK", "D20", "COPY"]);
+  var LINES = {
+    red: [
+      // well under water, stop not hit
+      "My stop is my exit. This feeling isn't.",
+      "I chose this risk before I got in. I can sit with it.",
+      "Being down is not the same as being wrong. The stop decides that.",
+      "If it stops out, I followed the plan and I'm okay."
+    ],
+    flat: [
+      // around the entry
+      "Nothing is happening, and nothing is needed from me.",
+      "Waiting is part of the trade.",
+      "I don't have to do something to be doing it right.",
+      "I can close the app. The stop stays on."
+    ],
+    green: [
+      // in profit
+      "I can be up and still do nothing.",
+      "I don't need to grab this. The plan has an exit.",
+      "Wanting to lock it in is normal. I don't have to act on it.",
+      "I'm okay giving some back. That's the cost of staying in."
+    ],
+    run: [
+      // +2R or better
+      "This is the trade I waited for. I let it be big.",
+      "I can hold a winner without knowing where it ends.",
+      "The exit rule will tell me when. It isn't my job to guess the top.",
+      "Some of this may go back. I'm still staying with the plan."
+    ]
+  };
+  var FACT = {
+    D20: { run: "In the six-year test, the top 10% of D20 trades made more than all of the profit.", green: "In the six-year test, every faster D20 exit made less than holding to the rule.", red: "In the six-year test most D20 trades lost a little. The few big ones paid for them.", flat: "In the six-year test the D20 trades that ran were held about four weeks." }
+  };
+  function mood(r) {
+    return r === null || r === void 0 || Number.isNaN(r) ? "flat" : r >= 2 ? "run" : r >= 0.3 ? "green" : r <= -0.3 ? "red" : "flat";
+  }
+  function planHolds({ coin, kind, hasStop, recs }) {
+    const mine = (recs || []).filter((r) => r.coin === coin);
+    if (!PLAN2.has(kind) || !hasStop || !mine.length || mine.some((r) => r.level !== "hold")) return false;
+    return kind !== "COPY" || mine.some((r) => /^Hold while/.test(r.title));
+  }
+  function holdLine({ coin, kind, r, own = "", n = 0, now = Date.now() }) {
+    const m = mood(r), mine = String(own || "").trim().slice(0, 160), list = mine ? [mine, ...LINES[m]] : LINES[m];
+    const seed = mine ? 0 : Math.floor(now / D2) + [...String(coin)].reduce((s, c) => s + c.charCodeAt(0), 0);
+    return { mood: m, text: list[(seed + n) % list.length], fact: (FACT[kind] || {})[m] || null };
+  }
+  function hardest(rows) {
+    return [...rows].sort((a, b2) => Math.abs(b2.r || 0) - Math.abs(a.r || 0))[0] || null;
+  }
+
+  // src/wins.js
+  var PLAN3 = /* @__PURE__ */ new Set(["BREAK", "D20", "COPY"]);
   var DAY2 = 864e5;
   var name3 = (c) => String(c).replace(/^xyz:/, "");
   function winsReport({ trades = [], now = Date.now(), seenAt = 0 }) {
@@ -998,7 +1057,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const mo = dayOf(now).slice(0, 7), prevMo = dayOf(now - 31 * DAY2).slice(0, 7);
     const tally = (m) => {
       const x = closed2.filter((t) => dayOf(t.close).slice(0, 7) === m);
-      return { n: x.length, wins: x.filter((t) => t.net > 0).length, net: x.reduce((s, t) => s + t.net, 0), plan: x.filter((t) => PLAN2.has(t.kind)).length };
+      return { n: x.length, wins: x.filter((t) => t.net > 0).length, net: x.reduce((s, t) => s + t.net, 0), plan: x.filter((t) => PLAN3.has(t.kind)).length };
     };
     const month = tally(mo), prevMonth = tally(prevMo);
     let streak = 0;
@@ -1011,7 +1070,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const top = fresh[0];
     if (top && best && top === best && wins.length > 1) milestone = `Best win yet: ${name3(top.coin)} ${top.side.toLowerCase()}`;
     else if (streak >= 3) milestone = `${streak} wins in a row`;
-    else if (top && PLAN2.has(top.kind) && wins.filter((t) => PLAN2.has(t.kind)).length === 1) milestone = "First win from the system";
+    else if (top && PLAN3.has(top.kind) && wins.filter((t) => PLAN3.has(t.kind)).length === 1) milestone = "First win from the system";
     return { fresh, recent, month, prevMonth, streak, best, planShare: share(month), prevPlanShare: share(prevMonth), milestone };
   }
   function habitLines({ month, prevMonth, planShare, prevPlanShare, handFreeDays = 0, allStopped = false }) {
@@ -2809,7 +2868,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   }
   var SHA256_S = /* @__PURE__ */ new Int32Array(8);
   function sha256Compress(S2, W) {
-    let A = S2[0], B = S2[1], C = S2[2], D4 = S2[3], E = S2[4], F = S2[5], G3 = S2[6], H5 = S2[7];
+    let A = S2[0], B = S2[1], C = S2[2], D5 = S2[3], E = S2[4], F = S2[5], G3 = S2[6], H5 = S2[7];
     let T1 = 0, T2 = 0;
     for (let i = 0; i < 64; i += 2) {
       const j = i & 15;
@@ -2825,8 +2884,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       H5 = G3;
       G3 = F;
       F = E;
-      E = D4 + T1 | 0;
-      D4 = C;
+      E = D5 + T1 | 0;
+      D5 = C;
       C = B;
       B = A;
       A = T1 + T2 | 0;
@@ -2843,8 +2902,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       H5 = G3;
       G3 = F;
       F = E;
-      E = D4 + T1 | 0;
-      D4 = C;
+      E = D5 + T1 | 0;
+      D5 = C;
       C = B;
       B = A;
       A = T1 + T2 | 0;
@@ -2852,7 +2911,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     S2[0] = A + S2[0] | 0;
     S2[1] = B + S2[1] | 0;
     S2[2] = C + S2[2] | 0;
-    S2[3] = D4 + S2[3] | 0;
+    S2[3] = D5 + S2[3] | 0;
     S2[4] = E + S2[4] | 0;
     S2[5] = F + S2[5] | 0;
     S2[6] = G3 + S2[6] | 0;
@@ -3279,7 +3338,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       const free = unified ? usdc - hold : wd2;
       const m = {};
       for (const src of [mids, midsx]) if (ok(src)) for (const [k, v] of Object.entries(src)) m[k] = Number(v);
-      return { equity, free, upnl, positions, orders, mids: m, errors, ordersRead: ok(oo) && (!hasXyz || ok(oox)) };
+      return { equity, free, upnl, positions, orders, mids: m, errors, ordersRead: ok(oo) && (!hasXyz || ok(oox)), posRead: ok(ch) && (!hasXyz || ok(chx)) };
     }
     async portfolio() {
       const A = this.account;
@@ -3467,7 +3526,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   var D20_MKTS = ["ETH", "SOL", "XRP", "DOGE", "BNB", "ADA", "LINK", "LTC", "AAVE", "NEAR", "ZEC", "AVAX", "TAO", "ENA", "WLD", "KPEPE"];
   var D20_NEW_FROM = Date.UTC(2026, 11, 18, 0, 0);
   var CORE20 = /* @__PURE__ */ new Set(["ETH", "SOL"]);
-  var D2 = 864e5;
+  var D3 = 864e5;
   var H4 = 144e5;
   var closed = (a, now) => (a || []).filter((x) => x.T < now).map((x) => ({ t: x.t, T: x.T, o: +x.o, h: +x.h, l: +x.l, c: +x.c }));
   function atr(cd, n, end = cd.length) {
@@ -3567,17 +3626,17 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     };
     if (!sig) return { ...base, kind: "watch" };
     const P2 = sig === "LONG" ? Math.min(close, px2 || close) : Math.max(close, px2 || close), S2 = sig === "LONG" ? P2 - 2 * a : P2 + 2 * a;
-    const live = now < closeAt + D2 && (sig === "LONG" ? !(px2 <= S2) : !(px2 >= S2));
+    const live = now < closeAt + D3 && (sig === "LONG" ? !(px2 <= S2) : !(px2 >= S2));
     const started = CORE20.has(mkt2) || closeAt >= D20_NEW_FROM;
-    return { ...base, side: sig, P: P2, S: S2, kind: !live ? "watch" : !started ? "before" : "ticket", exp: closeAt + D2 };
+    return { ...base, side: sig, P: P2, S: S2, kind: !live ? "watch" : !started ? "before" : "ticket", exp: closeAt + D3 };
   }
   async function liveScan(hl, now = Date.now()) {
     const jobs = [];
     for (const m of BREAK_MKTS) {
-      jobs.push(["b4", m, { type: "candleSnapshot", req: { coin: MARKETS[m], interval: "4h", startTime: now - 20 * D2, endTime: now } }]);
-      jobs.push(["bd", m, { type: "candleSnapshot", req: { coin: MARKETS[m], interval: "1d", startTime: now - 130 * D2, endTime: now } }]);
+      jobs.push(["b4", m, { type: "candleSnapshot", req: { coin: MARKETS[m], interval: "4h", startTime: now - 20 * D3, endTime: now } }]);
+      jobs.push(["bd", m, { type: "candleSnapshot", req: { coin: MARKETS[m], interval: "1d", startTime: now - 130 * D3, endTime: now } }]);
     }
-    for (const m of D20_MKTS) jobs.push(["dd", m, { type: "candleSnapshot", req: { coin: MARKETS[m], interval: "1d", startTime: now - 140 * D2, endTime: now } }]);
+    for (const m of D20_MKTS) jobs.push(["dd", m, { type: "candleSnapshot", req: { coin: MARKETS[m], interval: "1d", startTime: now - 140 * D3, endTime: now } }]);
     const got = {}, errors = [];
     for (let k = 0; k < jobs.length; k += 4) {
       if (k) await new Promise((r) => setTimeout(r, 250));
@@ -4051,7 +4110,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     for (const m of ok) WHO[m.tag] = m.name;
     return true;
   }
-  var D3 = 864e5;
+  var D4 = 864e5;
   var WATCH = [];
   function setWatch(list) {
     const ok = (list || []).filter((m) => m && /^0x[0-9a-fA-F]{40}$/.test(m.addr) && typeof m.name === "string" && m.name.length <= 32).map((m) => ({ name: m.name, addr: m.addr }));
@@ -4165,7 +4224,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
         q({ type: "clearinghouseState", user: m.addr, dex: "xyz" }),
         q({ type: "frontendOpenOrders", user: m.addr }),
         q({ type: "frontendOpenOrders", user: m.addr, dex: "xyz" }),
-        q({ type: "userFillsByTime", user: m.addr, startTime: now - (m.rule && m.rule.lookD || 30) * D3, aggregateByTime: true }),
+        q({ type: "userFillsByTime", user: m.addr, startTime: now - (m.rule && m.rule.lookD || 30) * D4, aggregateByTime: true }),
         m.rule ? q({ type: "spotClearinghouseState", user: m.addr }) : null
       ]);
       if (!ok(ch) && !ok(chx)) {
@@ -4195,7 +4254,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const coins = [...new Set(people.flatMap((p) => (p.positions || []).filter((x) => want(p, x)).map((x) => x.coin)))];
     const c4coins = new Set(people.filter((p) => p.rule && p.rule.atr4).flatMap((p) => (p.positions || []).filter((x) => want(p, x)).map((x) => x.coin)));
     const daily = {}, c4 = {};
-    const jobs = [...coins.map((c) => [c, "1d", 80 * D3, daily]), ...[...c4coins].map((c) => [c, "4h", 6 * D3, c4])];
+    const jobs = [...coins.map((c) => [c, "1d", 80 * D4, daily]), ...[...c4coins].map((c) => [c, "4h", 6 * D4, c4])];
     for (let k = 0; k < jobs.length; k += 4) {
       if (k) await new Promise((r) => setTimeout(r, 250));
       await Promise.all(jobs.slice(k, k + 4).map(async ([c, iv, span, into]) => {
@@ -4279,9 +4338,9 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return { kind: "OFF-PLAN", m: k };
   }
   function d20Cut({ side: side2, entry, openedAt: openedAt2, daily }) {
-    const D4 = 864e5, dir = side2 === "LONG" ? 1 : -1, c = daily || [];
+    const D5 = 864e5, dir = side2 === "LONG" ? 1 : -1, c = daily || [];
     if (!openedAt2 || c.length < 22 || !(entry > 0)) return { cut: null };
-    const sig = Math.floor(openedAt2 / D4) * D4 - D4, before = c.filter((x) => x.t < sig).slice(-20), after = c.filter((x) => x.t > sig);
+    const sig = Math.floor(openedAt2 / D5) * D5 - D5, before = c.filter((x) => x.t < sig).slice(-20), after = c.filter((x) => x.t > sig);
     if (before.length < 20 || !after.length) return { cut: null, held: after.length };
     const level = dir > 0 ? Math.max(...before.map((x) => x.c)) : Math.min(...before.map((x) => x.c)), last = after.at(-1).c, held = after.length;
     if (held <= 3 && (last - level) * dir < 0) return { cut: "failed", held, level };
@@ -5748,7 +5807,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       <div class="mh2"><span>${p.upnl >= 0 ? "+" : "\u2212"}${fmt$(Math.abs(p.upnl))} \xB7 ${st !== null ? `risk ${(risk / s.equity * 100).toFixed(1)}%` : `<b class="bad">no stop</b>`}</span><span class="mflag ${f}">${f === "act" ? "Needs you" : f === "sug" ? "Suggestion" : "On plan"}</span></div>
       ${structRow(p, side2)}</button>`;
     };
-    const body = (p) => `<div class="mbody">${minis(p.coin, p.szi > 0 ? "LONG" : "SHORT", { entry: p.entry, stop: stopFor(p.coin) })}${ladder(p)}${mcall(p, recs)}${trailBlock(p)}${remark(p)}${quickRow(p)}
+    const body = (p) => `<div class="mbody">${minis(p.coin, p.szi > 0 ? "LONG" : "SHORT", { entry: p.entry, stop: stopFor(p.coin) })}${ladder(p)}${mcall(p, recs)}${holdHtml(holdFor(p, recs))}${trailBlock(p)}${remark(p)}${quickRow(p)}
       ${fold("tools-" + p.coin, "More \xB7 trade read, scale in, edit, orders", `${healthBlock(p)}${scaleBlock(p)}
         <div class="acts"><input id="ms-${h(p.coin)}" inputmode="decimal" placeholder="New stop"><button data-act="stop" data-coin="${h(p.coin)}">Move stop</button></div>
         <div class="acts"><input id="tg-${h(p.coin)}" inputmode="decimal" placeholder="Target price"><button data-act="target" data-coin="${h(p.coin)}">Set target</button></div>
@@ -5814,7 +5873,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const r2 = R ? Number(roundPrice(side2 === "LONG" ? p.entry + 2 * R : p.entry - 2 * R, sz2)) : null;
     return `<div class="quicks two">
     <button class="quick" data-quick="be" data-coin="${h(p.coin)}" data-price="${beAt}" ${beDone || under ? "disabled" : ""}>Breakeven<small>${beDone ? "stop already at or past entry" : under ? "not in profit yet" : "stop to " + fmtN(beAt)}</small></button>
-    <button class="quick" data-quick="third" data-coin="${h(p.coin)}" data-price="${r2 ?? ""}" ${r2 ? "" : "disabled"}>Third at +2R<small>${r2 ? "BREAK plan: limit " + fmtN(r2) : "needs a stop past entry"}</small></button></div>`;
+    ${kindOf(p, S.mentors ? S.mentors.rows : [], /* @__PURE__ */ new Set(), S.snap.orders, localDisc(), fillTags()).kind === "D20" ? "" : `<button class="quick" data-quick="third" data-coin="${h(p.coin)}" data-price="${r2 ?? ""}" ${r2 ? "" : "disabled"}>Third at +2R<small>${r2 ? "BREAK plan: limit " + fmtN(r2) : "needs a stop past entry"}</small></button>`}</div>`;
   }
   async function loadSwing(coin, side2) {
     if (SW[coin] && Date.now() - SW[coin].t < 12e4) return;
@@ -5839,6 +5898,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     <label class="check"><input id="s-calm" type="checkbox" ${calm() ? "checked" : ""}> Calm mode: no live dollars on Home, R instead</label>
     <div class="field"><span>Monthly goal from system trades ($)</span><input id="s-goal" inputmode="decimal" value="${h(store.get("goal", 4500))}"></div>
     <h3>Your if-then rules</h3>
+    <div class="field"><span>Your own line for holding (optional)</span><input id="s-hold" maxlength="160" placeholder="What you'd tell yourself when it's hard to hold" value="${h(store.get("holdOwn", ""))}"></div>
     ${RULE_MOMENTS.map(([k, l]) => `<div class="field"><span>${h(l)}</span><input id="s-rule-${k}" maxlength="160" value="${h(myRules()[k] || RULE_DEFAULTS[k])}"></div>`).join("")}
     <button class="primary" type="submit">Save</button>
     <button type="button" class="danger" id="forget">Forget key</button>
@@ -6181,7 +6241,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.44.2";
+  var APP_V = "0.45.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -6193,13 +6253,24 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     d.unshift({ t: Date.now(), coin, rec: rec3, choice, reason: reason || null });
     store.set("decisions", d.slice(0, 300));
   }
+  var kindNow = (p) => kindOf(p, S.mentors ? S.mentors.rows : [], /* @__PURE__ */ new Set(), S.snap.orders, localDisc(), fillTags()).kind;
+  var HOLDN = {};
+  function holdFor(p, recs) {
+    const kind = kindNow(p);
+    if (!planHolds({ coin: p.coin, kind, hasStop: stopFor(p.coin) !== null, recs })) return null;
+    const r = rOf(p);
+    return { coin: p.coin, r, ...holdLine({ coin: p.coin, kind, r, own: store.get("holdOwn", ""), n: HOLDN[p.coin] || 0 }) };
+  }
+  function holdHtml(x) {
+    return x ? `<div class="holdl"><span>Holding ${h(disp(x.coin))}</span><b>${h(x.text)}</b>${x.fact ? `<small>${h(x.fact)}</small>` : ""}<button class="link" data-holdn="${h(x.coin)}">Another one</button></div>` : "";
+  }
   function coachBlock() {
     const recs = coachRecs();
     if (!recs) return "";
     if (!S.snap.positions.length) return `<h3>Coach</h3><div class="card vibe">Flat. Nothing to manage. Clean setups show up on Trade.</div>`;
     const skip = store.get("trailSkip", {}), tr = trailRecs().filter((r) => skip[r.coin] !== r.btn.price);
     const act = [...recs.filter((r) => r.level === "act"), ...tr, ...recs.filter((r) => r.level === "tighten")], hold = recs.filter((r) => r.level === "hold");
-    return `<h3>Coach \xB7 ${act.length ? act.length + " to do" : "all on plan"}</h3>${act.map(recCard).join("") || `<div class="card vibe">Nothing to do. Let them work.</div>`}${fold("holds", `On plan \xB7 ${hold.length} holding`, hold.map(recCard).join(""))}`;
+    return `<h3>Coach \xB7 ${act.length ? act.length + " to do" : "all on plan"}</h3>${act.map(recCard).join("") || (holdHtml(hardest(S.snap.positions.map((p) => holdFor(p, recs)).filter(Boolean))) || `<div class="card vibe">Nothing to do. Let them work.</div>`)}${fold("holds", `On plan \xB7 ${hold.length} holding`, hold.map(recCard).join(""))}`;
   }
   var LEVELS = [["Rookie", 0], ["Hustler", 100], ["Closer", 300], ["Boss", 700], ["Owner", 1500], ["Mogul", 3e3]];
   var G2 = Object.assign({ xp: 0, keys: {}, streak: 0, lastDay: null, days: {}, badges: {}, cleanWeeks: 0 }, store.get("game", {}));
@@ -6687,6 +6758,11 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       if (S.cfg.account) store.set("winsSeen:" + S.cfg.account.toLowerCase(), Date.now());
       render();
     }));
+    document.querySelectorAll("[data-holdn]").forEach((b2) => b2.addEventListener("click", (e) => {
+      e.stopPropagation();
+      HOLDN[b2.dataset.holdn] = (HOLDN[b2.dataset.holdn] || 0) + 1;
+      render();
+    }));
     document.querySelectorAll("[data-away]").forEach((b2) => b2.addEventListener("click", () => {
       if (S.snap && S.cfg.account) store.set("away:" + S.cfg.account.toLowerCase(), { at: Date.now(), stops: stopsOf(S.snap.orders) });
       render();
@@ -7048,7 +7124,8 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
         const pos = S.snap.positions.find((x) => x.coin === coin), k = pos ? kindOf(pos, S.mentors ? S.mentors.rows : [], /* @__PURE__ */ new Set(), S.snap.orders, localDisc(), fillTags()).kind : null;
         const sysWin = pos && ["BREAK", "D20", "COPY"].includes(k) && !b2.dataset.decide && pos.upnl > 0;
         const ex = sysWin ? earlyExit({ trades: myTrades() || [], upnl: pos.upnl }) : null, cost = sysWin ? earlyCost() : null, rule = sysWin ? ruleFor(myRules(), "close") : null;
-        if (!confirmBox(`${rule ? "Your rule: " + rule + " " : ""}${cost ? cost + " " : ""}${ex ? ex + " " : ""}Close ALL of ${disp(coin)} at market and cancel its orders?`)) return;
+        const steady = pos && !rule && !b2.dataset.decide ? holdFor(pos, coachRecs()) : null;
+        if (!confirmBox(`${steady ? steady.text + " The plan still says hold. " : ""}${rule ? "Your rule: " + rule + " " : ""}${cost ? cost + " " : ""}${ex ? ex + " " : ""}Close ALL of ${disp(coin)} at market and cancel its orders?`)) return;
         await runSteps(`close ${disp(coin)}${opts.dryRun ? " (dry)" : ""}`, () => closeAll(S.hl, { coin, snap: S.snap }, opts));
       }
       if (act === "cancel") {
@@ -7076,6 +7153,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
         store.set("calm", $("s-calm").checked);
         const goal = Number($("s-goal").value);
         if (goal > 0) store.set("goal", goal);
+        store.set("holdOwn", $("s-hold").value.trim());
         store.set("rules", Object.fromEntries(RULE_MOMENTS.map(([k]) => [k, $("s-rule-" + k).value.trim() || RULE_DEFAULTS[k]])));
         S.cfg = cfg;
         saveCfg();
