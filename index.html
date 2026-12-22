@@ -3393,7 +3393,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     WLD: "WLD",
     KPEPE: "kPEPE"
   };
-  var RISK_DEFAULT = 3;
+  var RISK_DEFAULT = 2;
   var RISK_CAP = 6.5;
   var HEAT_CAP = 12;
   var LEV_CAP = 10;
@@ -4293,7 +4293,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return { at: now, people: people.map(({ name: name4, tag, error, acct, positions }) => ({ name: name4, tag, error: error || null, acct: acct || null, n: positions ? positions.length : 0 })), rows };
   }
   var copyKey = (r) => `${r.tag}:${r.coin}:${r.side}:${r.openedAt}`;
-  var COPY_PCT = { base: 3, boost: 4, against: 2 };
+  var COPY_PCT = { base: 2, boost: 3, against: 1 };
   var copyRisk = (r, ag) => ag && ag.warn ? COPY_PCT.against : ag && ag.agree || r.rate && r.rate.fade === true ? COPY_PCT.boost : COPY_PCT.base;
 
   // src/coach.js
@@ -4882,6 +4882,11 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     if (Number(store.get("risk", RISK_DEFAULT)) > RISK_DEFAULT) store.set("risk", RISK_DEFAULT);
     store.set("riskMig3", true);
   }
+  if (!store.get("riskMig2", false)) {
+    if (Number(store.get("risk", RISK_DEFAULT)) > RISK_DEFAULT) store.set("risk", RISK_DEFAULT);
+    store.set("riskMig2", true);
+  }
+  var copyCap = () => S.cfg.risk >= RISK_DEFAULT ? Math.max(S.cfg.risk, COPY_PCT.boost) : S.cfg.risk;
   var S = {
     cfg: { key: store.get("key"), account: store.get("account"), net: store.get("net", "mainnet"), risk: store.get("risk", RISK_DEFAULT), dry: store.get("dry", true) },
     hl: null,
@@ -5001,7 +5006,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
           S.ticket = null;
           S.placedNote = `This ticket expired at ${calHM(t.exp)} Calgary. Wait for the next scan.`;
         } else {
-          S.ticket = { kind: t.t, coin: t.coin || MARKETS[t.m], side: t.s, stop: t.stop, price: t.p, exp: t.exp, copy: t.copy || null, target: t.tp || null, riskPct: t.copy ? Math.min(S.cfg.risk, t.risk || 2) : null, ready: t.ready ? { ...t.ready, state: "watch" } : null };
+          S.ticket = { kind: t.t, coin: t.coin || MARKETS[t.m], side: t.s, stop: t.stop, price: t.p, exp: t.exp, copy: t.copy || null, target: t.tp || null, riskPct: t.copy ? Math.min(copyCap(), t.risk || 2) : null, ready: t.ready ? { ...t.ready, state: "watch" } : null };
           if (S.ticket.ready) watchClose();
         }
       }
@@ -5924,7 +5929,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       if (["log", "manage", "status"].includes(route()) && !typing()) render();
     }
   }
-  var BT = { BREAK: "+0.23R a trade over six years (about +1.2% of the account at 5% risk)", D20: "+0.38R a trade, +0.48R with the 2-same-direction cap (about +2 to 2.4% of the account at 5% risk)", COPY: "no tested edge yet", "OFF-PLAN": "no tested edge", DISCRETION: "your read, scored here. To beat the systems it has to clear about +0.3R a trade over 20+ calls", UNTAGGED: "placed outside the app and the server, so no tested system behind them" };
+  var BT = { BREAK: "+0.23R a trade over six years (about +0.5% of the account at 2% risk)", D20: "+0.38R a trade, +0.48R with the 2-same-direction cap (about +0.8 to 1% of the account at 2% risk)", COPY: "no tested edge yet", "OFF-PLAN": "no tested edge", DISCRETION: "your read, scored here. To beat the systems it has to clear about +0.3R a trade over 20+ calls", UNTAGGED: "placed outside the app and the server, so no tested system behind them" };
   async function loadEquity() {
     if (!S.cfg.account || S.eqLoading) return;
     S.eqLoading = true;
@@ -6243,7 +6248,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.46.1";
+  var APP_V = "0.47.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -6510,7 +6515,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const lines = `${tm ? `<div class="timing-line t-${tm.key}">${h(tm.text)}</div>` : ""}
     <div class="row2">His entry ${fmtN(r.entry)} \u2192 now ${r.mid ? fmtN(r.mid) : "?"} \xB7 ${g.withTrend === null ? "trend not read" : g.withTrend ? "with the trend" : "against the trend"} \xB7 ${{ good: "good copy", ok: "fair copy", weak: "weak copy" }[g.grade]}</div>
     <div class="row2">Stop ${fmtN(Number(roundPrice(g.stop, A ? A.szDecimals : 2)))} (${g.ownStop === "4h" ? "2.5\xD7 the 4H range" : g.ownStop ? "2\xD7 the daily range" : "his"}) \xB7 ${r.tp ? `target ${fmtN(Number(roundPrice(r.tp, A ? A.szDecimals : 2)))} (his, ${r.tpR.toFixed(1)}R)` : "out when he closes"}</div>`;
-    const ag = agOf(r), with2 = ag.agree, plan0 = Math.min(S.cfg.risk, copyRisk(r, ag)), side2 = r.side.toLowerCase();
+    const ag = agOf(r), with2 = ag.agree, plan0 = Math.min(copyCap(), copyRisk(r, ag)), side2 = r.side.toLowerCase();
     const ck = copyKey(r), picks = [.../* @__PURE__ */ new Set([1, 2, plan0])].filter((n) => n <= plan0).sort((a, b2) => a - b2), pct2 = picks.includes((S.copyPick || {})[ck]) ? S.copyPick[ck] : plan0;
     const agreeNote = with2 ? `<div class="note good"><div>${h(ag.with.join(", "))} ${ag.with.length > 1 ? "are" : "is"} ${side2} too. Tested stronger, so ${pct2}%.</div></div>` : "";
     const clash = ag.warn ? `<div class="note bad"><div><b>More top traders are against it</b>${h(ag.against.join(", "))} ${ag.against.length > 1 ? "are" : "is"} on the other side. Copies like this lost on average, so ${pct2}% and no auto-copy. Your call.</div></div>` : ag.against.length ? `<div class="note warn"><div>${h(ag.against.join(", "))} ${ag.against.length > 1 ? "are" : "is"} on the other side.</div></div>` : "";
@@ -6575,12 +6580,12 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     }).join("")}</div>` : "";
     const copies = youHold + (live.length ? live.map(copyCard).join("") : `<div class="card quiet">${mt && mt.error ? "Mentors not read." : "No mentor trade worth copying right now. The server pushes you the moment one opens."}</div>`) + weakList + (said.length ? fold("mdec", `Declined \xB7 ${said.length}`, `<div class="group">${said.map((r) => `<div class="row1"><span><b>${h(disp(r.coin))} ${h(r.side)}</b> <span class="row2">${h(r.who)}</span></span><button class="link" data-undecline="${h(copyKey(r))}">Bring back</button></div>`).join("")}</div>`) : "");
     const sec = (cls, k, t, s, n) => `<div class="sec ${cls}"><div class="sec-k">${k}</div><div class="sec-row"><div class="sec-t">${t}</div><div class="sec-n">${n}</div></div><div class="sec-s">${s}</div></div>`;
-    const scanner = sec("sys", "Scanner", "Tested systems", "BREAK and D20 \xB7 your rules \xB7 5% risk", nT ? nT + (nT === 1 ? " ticket" : " tickets") : "Quiet") + sys + (parts && parts.ready ? `<h3>Coming up</h3>${parts.ready}` : "");
+    const scanner = sec("sys", "Scanner", "Tested systems", "BREAK and D20 \xB7 your rules \xB7 2% risk", nT ? nT + (nT === 1 ? " ticket" : " tickets") : "Quiet") + sys + (parts && parts.ready ? `<h3>Coming up</h3>${parts.ready}` : "");
     const audited = S.mentorAudit && S.mentorAudit.at ? ` \xB7 audited ${new Date(S.mentorAudit.at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Edmonton" })}, ${S.mentorAudit.watch} on watch` : " \xB7 audited weekly";
-    const mentors = sec("ment", "Mentors", "Copy trades", "Their trades, your stop \xB7 3% risk, 4% when top traders agree" + audited, live.length ? live.length + " to copy" : "Watching " + (mt && mt.people ? mt.people.length : 0)) + agreeStrip + roster + (coolOffUntil(S.fills) && live.length ? `<div class="note warn"><div>Heads up: you took a loss in the last 24 hours. Cool-off runs until ${h(calTime(new Date(coolOffUntil(S.fills))))} Calgary. Your call.</div></div>` : "") + copies;
+    const mentors = sec("ment", "Mentors", "Copy trades", "Their trades, your stop \xB7 2% risk, 3% when top traders agree" + audited, live.length ? live.length + " to copy" : "Watching " + (mt && mt.people ? mt.people.length : 0)) + agreeStrip + roster + (coolOffUntil(S.fills) && live.length ? `<div class="note warn"><div>Heads up: you took a loss in the last 24 hours. Cool-off runs until ${h(calTime(new Date(coolOffUntil(S.fills))))} Calgary. Your call.</div></div>` : "") + copies;
     const jump = `<div class="sw"><button class="swt sys" data-jump="sec-sys"><span>Scanner</span><b>${nT}</b><small>${nT === 1 ? "ticket" : "tickets"}</small></button><button class="swt ment" data-jump="sec-ment"><span>Mentors</span><b>${live.length}</b><small>${groups.length ? groups.length + " agree" : "to copy"}</small></button></div>`;
     const exits = parts && parts.exits ? `<h3>Exits</h3>${parts.exits}` : "";
-    const how = fold("tradehow", "How this works", `<div class="card thin">Scanner tickets are your BREAK and D20 rules at 5% risk, the only trades here with a tested edge. Mentor copies follow traders whose records we checked. A copy uses his stop when he shows one, otherwise one set from the 4-hour or daily range. Copies risk 3%, or 4% when another mentor or watch-list trader is in the same trade (tested stronger). When more of them are against it, you get a warning, it drops to 2%, and the server won't auto-copy it. Copies close when he closes.</div><h3>How you level up</h3><div class="card thin">XP is for discipline only. System ticket placed +50 \xB7 breakeven, trail or a third off +20 \xB7 copy placed +15 \xB7 a patient pass when nothing's clean +5 \xB7 a day with every stop set +5 and your streak grows. Walking away on a red day +25. No XP for size or for trading more. Dry runs don't count.</div>`);
+    const how = fold("tradehow", "How this works", `<div class="card thin">Scanner tickets are your BREAK and D20 rules at 2% risk, the only trades here with a tested edge. Mentor copies follow traders whose records we checked. A copy uses his stop when he shows one, otherwise one set from the 4-hour or daily range. Copies risk 3%, or 4% when another mentor or watch-list trader is in the same trade (tested stronger). When more of them are against it, you get a warning, it drops to 2%, and the server won't auto-copy it. Copies close when he closes.</div><h3>How you level up</h3><div class="card thin">XP is for discipline only. System ticket placed +50 \xB7 breakeven, trail or a third off +20 \xB7 copy placed +15 \xB7 a patient pass when nothing's clean +5 \xB7 a day with every stop set +5 and your streak grows. Walking away on a red day +25. No XP for size or for trading more. Dry runs don't count.</div>`);
     return { top: `${when}${jump}`, a: `${exits}<div id="sec-sys">${scanner}</div>`, b: `<div id="sec-ment">${mentors}</div>${how}<button class="link more" data-go="scan">See the full scan \u203A</button>`, stack: true };
   }
   function scanWatch(sc) {
