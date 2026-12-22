@@ -3,7 +3,7 @@
 # Same code as the main manager (it follows /opt/manager/manager.mjs, so "manager update" updates both), its own settings,
 # state, timer and Telegram chat. Install once:  curl -fsSL "https://jacobetwotwo-ai.github.io/onetap/bot/manager-gf.sh?v=$(date +%s)" -o /usr/local/bin/manager-gf && chmod +x /usr/local/bin/manager-gf
 #
-#   manager-gf setup       she types her account and API wallet key here (hidden); starts in DRY RUN
+#   manager-gf setup       the server makes her API wallet; she approves its address in Hyperliquid; starts in DRY RUN
 #   manager-gf live | dry  send orders or not
 #   manager-gf auto on|off also enter new system tickets and copies, or manage only
 #   manager-gf now | log | stop | start | reset | status
@@ -11,27 +11,33 @@ D=/opt/manager-gf; U=trade-manager-gf
 cd "$D" 2>/dev/null || { [ "${1:-}" = "setup" ] || { echo "Not set up yet. Run: manager-gf setup"; exit 1; }; }
 case "${1:-}" in
 setup)
-  mkdir -p "$D"; chmod 700 "$D"; cd "$D"
-  echo "Second trade manager setup. Nothing is sent to anyone but Hyperliquid and her Telegram."
-  read -r -p "Her Hyperliquid account address (main wallet, 0x...): " ADDR
-  [[ "$ADDR" =~ ^0x[0-9a-fA-F]{40}$ ]] || { echo "That is not an address. Nothing saved."; exit 1; }
-  read -r -s -p "Her API wallet private key (hidden, paste is fine): " KEY; echo
-  # clean what a paste can carry: bracketed-paste markers, spaces, line ends, quotes, the 0x prefix
-  KEY="${KEY//$'\e[200~'/}"; KEY="${KEY//$'\e[201~'/}"; KEY=$(printf '%s' "$KEY" | tr -d '[:space:]"'"'"); KEY="${KEY#0x}"; KEY="${KEY#0X}"
-  if ! [[ "$KEY" =~ ^[0-9a-fA-F]{64}$ ]]; then
-    N=${#KEY}; KEY=""
-    if [ "$N" -eq 40 ]; then echo "That looks like a wallet address, not the private key. Copy the private key Hyperliquid showed when the API wallet was made (64 characters after 0x). Nothing saved."
-    elif [ "$N" -eq 0 ]; then echo "Nothing came through. Paste the key, then press Enter. Nothing saved."
-    else echo "That was $N characters; a private key is 64 after the 0x. Nothing saved."; fi
-    exit 1
-  fi
+  mkdir -p "$D"; chmod 700 "$D"; cd "$D"; umask 077
+  echo "Second trade manager setup. Nothing to paste: the server makes her API wallet, she approves it in Hyperliquid."
+  if [ -s agent-key ] && [ -s agent-addr ]; then AG=$(cat agent-addr); echo "Using the API wallet made last time."
+  else AG=$(KEY_OUT="$D/agent-key" /usr/bin/node /opt/manager/manager.mjs newkey 2>/dev/null)
+    [[ "$AG" =~ ^0x[0-9a-f]{40}$ ]] || { rm -f agent-key; echo "Could not make the API wallet. Run: manager update, then manager-gf setup again."; exit 1; }
+    echo "$AG" > agent-addr; fi
+  command -v qrencode >/dev/null || apt-get install -y -qq qrencode >/dev/null 2>&1
+  echo
+  echo "On her phone: Hyperliquid > More > API. Name it Trade manager. In the API wallet address box put the address below"
+  echo "(do not tap Generate). Set days valid to MAX, tap Authorize API Wallet and sign."
+  command -v qrencode >/dev/null && qrencode -t ANSIUTF8 -m 1 "$AG"
+  echo; echo "   $AG"; echo
+  echo "Scan the code with her phone camera to copy it, or type it. Waiting for her to authorize (up to 15 minutes)..."
+  ADDR=""
+  for i in $(seq 1 180); do
+    ADDR=$(AG="$AG" /usr/bin/node -e 'fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"userRole",user:process.env.AG})}).then(r=>r.json()).then(j=>console.log(j.role==="agent"&&j.data&&j.data.user||"")).catch(()=>console.log(""))')
+    [[ "$ADDR" =~ ^0x[0-9a-fA-F]{40}$ ]] && break; ADDR=""; sleep 5
+  done
+  [ -n "$ADDR" ] || { echo "Not authorized yet. Nothing lost: run manager-gf setup again once she has, it reuses the same address."; exit 1; }
+  echo "Authorized. Her account is linked."
+  KEY=$(cat agent-key)
   TOKEN=$(grep '^TELEGRAM_TOKEN=' /opt/manager/.env | cut -d= -f2-); MAIN=$(grep '^TELEGRAM_CHAT=' /opt/manager/.env | cut -d= -f2-)
-  echo "Telegram: she opens the Trade Alerts bot, presses Start and sends any message. Press Enter here when she has."; read -r _
   CHAT=$(TOKEN="$TOKEN" MAIN="$MAIN" /usr/bin/node -e 'fetch(`https://api.telegram.org/bot${process.env.TOKEN}/getUpdates`).then(r=>r.json()).then(u=>{const c=(u.result||[]).map(x=>(x.message||{}).chat).filter(c=>c&&c.type==="private"&&String(c.id)!==String(process.env.MAIN));console.log(c.length?String(c[c.length-1].id):"")}).catch(()=>console.log(""))')
-  [ -n "$CHAT" ] || echo "No Telegram chat found yet. Alerts stay off until you run: manager-gf telegram"
+  [ -n "$CHAT" ] || echo "Alerts are off (no Telegram). Turn them on any time with: manager-gf telegram"
   KEY="0x${KEY#0x}"; umask 077
   printf 'HL_ACCOUNT=%s\nHL_AGENT_KEY=%s\nLIVE=0\nAUTO_ENTRY=0\nKILL_DD=35\nTELEGRAM_TOKEN=%s\nTELEGRAM_CHAT=%s\n' "$ADDR" "$KEY" "$TOKEN" "$CHAT" > .env
-  KEY=""; chmod 600 .env
+  KEY=""; rm -f agent-key agent-addr; chmod 600 .env
   ln -sf /opt/manager/manager.mjs "$D/manager.mjs"
   printf '[Unit]\nDescription=Trade manager, second account (reduce-only)\n[Service]\nType=oneshot\nWorkingDirectory=%s\nExecStart=/usr/bin/node %s/manager.mjs\n' "$D" "$D" > /etc/systemd/system/$U.service
   printf '[Unit]\nDescription=Run the second trade manager every minute\n[Timer]\nOnBootSec=2min\nOnUnitActiveSec=1min\n[Install]\nWantedBy=timers.target\n' > /etc/systemd/system/$U.timer
