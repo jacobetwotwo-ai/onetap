@@ -3611,7 +3611,7 @@ function decide2(recs, { state, now, positions, hands = /* @__PURE__ */ new Set(
   }
   return acts;
 }
-function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct = 3, heatCap = HEAT }) {
+function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct = 3, heatCap = HEAT, orders = [] }) {
   const calDay = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton" }).format(new Date(ms));
   const side = (p) => p.szi > 0 ? "LONG" : "SHORT";
   const today = calDay(now);
@@ -3622,6 +3622,10 @@ function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct
     const coin = MARKETS[x.mkt], id = `${x.sys}:${x.mkt}:${x.side}:${x.sys === "BREAK" ? x.bT : x.closeAt}`;
     const skip = (why) => skipped.push({ id, mkt: x.mkt, side: x.side, why });
     if ((state.entered || {})[id]) continue;
+    if (pendingEntry(orders, coin)) {
+      skip("an entry order is already waiting");
+      continue;
+    }
     const h = held.find((p) => p.coin === coin);
     if (h) {
       skip(side(h) === x.side ? "already held" : "conflicts with the open " + side(h).toLowerCase());
@@ -3663,6 +3667,18 @@ function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct
     if (x.sys === "BREAK") state.breakDay = today;
   }
   return { entries: out, skipped };
+}
+function pendingEntry(orders, coin) {
+  return (orders || []).some((o) => o.coin === coin && !o.ro && !o.trig);
+}
+function pendingRisk(orders) {
+  let t = 0;
+  for (const o of orders || []) {
+    if (o.ro || o.trig) continue;
+    const st = (orders || []).find((x) => x.coin === o.coin && x.ro && x.trig && x.tpx);
+    t += st ? Math.abs(o.px - st.tpx) * o.sz : o.px * o.sz;
+  }
+  return t;
 }
 function trackCopies(state, positions, mentorRows, mentorsRead, fillTags = {}) {
   const side = (p) => p.szi > 0 ? "LONG" : "SHORT";
@@ -4033,6 +4049,10 @@ async function main() {
         say("skipped, you already hold this coin");
         continue;
       }
+      if (pendingEntry(snap.orders, coin)) {
+        say("skipped, an entry order on this coin is already waiting");
+        continue;
+      }
       if (isBlackout(new Date(now))) {
         quiet.push(`${label}: waiting, no market orders 8:30 to 9:00 Calgary`);
         continue;
@@ -4045,10 +4065,10 @@ async function main() {
         continue;
       }
       const riskPct = killed ? 1 : d.riskPct, dec = hl.asset(coin).szDecimals, stop = Number(roundPrice(r.rate.stop, dec));
-      const heat = snap.positions.reduce((t, p) => {
+      const heat = (snap.positions.reduce((t, p) => {
         const st = stopFor(p.coin);
         return t + (st === null ? Math.abs(p.pv) : Math.max(0, (p.szi > 0 ? p.entry - st : st - p.entry) * Math.abs(p.szi)));
-      }, 0) / snap.equity * 100;
+      }, 0) + pendingRisk(snap.orders)) / snap.equity * 100;
       if (heat + riskPct > HEAT) {
         say(`skipped, total risk would be ${(heat + riskPct).toFixed(1)}% (cap ${HEAT}%)`, true);
         continue;
@@ -4081,9 +4101,9 @@ async function main() {
       const st = stopFor(p.coin);
       const r = st === null ? Math.abs(p.pv) : Math.max(0, (p.szi > 0 ? p.entry - st : st - p.entry) * Math.abs(p.szi));
       return t + r;
-    }, 0) / snap.equity * 100;
+    }, 0) / snap.equity * 100 + pendingRisk(snap.orders) / snap.equity * 100;
     const before = state.breakDay;
-    const { entries, skipped } = pickEntries({ items: scan.items, positions: snap.positions, openRiskPct, fills, state, now, riskPct });
+    const { entries, skipped } = pickEntries({ items: scan.items, positions: snap.positions, openRiskPct, fills, state, now, riskPct, orders: snap.orders });
     for (const e of entries) {
       try {
         const p = plan(hl, { kind: e.sys === "BREAK" ? "break" : "d20", coin: e.coin, side: e.side, stop: Number(roundPrice(e.stop, hl.asset(e.coin).szDecimals)), price: e.price ? Number(roundPrice(e.price, hl.asset(e.coin).szDecimals)) : null, riskPct, snap });
@@ -4286,6 +4306,8 @@ export {
   followerAlerts,
   nightlySummary,
   openTime,
+  pendingEntry,
+  pendingRisk,
   pickEntries,
   plainError,
   pushKey,
