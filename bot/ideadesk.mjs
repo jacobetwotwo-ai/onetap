@@ -344,31 +344,35 @@ function prep(b) {
       if (w.length > 260) s -= w.shift();
     }
   }
-  const at = [];
-  let tr = 0;
-  const T = [];
-  f.forEach((x, i) => {
-    const v = i ? Math.max(x.h - x.l, Math.abs(x.h - f[i - 1].c), Math.abs(x.l - f[i - 1].c)) : 0;
-    T.push(v);
-    tr += v;
-    if (i >= 14) tr -= T[i - 14];
-    at.push(tr / 14);
-  });
   X.zone = [];
-  for (let k = 2; k < f.length; k++) {
-    if (f[k].l > f[k - 2].h) X.zone.push({ d: 1, k, L: [f[k].l], F: f[k - 2].h, ty: "gap" });
-    if (f[k].h < f[k - 2].l) X.zone.push({ d: -1, k, L: [f[k].h], F: f[k - 2].l, ty: "gap" });
-    for (const d of [1, -1]) {
-      if ((f[k].c - f[k].o) * d < at[k] * 0.7 || k < 15) continue;
-      let o = -1;
-      for (let y = k - 1; y >= k - 3; y--) if ((f[y].c - f[y].o) * d < 0) {
-        o = y;
-        break;
-      }
-      if (o < 0) continue;
-      const N = d > 0 ? f[o].h : f[o].l, G = d > 0 ? f[o].l : f[o].h;
-      if ((f[k].c - N) * d > 0) X.zone.push({ d, k, L: [N, (N + G) / 2], F: G, ty: "block" });
+  for (let k = 2; k < f.length; k++) for (const d of [1, -1]) {
+    if (d > 0 ? f[k].l > f[k - 2].h : f[k].h < f[k - 2].l) {
+      const n = d > 0 ? f[k].l : f[k].h, F0 = d > 0 ? f[k - 2].h : f[k - 2].l;
+      X.zone.push({ d, k, L: [n, (n + F0) / 2], F: F0 });
     }
+    for (let j = k - 1; j >= Math.max(1, k - 5); j--) {
+      if ((f[j].c - f[j].o) * d >= 0) continue;
+      const N = d > 0 ? f[j].h : f[j].l, G = d > 0 ? f[j].l : f[j].h;
+      if ((f[k].c - N) * d > 0 && !f.slice(j + 1, k).some((x) => (x.c - N) * d > 0)) X.zone.push({ d, k, L: [N, (N + G) / 2], F: G });
+      break;
+    }
+  }
+  X.gap = [];
+  const q = X.q;
+  for (let k = 2; k < q.length; k++) for (const d of [1, -1]) if (d > 0 ? q[k].l > q[k - 2].h : q[k].h < q[k - 2].l) {
+    const n = d > 0 ? q[k].l : q[k].h;
+    let x = Infinity;
+    for (let i = k + 1; i < Math.min(q.length, k + 97); i++) if (d > 0 ? q[i].l < n : q[i].h > n) {
+      x = i;
+      break;
+    }
+    X.gap.push({ k, d, n, x });
+  }
+  X.e4 = [];
+  let e = f.length ? f[0].c : 0;
+  for (const x of f) {
+    e += (x.c - e) * 2 / 21;
+    X.e4.push(e);
   }
   return X;
 }
@@ -387,6 +391,29 @@ function walk(X, fi, d, e, R, T, end, lim) {
   return b[z] >= end - 5 ? { g: (b[z + 4] - e) * d / R, k: X.n - 1, x: "time" } : { open: true, k: X.n - 1, g: (b[z + 4] - e) * d / R };
 }
 var dayEnd = (t) => F((t - 1080) / DAY) * DAY + 1080 + 1375;
+function skipWhy(X, i, d, e, R, p4) {
+  const { q, f, e4 } = X, a = X.A[i], day = F((q[i].t - 1080) / DAY) * DAY + 1080, why = [], n = p4 - 1;
+  let g0 = Infinity;
+  for (let m = X.gap.length - 1; m >= 0; m--) {
+    const g = X.gap[m];
+    if (g.k > i) continue;
+    if (g.k <= i - 96) break;
+    const s = (g.n - e) * d;
+    if (g.d === -d && g.x > i && s > 0) g0 = Math.min(g0, s);
+  }
+  if (!(g0 >= R && g0 <= 2.5 * a)) why.push("no gap to aim at");
+  const r = (u, v) => {
+    let h = -Infinity, l = Infinity;
+    for (let j = i; j >= 0 && q[j].t >= day + u; j--) if (q[j].t < day + v) {
+      h = Math.max(h, q[j].h);
+      l = Math.min(l, q[j].l);
+    }
+    return [h, l];
+  }, A = r(0, 480), P = r(480, 930);
+  if (P[0] > A[0] && P[1] < A[1]) why.push("both sides of Asia already run");
+  if (!(n >= 6 && (f[n].c - e4[n]) * d > 0 && (e4[n] - e4[n - 6]) * d > 0)) why.push("against the 4H trend");
+  return why;
+}
 function koTrades(X, { skip = true } = {}) {
   const { b, q, f } = X, out = [];
   let p4 = 0, zi = 0, act = [], busy = -1;
@@ -398,31 +425,22 @@ function koTrades(X, { skip = true } = {}) {
       p4++;
     }
     const Q = q[i], tc = Q.t + 15, td = tod(tc), a = X.A[i], rg = Q.h - Q.l;
-    if (td < NQW.w0 || td > NQW.w1 || a <= 0 || Q.a <= busy || rg < 0.15 * a) continue;
+    if (td < NQW.w0 || td > NQW.w1 || a <= 0 || rg < 0.15 * a) continue;
     for (const d of [1, -1]) {
       const bd = d > 0 ? Math.min(Q.o, Q.c) : Math.max(Q.o, Q.c), op = d > 0 ? Q.h - Math.max(Q.o, Q.c) : Math.min(Q.o, Q.c) - Q.l, wt = d > 0 ? Q.l : Q.h;
       if (Math.abs(bd - wt) < rg * 0.4 || op > rg * NQW.oneSided) continue;
-      const lv = act.filter((z) => z.d === d).flatMap((z) => z.L), hit = lv.find((L) => (wt - L) * d < 0 && (bd - L) * d > 0);
+      const hit = act.filter((z) => z.d === d).flatMap((z) => z.L).find((L) => (wt - L) * d < 0 && (Q.c - L) * d > 0);
       if (hit === void 0) continue;
-      const e = (wt + bd) / 2, R = NQW.stopPts, tg = e + d * NQW.T * R, end = dayEnd(tc), lim = Math.min(tc + NQW.life, end - 15);
-      if (skip) {
-        if (act.some((z) => z.d === -d && z.L.some((L) => (L - e) * d > 0 && (L - tg) * d < 0))) continue;
-        if (new Set(lv.filter((L) => Math.abs(L - hit) <= 0.75 * a)).size > 2) continue;
+      const e = (wt + bd) / 2, R = NQW.stopPts, end = dayEnd(tc), lim = Math.min(tc + NQW.life, end - 15), why = skipWhy(X, i, d, e, R, p4);
+      if (skip && why.length) continue;
+      let fi = -1;
+      for (let k = Q.z + 1; k < X.n && b[k * 5] < lim; k++) if (d > 0 ? b[k * 5 + 3] < e : b[k * 5 + 2] > e) {
+        fi = k;
+        break;
       }
-      let fi = -1, near = false;
-      for (let k = Q.z + 1; k < X.n && b[k * 5] < lim; k++) {
-        const z = k * 5;
-        if (d > 0 ? b[z + 3] < e : b[z + 2] > e) {
-          fi = k;
-          break;
-        }
-        if (d > 0 ? b[z + 2] >= (skip ? e + d * 4 * R : tg) && near : b[z + 3] <= (skip ? e + d * 4 * R : tg) && near) break;
-        if (d > 0 ? b[z + 2] >= tg : b[z + 3] <= tg) break;
-        if (Math.abs((d > 0 ? b[z + 3] : b[z + 2]) - e) <= 5) near = true;
-      }
-      if (fi < 0) continue;
+      if (fi < 0 || fi <= busy) continue;
       const r = walk(X, fi, d, e, R, NQW.T, end, true);
-      out.push({ t: b[fi * 5], d, e, R, level: hit, g: r.g, x: r.x || null, open: !!r.open });
+      out.push({ t: b[fi * 5], d, e, R, level: hit, g: r.g, x: r.x || null, open: !!r.open, why });
       busy = r.k;
       break;
     }
@@ -493,7 +511,7 @@ var WATCH = { start: Date.UTC(2026, 11, 23, 15, 45), end: Date.UTC(2026, 11, 31,
 var sgn = (v) => (v >= 0 ? "+" : "\u2212") + Math.abs(v).toFixed(2) + "R";
 var num = (v) => Math.round(v).toLocaleString("en-US");
 function watchRows(X, startMin) {
-  const calm = new Set(koTrades(X).map((x) => x.t)), pick = (v) => (x) => ({ v, t: x.t, d: x.d, e: +x.e.toFixed(1), R: +x.R.toFixed(1), g: +x.g.toFixed(2), x: x.x, ...v === "KO" && !calm.has(x.t) ? { skip: 1 } : {}, ...v === "OLD" && x.k >= 0.6 && x.k < 1 ? { mid: 1 } : {} });
+  const pick = (v) => (x) => ({ v, t: x.t, d: x.d, e: +x.e.toFixed(1), R: +x.R.toFixed(1), g: +x.g.toFixed(2), x: x.x, ...v === "KO" && x.why.length ? { skip: x.why.join(", ") } : {}, ...v === "OLD" && x.k >= 0.6 && x.k < 1 ? { mid: 1 } : {} });
   const ok = (x) => x.t >= startMin && !x.open;
   return [...koTrades(X, { skip: false }).filter(ok).map(pick("KO")), ...oldLevelTrades(X).trades.filter(ok).map(pick("OLD"))];
 }
@@ -506,12 +524,12 @@ function watchReport({ rows: rows2, levels = [], price = null, now, done = false
   const over = now >= WATCH.end, hl = (x) => x.g - (WATCH.hlFee * x.e + 1) / x.R, nq2 = (x) => x.g - NQW.costPts / x.R, avg = (a, f) => a.length ? sgn(a.reduce((s, x) => s + f(x), 0) / a.length) : "-";
   const A = rows2.filter((x) => x.v === "KO"), B = rows2.filter((x) => x.v === "OLD"), name = { KO: "Rich Ko rules", OLD: "Old 4H levels" };
   const lines = ["### NASDAQ watch", `Paper only, no money. New York mornings through Dec 31, on Hyperliquid's NASDAQ prices. ${over ? "Finished." : "Running."}`, "", "| Setup | Trades | Hit 6R | Avg at futures cost | Avg at Hyperliquid cost |", "|---|---|---|---|---|"];
-  for (const [k, a] of [[name.KO, A], [name.OLD, B], ["Old 4H levels, medium stop only", B.filter((x) => x.mid)]]) lines.push(`| ${k} | ${a.length} | ${a.filter((x) => x.x === "target").length} | ${avg(a, nq2)} | ${avg(a, hl)} |`);
+  for (const [k, a] of [[name.KO, A], ["Rich Ko rules with his skips", A.filter((x) => !x.skip)], [name.OLD, B], ["Old 4H levels, medium stop only", B.filter((x) => x.mid)]]) lines.push(`| ${k} | ${a.length} | ${a.filter((x) => x.x === "target").length} | ${avg(a, nq2)} | ${avg(a, hl)} |`);
   if (rows2.length) {
     lines.push("");
     for (const x of rows2) {
       const w = new Date(x.t * 6e4).toISOString();
-      lines.push(`- ${w.slice(5, 10)} ${w.slice(11, 16)} New York: ${name[x.v]} ${x.d > 0 ? "long" : "short"} at ${num(x.e)}, stop ${x.R} points, ${x.x === "target" ? "hit 6R" : x.x === "stop" ? "stopped" : "closed at day end"}, ${sgn(nq2(x))}.${x.skip ? " His skip rules would have passed on it." : ""}${x.mid ? " Medium stop." : ""}`);
+      lines.push(`- ${w.slice(5, 10)} ${w.slice(11, 16)} New York: ${name[x.v]} ${x.d > 0 ? "long" : "short"} at ${num(x.e)}, stop ${x.R} points, ${x.x === "target" ? "hit 6R" : x.x === "stop" ? "stopped" : "closed at day end"}, ${sgn(nq2(x))}.${x.skip ? ` His skips say no: ${x.skip}.` : ""}${x.mid ? " Medium stop." : ""}`);
     }
   }
   const lv = levels.filter((x) => x.age >= NQW.age - 3 && price && Math.abs(x.L / price - 1) < 0.04).sort((a, b) => b.L - a.L);
