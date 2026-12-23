@@ -30,6 +30,14 @@
    "swing": true,
    "fails": 0,
    "since": 1797636734909
+  },
+  {
+   "name": "Steady Bull",
+   "tag": "TEB0",
+   "addr": "0xeb0f432beecf10dcc828fc1e36a3386caf634637",
+   "swing": true,
+   "fails": 0,
+   "since": 1797985990121
   }
  ],
  "watch": [
@@ -74,11 +82,6 @@
    "name": "Hardware Bull"
   },
   {
-   "addr": "0xeb0f432beecf10dcc828fc1e36a3386caf634637",
-   "name": "Steady Bull",
-   "passes": 1
-  },
-  {
    "addr": "0x2888be6982957103ea88ac10f4179df0a294e877",
    "name": "Swing Bull",
    "passes": 1
@@ -102,6 +105,15 @@
   {
    "at": "2026-12-20T19:19:53.005Z",
    "note": "JadeCap moved to watch-only at Jacob's request (copies +0.10R over 50, account under $50K); worldof100x kept"
+  },
+  {
+   "t": 1797986007183,
+   "changes": [
+    {
+     "in": "Steady Bull",
+     "why": "added by Jacob after the Dec 22 scout (26 copies at +0.71R, and +0.28R over 19 in the months before)"
+    }
+   ]
   }
  ]
 }
