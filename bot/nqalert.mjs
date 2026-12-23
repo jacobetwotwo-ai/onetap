@@ -138,24 +138,37 @@ Vest NAS100-PERP is at ${n0(price)}
 ${past.map((x) => `Already past ${n0(x.L)}: ${x.d < 0 ? "SHORT" : "LONG"} if it closes back ${x.d < 0 ? "below" : "above"}
 `).join("")}${[...up.sort((x, y) => y.L - x.L), ...dn.sort((x, y) => y.L - x.L)].map(line).join("\n")}
 
-Don't put orders at these. Wait for price to go past a level and close back on a 15-minute candle, ${T(NQA.w0)} to ${T(NQA.w1)}. I'll text you the entry, stop, target and size when it happens.` };
+Don't put orders at these. Wait for price to go past a level and close back on a 15-minute candle, ${T(NQA.w0)} to ${T(NQA.w1)}. I'll text you when price reaches a level, then again with the entry if it sets up.` };
 }
-var headsUp = (x, now, diff = 60) => `Get ready: NASDAQ ${x.d < 0 ? "went above" : "went below"} ${n0(x.L)}
-Possible ${x.d < 0 ? "SHORT" : "LONG"} if a 15-minute candle closes back ${x.d < 0 ? "below" : "above"} it. Next close is ${clock((F(now / 15) + 1) * 15, diff)}. No entry yet.`;
+var headsUp = (x, now, diff = 60) => {
+  const sh = x.d < 0, L = n0(x.L);
+  return `PRICE IS AT YOUR LEVEL: NASDAQ went ${sh ? "above" : "below"} ${L}
+Possible ${sh ? "SHORT" : "LONG"}. Don't enter yet.
+
+1. Open NAS100-PERP on Vest. Pick ${sh ? "Short" : "Long"} and Market, but don't press it.
+2. Wait for the 15-minute candle to close at ${clock((F(now / 15) + 1) * 15, diff)}.
+3. If it closes back ${sh ? "below" : "above"} ${L}, I'll text you the size, stop and target within a minute. Then you enter.
+4. If it doesn't, stay out. I'll keep checking every 15 minutes.
+
+No entry text from me means no trade.`;
+};
+var standDown = (x) => `Stand down: no trade at ${n0(x.L)}
+Price didn't come back in time, so that level is done. Clear the order on Vest if you had one ready. I'll text you if another level comes into play.`;
 function signalText(s, k, now, diff = 60) {
   if (k.grade === "PASS") return `NASDAQ: skip this one
 Price closed back past ${n0(s.level)}, but ${k.why === "stop too tight" ? `the stop would only be ${n0(k.R)} points. Tight stops lost money in the long test.` : "it already ran past the stop."}
 That's it for today.`;
+  const sh = s.d < 0;
   return `${k.side} NASDAQ now on Vest (grade ${k.grade})
+Get in by ${clock(now + NQA.late, diff)} or skip it.
 
-Market: NAS100-PERP
-Size: ${k.units} (risks about $${k.risk})
-Entry: market, near ${n0(k.entry)}
-Stop: ${n0(k.stop)}
-Target: limit at ${n0(k.target)} (6 times the risk)
+1. ${sh ? "Short" : "Long"} NAS100-PERP at market, size ${k.units}. Price is near ${n0(k.entry)}. This risks about $${k.risk}.
+2. Set the stop at ${n0(k.stop)}.
+3. Set take profit as a limit at ${n0(k.target)}. If you filled at a different price, put it ${n0(NQA.T * k.R)} points ${sh ? "below" : "above"} your fill.
+4. Check that both orders show on the position.
+5. Leave it alone. Don't move the stop or add. I'll text you at ${clock(NQA.flat, diff)} if it needs closing.
 
-Get in by ${clock(now + NQA.late, diff)} or skip it. If you fill at a different price, keep the stop and set the target ${n0(NQA.T * k.R)} points away.
-Most of these don't reach the target, so losing runs are normal. Don't move the stop. One trade today, then done.`;
+Most of these don't reach the target, so a loss is normal. One trade today, then done.`;
 }
 function outcome(tr, bars) {
   for (const [t, , h, l] of bars) {
@@ -189,7 +202,7 @@ var live = {
 async function pass({ now, state, feed, send, note = () => {
 }, test = false, pause = wait }) {
   const t = nyMin(now), day2 = F2(t / DAY3), m = t - day2 * DAY3, dow = new Date(t * 6e4).getUTCDay(), date = new Date(t * 6e4).toISOString().slice(0, 10), diff = t - (F2(now / 6e4) - 360);
-  if (state.day !== day2) Object.assign(state, { day: day2, plan: null, heads: [], sig: 0, noon: 0, flat: 0, bad: 0 });
+  if (state.day !== day2) Object.assign(state, { day: day2, plan: null, heads: [], down: [], sig: 0, noon: 0, flat: 0, bad: 0 });
   if (!test && (dow === 0 || dow === 6)) return "weekend";
   const shut = SHUT[date] || EARLY[date];
   const flatTime = state.trade && state.trade.day === day2 && !state.flat && m >= NQA.flat, planTime = !state.plan && m >= NQA.plan && m < NQA.w0 + 60, watch = !shut && state.plan && !state.sig && m >= NQA.plan && m <= NQA.w1 + NQA.late;
@@ -200,8 +213,8 @@ async function pass({ now, state, feed, send, note = () => {
     return "plan";
   }
   const read = async () => {
-    const [h, q] = await Promise.all([feed.bars("1h"), feed.bars("15m")]), ny = (x) => [nyMin(x[0]), ...x.slice(1)], closed = (a2, w) => a2.filter((x) => x[0] + w * 6e4 <= now).map(ny).filter((x) => inSession(x[0]));
-    return { h1: closed(h, 60), m15: closed(q, 15), form: q.filter((x) => x[0] + 9e5 > now).map(ny)[0] || null };
+    const [h2, q] = await Promise.all([feed.bars("1h"), feed.bars("15m")]), ny = (x) => [nyMin(x[0]), ...x.slice(1)], closed = (a2, w) => a2.filter((x) => x[0] + w * 6e4 <= now).map(ny).filter((x) => inSession(x[0]));
+    return { h1: closed(h2, 60), m15: closed(q, 15), form: q.filter((x) => x[0] + 9e5 > now).map(ny)[0] || null };
   };
   let d, price;
   try {
@@ -249,6 +262,7 @@ The rule is flat by the end of the day. It's at ${Math.round(price).toLocaleStri
     const p = morning({ levels: X.levels, swept: X.swept, price, a, now: t, diff });
     if (test) {
       await send("TEST, not a trade\n" + p.text);
+      if (p.levels[0]) await send("TEST of the level text, price is NOT there now\n" + headsUp(p.levels[0], t, diff));
       return "test";
     }
     state.plan = p.kind;
@@ -278,13 +292,20 @@ The rule is flat by the end of the day. It's at ${Math.round(price).toLocaleStri
     }
     return "window closed";
   }
-  if (d.form && state.heads.length < 2) {
-    const [, , h, l] = d.form, hit = [...X.levels.filter((x) => x.d > 0 ? l < x.L : h > x.L), ...X.swept].find((x) => x.age >= NQA.age && x.age <= NQA.maxAge && !state.heads.includes(Math.round(x.L)));
-    if (hit) {
-      state.heads.push(Math.round(hit.L));
-      await send(headsUp(hit, t, diff));
-      return "heads up";
+  const alive = (L) => [...X.levels, ...X.swept].some((x) => Math.round(x.L) === L), gone = state.heads.filter((L) => !alive(L) && !(state.down ||= []).includes(L));
+  if (gone.length) {
+    state.down.push(...gone);
+    if (!state.heads.some(alive)) {
+      await send(standDown({ L: gone[gone.length - 1] }));
+      return "stand down";
     }
+  }
+  const [, , h, l] = d.form || [0, 0, -Infinity, Infinity], hit = [...X.levels.filter((x) => x.d > 0 ? l < x.L : h > x.L), ...X.swept].filter((x) => x.age >= NQA.age && x.age <= NQA.maxAge && !state.heads.includes(Math.round(x.L))).sort((x, y) => Math.abs(x.L - price) - Math.abs(y.L - price));
+  if (hit.length) {
+    const w = hit.filter((x) => x.d === hit[0].d).sort((x, y) => x.d > 0 ? x.L - y.L : y.L - x.L);
+    state.heads.push(...w.map((x) => Math.round(x.L)));
+    await send(headsUp(w[0], t, diff));
+    return "heads up";
   }
   return "watching";
 }
