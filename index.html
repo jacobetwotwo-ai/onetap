@@ -3523,6 +3523,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
 
   // src/scan.js
   var BREAK_MKTS = ["BTC", "GOLD"];
+  var PAUSED = { GOLD: "gold is paused: the 0.09% fee eats its edge" };
   var D20_MKTS = ["ETH", "SOL", "XRP", "DOGE", "BNB", "ADA", "LINK", "LTC", "AAVE", "NEAR", "ZEC", "AVAX", "TAO", "ENA", "WLD", "KPEPE"];
   var D20_NEW_FROM = Date.UTC(2026, 11, 18, 0, 0);
   var CORE20 = /* @__PURE__ */ new Set(["ETH", "SOL"]);
@@ -3664,7 +3665,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     for (const m of BREAK_MKTS) if (got["b4" + m] && got["bd" + m]) items.push(...scanBreak(m, got["b4" + m], got["bd" + m], mark(m), now));
     for (const m of D20_MKTS) if (got["dd" + m]) items.push(scanD20(m, got["dd" + m], mark(m), now));
     const last4 = got.b4BTC && got.b4BTC.length ? got.b4BTC[got.b4BTC.length - 1].T + 1 : null;
-    return { at: now, last4, items, errors };
+    return { at: now, last4, items: items.map((x) => PAUSED[x.mkt] && ["ticket", "ready", "watch"].includes(x.kind) ? { ...x, kind: "skip", why: PAUSED[x.mkt] } : x), errors };
   }
 
   // src/trail.js
@@ -6248,7 +6249,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.47.0";
+  var APP_V = "0.47.1";
   var OV = {};
   function hashStr(x) {
     let v = 0;

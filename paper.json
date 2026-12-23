@@ -1,0 +1,22 @@
+{
+ "note": "Scalper paper test. Paper only, nothing is traded from this list.",
+ "start": 1797991800000,
+ "end": 1799201400000,
+ "traders": [
+  {
+   "name": "BTC Scalper",
+   "addr": "0x2db6cbe4fdca5bdd964dbffe75b9e34d784f45c3",
+   "eq": 343058
+  },
+  {
+   "name": "Mixed Scalper",
+   "addr": "0xdd0c5de50d72e5eaa96816e920e41ce89c4b8888",
+   "eq": 312584
+  },
+  {
+   "name": "Index Scalper",
+   "addr": "0xc4f11b15b48f8ef5cde1e44a926eb14a22d4cc0b",
+   "eq": 103098
+  }
+ ]
+}
