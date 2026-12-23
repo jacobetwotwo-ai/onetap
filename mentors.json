@@ -72,6 +72,21 @@
    "addr": "0x4272d677491186372f275d0bdd103ec1fc5aa088",
    "passes": 0,
    "name": "Hardware Bull"
+  },
+  {
+   "addr": "0xeb0f432beecf10dcc828fc1e36a3386caf634637",
+   "name": "Steady Bull",
+   "passes": 1
+  },
+  {
+   "addr": "0x2888be6982957103ea88ac10f4179df0a294e877",
+   "name": "Swing Bull",
+   "passes": 1
+  },
+  {
+   "addr": "0x1e5cfdb85df658a344b837344ea661bdd4c41692",
+   "name": "Tech Bull",
+   "passes": 0
   }
  ],
  "log": [
