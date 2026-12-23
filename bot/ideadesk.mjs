@@ -300,6 +300,228 @@ function paperReport({ cfg, res, now, done = null }) {
   return { lines, msg: null, flag: `The scalper paper test is done. ${text}${v.some((x) => x.pass) ? " The plan was to start whoever passed at 0.5% a trade. Your call." : " None earned real money."}`, final: { d: new Date(now).toISOString().slice(0, 10), text } };
 }
 
+// src/nqwatch.js
+var DAY = 1440;
+var F = Math.floor;
+var tod = (t) => (t % DAY + DAY) % DAY;
+var NQW = { stopPts: 10, T: 6, oneSided: 0.2, w0: 585, w1: 690, life: 120, costPts: 1, age: 7, soup0: 480, soup1: 720 };
+var fmtNY = null;
+function nyMin(ms) {
+  fmtNY ||= new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" });
+  const p = {};
+  for (const x of fmtNY.formatToParts(ms)) p[x.type] = +x.value;
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) / 6e4;
+}
+var inSession = (e) => {
+  const d = new Date(e * 6e4).getUTCDay(), h = tod(e);
+  return !(d === 6 || d === 5 && h >= 1020 || d === 0 && h < 1080 || h >= 1020 && h < 1080);
+};
+var agg = (b, ms, off) => {
+  const r = [];
+  let p = null;
+  for (let i = 0; i < b.length / 5; i++) {
+    const z = i * 5, t = F((b[z] - off) / ms) * ms + off;
+    if (!p || p.t !== t) r.push(p = { t, o: b[z + 1], h: b[z + 2], l: b[z + 3], c: b[z + 4], a: i, z: i });
+    else {
+      p.h = Math.max(p.h, b[z + 2]);
+      p.l = Math.min(p.l, b[z + 3]);
+      p.c = b[z + 4];
+      p.z = i;
+    }
+  }
+  return r;
+};
+function prep(b) {
+  const X = { b, n: b.length / 5, q: agg(b, 15, 0), f: agg(b, 240, 120) }, f = X.f;
+  X.A = [];
+  let w = [], s = 0;
+  for (const x of X.q) {
+    X.A.push(w.length >= 260 ? s / 260 : 0);
+    const t = tod(x.t);
+    if (t >= 570 && t < 960) {
+      w.push(x.h - x.l);
+      s += x.h - x.l;
+      if (w.length > 260) s -= w.shift();
+    }
+  }
+  const at = [];
+  let tr = 0;
+  const T = [];
+  f.forEach((x, i) => {
+    const v = i ? Math.max(x.h - x.l, Math.abs(x.h - f[i - 1].c), Math.abs(x.l - f[i - 1].c)) : 0;
+    T.push(v);
+    tr += v;
+    if (i >= 14) tr -= T[i - 14];
+    at.push(tr / 14);
+  });
+  X.zone = [];
+  for (let k = 2; k < f.length; k++) {
+    if (f[k].l > f[k - 2].h) X.zone.push({ d: 1, k, L: [f[k].l], F: f[k - 2].h, ty: "gap" });
+    if (f[k].h < f[k - 2].l) X.zone.push({ d: -1, k, L: [f[k].h], F: f[k - 2].l, ty: "gap" });
+    for (const d of [1, -1]) {
+      if ((f[k].c - f[k].o) * d < at[k] * 0.7 || k < 15) continue;
+      let o = -1;
+      for (let y = k - 1; y >= k - 3; y--) if ((f[y].c - f[y].o) * d < 0) {
+        o = y;
+        break;
+      }
+      if (o < 0) continue;
+      const N = d > 0 ? f[o].h : f[o].l, G = d > 0 ? f[o].l : f[o].h;
+      if ((f[k].c - N) * d > 0) X.zone.push({ d, k, L: [N, (N + G) / 2], F: G, ty: "block" });
+    }
+  }
+  return X;
+}
+function walk(X, fi, d, e, R, T, end, lim) {
+  const b = X.b, sp = e - d * R, tp = e + d * T * R;
+  for (let k = fi; k < X.n; k++) {
+    const z2 = k * 5;
+    if (b[z2] >= end) return { g: (b[z2 + 1] - e) * d / R, k, x: "time" };
+    if (d > 0 ? b[z2 + 3] <= sp : b[z2 + 2] >= sp) {
+      const x = k === fi ? sp : d > 0 ? Math.min(sp, b[z2 + 1]) : Math.max(sp, b[z2 + 1]);
+      return { g: (x - e) * d / R, k, x: "stop" };
+    }
+    if (!(lim && k === fi) && (d > 0 ? b[z2 + 2] > tp : b[z2 + 3] < tp)) return { g: T, k, x: "target" };
+  }
+  const z = (X.n - 1) * 5;
+  return b[z] >= end - 5 ? { g: (b[z + 4] - e) * d / R, k: X.n - 1, x: "time" } : { open: true, k: X.n - 1, g: (b[z + 4] - e) * d / R };
+}
+var dayEnd = (t) => F((t - 1080) / DAY) * DAY + 1080 + 1375;
+function koTrades(X, { skip = true } = {}) {
+  const { b, q, f } = X, out = [];
+  let p4 = 0, zi = 0, act = [], busy = -1;
+  for (let i = 0; i < q.length - 1; i++) {
+    while (p4 < f.length && f[p4].z < q[i].a) {
+      while (zi < X.zone.length && X.zone[zi].k <= p4) act.push(X.zone[zi++]);
+      const c = f[p4].c, P = p4;
+      act = act.filter((z) => z.k > P - 30 && !(z.k < P && (c - z.F) * z.d < 0));
+      p4++;
+    }
+    const Q = q[i], tc = Q.t + 15, td = tod(tc), a = X.A[i], rg = Q.h - Q.l;
+    if (td < NQW.w0 || td > NQW.w1 || a <= 0 || Q.a <= busy || rg < 0.15 * a) continue;
+    for (const d of [1, -1]) {
+      const bd = d > 0 ? Math.min(Q.o, Q.c) : Math.max(Q.o, Q.c), op = d > 0 ? Q.h - Math.max(Q.o, Q.c) : Math.min(Q.o, Q.c) - Q.l, wt = d > 0 ? Q.l : Q.h;
+      if (Math.abs(bd - wt) < rg * 0.4 || op > rg * NQW.oneSided) continue;
+      const lv = act.filter((z) => z.d === d).flatMap((z) => z.L), hit = lv.find((L) => (wt - L) * d < 0 && (bd - L) * d > 0);
+      if (hit === void 0) continue;
+      const e = (wt + bd) / 2, R = NQW.stopPts, tg = e + d * NQW.T * R, end = dayEnd(tc), lim = Math.min(tc + NQW.life, end - 15);
+      if (skip) {
+        if (act.some((z) => z.d === -d && z.L.some((L) => (L - e) * d > 0 && (L - tg) * d < 0))) continue;
+        if (new Set(lv.filter((L) => Math.abs(L - hit) <= 0.75 * a)).size > 2) continue;
+      }
+      let fi = -1, near = false;
+      for (let k = Q.z + 1; k < X.n && b[k * 5] < lim; k++) {
+        const z = k * 5;
+        if (d > 0 ? b[z + 3] < e : b[z + 2] > e) {
+          fi = k;
+          break;
+        }
+        if (d > 0 ? b[z + 2] >= (skip ? e + d * 4 * R : tg) && near : b[z + 3] <= (skip ? e + d * 4 * R : tg) && near) break;
+        if (d > 0 ? b[z + 2] >= tg : b[z + 3] <= tg) break;
+        if (Math.abs((d > 0 ? b[z + 3] : b[z + 2]) - e) <= 5) near = true;
+      }
+      if (fi < 0) continue;
+      const r = walk(X, fi, d, e, R, NQW.T, end, true);
+      out.push({ t: b[fi * 5], d, e, R, level: hit, g: r.g, x: r.x || null, open: !!r.open });
+      busy = r.k;
+      break;
+    }
+  }
+  return out;
+}
+function swings2(X, on) {
+  const { q, f } = X;
+  let z = [], p4 = 0;
+  const grow = () => {
+    const k = p4;
+    if (k >= 2) {
+      const m = f[k - 1];
+      if (m.h > f[k - 2].h && m.h > f[k].h) z.push({ L: m.h, d: -1, b: k - 1, s: 0, w: 0, i: 0 });
+      if (m.l < f[k - 2].l && m.l < f[k].l) z.push({ L: m.l, d: 1, b: k - 1, s: 0, w: 0, i: 0 });
+    }
+    p4++;
+    z = z.filter((x) => x.b > p4 - 42);
+  };
+  for (let i = 0; i < q.length; i++) {
+    while (p4 < f.length && f[p4].z < q[i].a) grow();
+    z = on(i, z, p4);
+  }
+  return z.filter((x) => !x.s).map((x) => ({ L: x.L, d: x.d, age: p4 - x.b }));
+}
+function oldLevelTrades(X) {
+  const { b, q } = X, out = [];
+  let busy = -1, last = -1;
+  const levels = swings2(X, (i, z, p4) => {
+    const a = X.A[i];
+    let sg = 0, SW = 0, LV = 0;
+    const kp = [], done = i < q.length - 1;
+    for (const x of z) {
+      const d = x.d, ex = d > 0 ? q[i].l : q[i].h;
+      if (!x.s && (ex - x.L) * d < 0) {
+        x.s = 1;
+        x.w = ex;
+        x.i = i;
+      } else if (x.s) x.w = d > 0 ? Math.min(x.w, q[i].l) : Math.max(x.w, q[i].h);
+      if (x.s && done) {
+        if ((q[i].c - x.L) * d > 0) {
+          if (p4 - x.b >= NQW.age && i - x.i <= 8 && (!sg || Math.abs(x.w - q[i].c) > Math.abs(SW - q[i].c))) {
+            sg = d;
+            SW = x.w;
+            LV = x.L;
+          }
+          continue;
+        }
+        if ((x.L - q[i].c) * d > 0.75 * a || i - x.i >= 8) continue;
+      }
+      kp.push(x);
+    }
+    const tc = q[i].t + 15, td = tod(tc), day = F((q[i].t - 1080) / DAY);
+    if (!sg || !(a > 0) || td <= NQW.soup0 || td > NQW.soup1 || q[i].z < busy || last === day) return kp;
+    const fi = q[i].z + 1;
+    if (fi >= X.n || b[fi * 5] > tc + 60) return kp;
+    const e = b[fi * 5 + 1], R = (e - (SW - sg * 0.024 * a)) * sg;
+    if (R <= 0) return kp;
+    const r = walk(X, fi, sg, e, R, NQW.T, dayEnd(tc), false);
+    out.push({ t: b[fi * 5], d: sg, e, R, k: R / a, level: LV, g: r.g, x: r.x || null, open: !!r.open });
+    busy = r.k;
+    last = day;
+    return kp;
+  });
+  return { trades: out, levels };
+}
+var WATCH = { start: Date.UTC(2026, 11, 23, 15, 45), end: Date.UTC(2026, 11, 31, 22, 0), coin: "xyz:XYZ100", hlFee: 18e-5 };
+var sgn = (v) => (v >= 0 ? "+" : "\u2212") + Math.abs(v).toFixed(2) + "R";
+var num = (v) => Math.round(v).toLocaleString("en-US");
+function watchRows(X, startMin) {
+  const calm = new Set(koTrades(X).map((x) => x.t)), pick = (v) => (x) => ({ v, t: x.t, d: x.d, e: +x.e.toFixed(1), R: +x.R.toFixed(1), g: +x.g.toFixed(2), x: x.x, ...v === "KO" && !calm.has(x.t) ? { skip: 1 } : {}, ...v === "OLD" && x.k >= 0.6 && x.k < 1 ? { mid: 1 } : {} });
+  const ok = (x) => x.t >= startMin && !x.open;
+  return [...koTrades(X, { skip: false }).filter(ok).map(pick("KO")), ...oldLevelTrades(X).trades.filter(ok).map(pick("OLD"))];
+}
+function mergeRows(saved = [], fresh = []) {
+  const out = [...saved];
+  for (const x of fresh) if (!out.some((y) => y.v === x.v && Math.abs(y.t - x.t) < 20)) out.push(x);
+  return out.sort((a, b) => a.t - b.t);
+}
+function watchReport({ rows: rows2, levels = [], price = null, now, done = false }) {
+  const over = now >= WATCH.end, hl = (x) => x.g - (WATCH.hlFee * x.e + 1) / x.R, nq2 = (x) => x.g - NQW.costPts / x.R, avg = (a, f) => a.length ? sgn(a.reduce((s, x) => s + f(x), 0) / a.length) : "-";
+  const A = rows2.filter((x) => x.v === "KO"), B = rows2.filter((x) => x.v === "OLD"), name = { KO: "Rich Ko rules", OLD: "Old 4H levels" };
+  const lines = ["### NASDAQ watch", `Paper only, no money. New York mornings through Dec 31, on Hyperliquid's NASDAQ prices. ${over ? "Finished." : "Running."}`, "", "| Setup | Trades | Hit 6R | Avg at futures cost | Avg at Hyperliquid cost |", "|---|---|---|---|---|"];
+  for (const [k, a] of [[name.KO, A], [name.OLD, B], ["Old 4H levels, medium stop only", B.filter((x) => x.mid)]]) lines.push(`| ${k} | ${a.length} | ${a.filter((x) => x.x === "target").length} | ${avg(a, nq2)} | ${avg(a, hl)} |`);
+  if (rows2.length) {
+    lines.push("");
+    for (const x of rows2) {
+      const w = new Date(x.t * 6e4).toISOString();
+      lines.push(`- ${w.slice(5, 10)} ${w.slice(11, 16)} New York: ${name[x.v]} ${x.d > 0 ? "long" : "short"} at ${num(x.e)}, stop ${x.R} points, ${x.x === "target" ? "hit 6R" : x.x === "stop" ? "stopped" : "closed at day end"}, ${sgn(nq2(x))}.${x.skip ? " His skip rules would have passed on it." : ""}${x.mid ? " Medium stop." : ""}`);
+    }
+  }
+  const lv = levels.filter((x) => x.age >= NQW.age - 3 && price && Math.abs(x.L / price - 1) < 0.04).sort((a, b) => b.L - a.L);
+  const up = lv.filter((x) => x.d < 0).map((x) => num(x.L)), dn = lv.filter((x) => x.d > 0).map((x) => num(x.L));
+  if (!over) lines.push("", `Old 4H levels for the next morning: shorts ${up.join(", ") || "none near"}; longs ${dn.join(", ") || "none near"}.`);
+  const short = `Rich Ko rules ${A.length ? A.length + " at " + avg(A, nq2) : "no trades yet"}, old 4H levels ${B.length ? B.length + " at " + avg(B, nq2) : "no trades yet"}`;
+  if (over) return { lines, msg: null, flag: done ? null : `The NASDAQ paper watch is done: ${short}. Too few trades to prove anything. Say if you want it to keep running.` };
+  return { lines, msg: `NASDAQ watch: ${short}. Next levels: ${up.length ? "short " + up.slice(-2).join(", ") : "no shorts near"}; ${dn.length ? "long " + dn.slice(0, 2).join(", ") : "no longs near"}.`, flag: null };
+}
+
 // src/ideadesk.js
 var D3 = 864e5;
 var mean = (a) => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
@@ -437,7 +659,7 @@ function foldOld(state2, rows2, now) {
 }
 var coinName = (c) => String(c).replace(/^[a-z0-9]+:/i, "");
 var sideWord = (d) => d === 1 || d === "LONG" ? "long" : "short";
-function buildReport({ state: state2, now, rows: rows2, open: open2, tickets: tickets2, deck, breakNow: breakNow2, shared, notes: notes2 = [], paper: paper2 = null }) {
+function buildReport({ state: state2, now, rows: rows2, open: open2, tickets: tickets2, deck, breakNow: breakNow2, shared, notes: notes2 = [], paper: paper2 = null, nq: nq2 = null }) {
   const L = [], P = (s = "") => L.push(s), today = dayStr(now), flags = [];
   const names = Object.entries(state2.tracked).filter(([, t]) => t.role !== "gone").sort((a, b) => (a[1].role === "mentor" ? 0 : 1) - (b[1].role === "mentor" ? 0 : 1));
   const table = [];
@@ -456,6 +678,7 @@ function buildReport({ state: state2, now, rows: rows2, open: open2, tickets: ti
     if (c.length >= RULES.sysWarnN && sys[k].avg <= RULES.sysWarnAvg) flags.push(`${k} tickets are losing on new signals: ${c.length} at ${fmtR(sys[k].avg)}. The monthly edge check has the final say; worth a look before then.`);
   }
   if (paper2 && paper2.flag) flags.push(paper2.flag);
+  if (nq2 && nq2.flag) flags.push(nq2.flag);
   P(`# Idea desk`);
   P(`Updated ${today} by the scheduled task "Daily idea desk". It scores every call on trades made after the source was picked (forward only), lists today's ideas, and flags changes worth making. It changes nothing itself. Runner: bot/ideadesk.mjs in the app's repo. Rules are fixed in src/ideadesk.js (RULES).`);
   P("");
@@ -477,6 +700,10 @@ function buildReport({ state: state2, now, rows: rows2, open: open2, tickets: ti
   if (paper2) {
     P("");
     for (const l of paper2.lines) P(l);
+  }
+  if (nq2) {
+    P("");
+    for (const l of nq2.lines) P(l);
   }
   P("");
   P("### Ideas right now");
@@ -515,6 +742,7 @@ function buildReport({ state: state2, now, rows: rows2, open: open2, tickets: ti
   msg.push(flags.length ? `Needs you: ${flags.join(" ")}` : "Idea desk: nothing needs you. The lineup stands.");
   msg.push(mAll.n ? `Mentors on new trades: ${mAll.n} copies at ${fmtR(mAll.avg)}${best ? `. Best so far: ${best.n} ${fmtR(best.s.avg)} over ${best.s.n}` : ""}.` : `Mentors on new trades: none closed yet (tracking since ${dayStr(state2.start).slice(5)}).`);
   if (paper2 && paper2.msg) msg.push(paper2.msg);
+  if (nq2 && nq2.msg) msg.push(nq2.msg);
   if (liveT.length) msg.push(`Live tickets: ${liveT.map((x) => `${x.mkt} ${sideWord(x.side)}`).join(", ")}.`);
   if (near.length) msg.push(`On deck tonight: ${near.slice(0, 4).map((x) => `${x.mkt} ${sideWord(x.side)}`).join(", ")}.`);
   if (shared.length) msg.push(`Traders agree on: ${shared.slice(0, 3).map((x) => `${coinName(x.coin)} ${sideWord(x.side)}`).join(", ")}.`);
@@ -779,7 +1007,31 @@ try {
 } catch (e) {
   notes.push("The scalper paper test could not be scored today. It is scored from scratch each day, so nothing is lost.");
 }
-var { doc, message } = buildReport({ state, now: NOW, rows, open, tickets, deck: onDeck(d20Now), breakNow, shared: sharedIdeas(holds), notes, paper });
+var nq = null;
+try {
+  if (state.nq && state.nq.done && NOW > WATCH.end + 14 * D4) nq = null;
+  else if (state.nq && state.nq.done) nq = watchReport({ rows: state.nq.rows, now: NOW, done: true });
+  else {
+    const get = async (iv, w, d) => {
+      const x = (await post({ type: "candleSnapshot", req: { coin: WATCH.coin, interval: iv, startTime: NOW - d * D4, endTime: NOW } }) || []).filter((y) => y.t + w <= NOW).map((y) => [y.t, +y.o, +y.h, +y.l, +y.c]);
+      await sleep(250);
+      return x;
+    };
+    const q15 = await get("15m", 9e5, 51), q5 = await get("5m", 3e5, 17), q1 = await get("1m", 6e4, 3.4);
+    if (q15.length < 2e3 || !q5.length || !q1.length) throw new Error("candles missing");
+    const up = (t) => Math.ceil(t / 144e5) * 144e5, c5 = up(q5[0][0]), c1 = up(q1[0][0]), b = [];
+    for (const x of [...q15.filter((y) => y[0] < c5), ...q5.filter((y) => y[0] >= c5 && y[0] < c1), ...q1.filter((y) => y[0] >= c1)]) {
+      const e = nyMin(x[0]);
+      if (inSession(e)) b.push(e, x[1], x[2], x[3], x[4]);
+    }
+    const X = prep(b), rows2 = mergeRows((state.nq || {}).rows, watchRows(X, nyMin(WATCH.start)).filter((x) => x.t < nyMin(WATCH.end)));
+    nq = watchReport({ rows: rows2, levels: oldLevelTrades(X).levels, price: q1[q1.length - 1][4], now: NOW });
+    state.nq = { rows: rows2, ...NOW >= WATCH.end ? { done: 1 } : {} };
+  }
+} catch (e) {
+  notes.push("The NASDAQ paper watch could not be scored today. It catches up on the next run.");
+}
+var { doc, message } = buildReport({ state, now: NOW, rows, open, tickets, deck: onDeck(d20Now), breakNow, shared: sharedIdeas(holds), notes, paper, nq });
 if (/0x[0-9a-fA-F]{40}/.test(doc + message)) throw new Error("an address reached the report; nothing written");
 writeFileSync(outF, doc);
 console.log(message);
