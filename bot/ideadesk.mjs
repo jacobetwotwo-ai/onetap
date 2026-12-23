@@ -234,8 +234,74 @@ function crowdRows(wallets2, fills2, candles2, { react = 15 * 6e4 } = {}) {
   return rows2;
 }
 
-// src/ideadesk.js
+// src/scalp.js
 var D2 = 864e5;
+var PAPER = { lagMs: 9e4, stop: 0.04, minN: 15, minAvg: 0.05, maxDrop: 8 };
+function sideCost(coin, grow = /* @__PURE__ */ new Set()) {
+  const fee = coin.includes(":") ? grow.has(coin) ? 9e-5 : 9e-4 : 45e-5;
+  return fee + (/^(BTC|ETH|SOL|HYPE)$/.test(coin) ? 3e-5 : coin.startsWith("xyz:") ? 1e-4 : 15e-5);
+}
+var idxAt = (k, t) => {
+  let lo = 0, hi = k.length - 1;
+  if (hi < 0) return -1;
+  while (lo < hi) {
+    const m = lo + hi + 1 >> 1;
+    if (k[m].t <= t) lo = m;
+    else hi = m - 1;
+  }
+  return t >= k[lo].t && t < k[lo].t + k[lo].w ? lo : -1;
+};
+var priceIn = (b, t) => b.o + (b.c - b.o) * (t - b.t) / b.w;
+function scalpCopy(tr, sigT, k, cost, o = PAPER) {
+  const t0 = sigT + o.lagMs, t1 = tr.close + o.lagMs;
+  if (!tr.close || tr.close <= t0) return null;
+  const i = idxAt(k, t0), j = idxAt(k, t1);
+  if (i < 0 || j < 0) return null;
+  const e = priceIn(k[i], t0), stop = e * (1 - tr.dir * o.stop);
+  let x = null, end = t1;
+  for (let n = i + 1; n <= j; n++) if (tr.dir > 0 ? k[n].l <= stop : k[n].h >= stop) {
+    x = tr.dir > 0 ? Math.min(stop, k[n].o) : Math.max(stop, k[n].o);
+    end = k[n].t + k[n].w;
+    break;
+  }
+  if (x === null) x = priceIn(k[j], t1);
+  return { t0, close: end, r: ((x / e - 1) * tr.dir - 2 * cost) / o.stop };
+}
+function paperStats(rows2) {
+  const r = [...rows2].sort((a, b) => a.close - b.close).map((x) => x.r), n = r.length;
+  let s = 0, pk = 0, drop = 0;
+  for (const x of r) {
+    s += x;
+    pk = Math.max(pk, s);
+    drop = Math.max(drop, pk - s);
+  }
+  return { n, avg: n ? s / n : null, sum: s, win: n ? r.filter((x) => x > 0).length / n : null, drop };
+}
+function paperVerdict(s) {
+  if (s.n < PAPER.minN) return { pass: false, why: `only ${s.n} copies, needs ${PAPER.minN}` };
+  if (s.avg < PAPER.minAvg) return { pass: false, why: `averaged ${s.avg.toFixed(2)}R, needs +${PAPER.minAvg}R` };
+  if (s.drop > PAPER.maxDrop) return { pass: false, why: `worst drop ${s.drop.toFixed(1)}R, limit ${PAPER.maxDrop}R` };
+  return { pass: true, why: `${s.n} copies at +${s.avg.toFixed(2)}R, worst drop ${s.drop.toFixed(1)}R` };
+}
+var fmt = (v) => v === null ? "-" : (v >= 0 ? "+" : "\u2212") + Math.abs(v).toFixed(2) + "R";
+function paperReport({ cfg, res, now, done = null }) {
+  const total = Math.round((cfg.end - cfg.start) / D2), day = Math.min(total, Math.floor((now - cfg.start) / D2) + 1), over = now >= cfg.end;
+  const lines = ["### Scalper paper test", `Paper only, no money. Copied 90 seconds late, 4% stop, Jacob's real fees. Day ${day} of ${total}. To pass: ${PAPER.minN}+ copies, +${PAPER.minAvg}R or better on average, worst drop ${PAPER.maxDrop}R or less.`, ""];
+  if (done) {
+    lines.push(`Finished ${done.d}. ${done.text}`);
+    return { lines, msg: null, flag: null, final: done };
+  }
+  lines.push("| Scalper | Copies | Avg | Won | Total | Worst drop |", "|---|---|---|---|---|---|");
+  const st = res.map((x) => ({ ...x, s: paperStats(x.rows) }));
+  for (const x of st) lines.push(x.error ? `| ${x.name} | could not be read today | | | | |` : `| ${x.name} | ${x.s.n} | ${fmt(x.s.avg)} | ${x.s.n ? Math.round(x.s.win * 100) + "%" : "-"} | ${fmt(x.s.sum)} | ${x.s.drop.toFixed(1)}R |`);
+  const short = st.map((x) => `${x.name} ${x.error ? "not read" : x.s.n ? x.s.n + " at " + fmt(x.s.avg) : "none yet"}`).join(", ");
+  if (!over || st.some((x) => x.error)) return { lines, msg: `Scalper paper test, day ${day} of ${total}: ${short}.`, flag: null, final: null };
+  const v = st.map((x) => ({ name: x.name, ...paperVerdict(x.s) })), text = v.map((x) => `${x.name} ${x.pass ? "PASSED" : "failed"} (${x.why})`).join(". ") + ".";
+  return { lines, msg: null, flag: `The scalper paper test is done. ${text}${v.some((x) => x.pass) ? " The plan was to start whoever passed at 0.5% a trade. Your call." : " None earned real money."}`, final: { d: new Date(now).toISOString().slice(0, 10), text } };
+}
+
+// src/ideadesk.js
+var D3 = 864e5;
 var mean = (a) => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
 var fmtR = (v) => v === null || v === void 0 || Number.isNaN(v) ? "-" : (v >= 0 ? "+" : "\u2212") + Math.abs(v).toFixed(2) + "R";
 var dayStr = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -328,10 +394,10 @@ function lineupStatus(name, role, s) {
   return { status: "off the list" };
 }
 function riskDial(mentorRows, now, startedAt) {
-  const m = mentorRows.filter((x) => x.close >= now - 30 * D2), a = mean(m.map((x) => x.r));
+  const m = mentorRows.filter((x) => x.close >= now - 30 * D3), a = mean(m.map((x) => x.r));
   if (m.length >= RULES.dialDownN && a < 0) return `Copies as a group are negative this month (${m.length} copies at ${fmtR(a)}). Your rule from Dec 19: step copy risk down a notch until they recover.`;
   const all = mean(mentorRows.map((x) => x.r));
-  if (mentorRows.length >= RULES.dialUpN && all >= RULES.dialUpAvg && now - startedAt >= RULES.dialUpDays * D2) return `Copies have held up on new trades for ${Math.floor((now - startedAt) / D2)} days (${mentorRows.length} copies at ${fmtR(all)}). They have earned a bigger share of risk if you want it.`;
+  if (mentorRows.length >= RULES.dialUpN && all >= RULES.dialUpAvg && now - startedAt >= RULES.dialUpDays * D3) return `Copies have held up on new trades for ${Math.floor((now - startedAt) / D3)} days (${mentorRows.length} copies at ${fmtR(all)}). They have earned a bigger share of risk if you want it.`;
   return null;
 }
 function onDeck(items) {
@@ -359,7 +425,7 @@ function sharedIdeas(holds2) {
   return out.sort((x, y) => y.who.length - x.who.length);
 }
 function foldOld(state2, rows2, now) {
-  const cut = now - 180 * D2;
+  const cut = now - 180 * D3;
   for (const x of rows2) if (x.close >= (state2.foldedTo || 0) && x.close < cut) {
     const o = state2.old[x.who] ||= { n: 0, sum: 0, wins: 0 };
     o.n++;
@@ -371,7 +437,7 @@ function foldOld(state2, rows2, now) {
 }
 var coinName = (c) => String(c).replace(/^[a-z0-9]+:/i, "");
 var sideWord = (d) => d === 1 || d === "LONG" ? "long" : "short";
-function buildReport({ state: state2, now, rows: rows2, open: open2, tickets: tickets2, deck, breakNow: breakNow2, shared, notes: notes2 = [] }) {
+function buildReport({ state: state2, now, rows: rows2, open: open2, tickets: tickets2, deck, breakNow: breakNow2, shared, notes: notes2 = [], paper: paper2 = null }) {
   const L = [], P = (s = "") => L.push(s), today = dayStr(now), flags = [];
   const names = Object.entries(state2.tracked).filter(([, t]) => t.role !== "gone").sort((a, b) => (a[1].role === "mentor" ? 0 : 1) - (b[1].role === "mentor" ? 0 : 1));
   const table = [];
@@ -389,6 +455,7 @@ function buildReport({ state: state2, now, rows: rows2, open: open2, tickets: ti
     sys[k] = { n: c.length, avg: mean(c) };
     if (c.length >= RULES.sysWarnN && sys[k].avg <= RULES.sysWarnAvg) flags.push(`${k} tickets are losing on new signals: ${c.length} at ${fmtR(sys[k].avg)}. The monthly edge check has the final say; worth a look before then.`);
   }
+  if (paper2 && paper2.flag) flags.push(paper2.flag);
   P(`# Idea desk`);
   P(`Updated ${today} by the scheduled task "Daily idea desk". It scores every call on trades made after the source was picked (forward only), lists today's ideas, and flags changes worth making. It changes nothing itself. Runner: bot/ideadesk.mjs in the app's repo. Rules are fixed in src/ideadesk.js (RULES).`);
   P("");
@@ -407,6 +474,10 @@ function buildReport({ state: state2, now, rows: rows2, open: open2, tickets: ti
   P(mAll.n ? `All copied mentors together: ${mAll.n} copies at ${fmtR(mAll.avg)}, ${Math.round(mAll.win * 100)}% won.` : "All copied mentors together: no copy has closed yet since tracking began.");
   const sysTxt = (k) => sys[k].n ? `${k} ${sys[k].n} closed at ${fmtR(sys[k].avg)}` : `${k} none closed yet`;
   P(`System tickets since ${dayStr(state2.start)}: ${sysTxt("BREAK")}, ${sysTxt("D20")}.`);
+  if (paper2) {
+    P("");
+    for (const l of paper2.lines) P(l);
+  }
   P("");
   P("### Ideas right now");
   const liveT = deck.filter((x) => x.live), near = deck.filter((x) => !x.live);
@@ -418,7 +489,7 @@ function buildReport({ state: state2, now, rows: rows2, open: open2, tickets: ti
   P(openM.length ? `- **Open copies from mentors:** ${openM.map((x) => `${x.who} ${coinName(x.coin)} ${sideWord(x.dir)} ${fmtR(x.r)}`).join(", ")}.` : "- Open copies from mentors: none that started after tracking began.");
   const openT = tickets2.filter((x) => x.open);
   if (openT.length) P(`- **Open system tickets:** ${openT.map((x) => `${x.sys} ${x.mkt} ${sideWord(x.side)} ${fmtR(x.r)}`).join(", ")}.`);
-  const dayC = rows2.filter((x) => x.close >= now - D2), dayT = tickets2.filter((x) => !x.open && x.exitT >= now - D2);
+  const dayC = rows2.filter((x) => x.close >= now - D3), dayT = tickets2.filter((x) => !x.open && x.exitT >= now - D3);
   P("");
   P("### Graded in the last 24 hours");
   if (!dayC.length && !dayT.length) P("No call closed.");
@@ -443,6 +514,7 @@ function buildReport({ state: state2, now, rows: rows2, open: open2, tickets: ti
   const msg = [];
   msg.push(flags.length ? `Needs you: ${flags.join(" ")}` : "Idea desk: nothing needs you. The lineup stands.");
   msg.push(mAll.n ? `Mentors on new trades: ${mAll.n} copies at ${fmtR(mAll.avg)}${best ? `. Best so far: ${best.n} ${fmtR(best.s.avg)} over ${best.s.n}` : ""}.` : `Mentors on new trades: none closed yet (tracking since ${dayStr(state2.start).slice(5)}).`);
+  if (paper2 && paper2.msg) msg.push(paper2.msg);
   if (liveT.length) msg.push(`Live tickets: ${liveT.map((x) => `${x.mkt} ${sideWord(x.side)}`).join(", ")}.`);
   if (near.length) msg.push(`On deck tonight: ${near.slice(0, 4).map((x) => `${x.mkt} ${sideWord(x.side)}`).join(", ")}.`);
   if (shared.length) msg.push(`Traders agree on: ${shared.slice(0, 3).map((x) => `${coinName(x.coin)} ${sideWord(x.side)}`).join(", ")}.`);
@@ -453,7 +525,7 @@ function buildReport({ state: state2, now, rows: rows2, open: open2, tickets: ti
 
 // tools/ideadesk.mjs
 var H3 = 36e5;
-var D3 = 864e5;
+var D4 = 864e5;
 var NOW = Date.now();
 var arg = (k) => {
   const i = process.argv.indexOf(k);
@@ -471,7 +543,7 @@ async function post(b) {
   }
   throw new Error("Hyperliquid not answering: " + b.type);
 }
-var candles = async (coin, iv, days2) => closed(await post({ type: "candleSnapshot", req: { coin, interval: iv, startTime: NOW - days2 * D3, endTime: NOW } }), NOW);
+var candles = async (coin, iv, days2) => closed(await post({ type: "candleSnapshot", req: { coin, interval: iv, startTime: NOW - days2 * D4, endTime: NOW } }), NOW);
 var state;
 if (process.argv.includes("--fresh")) {
   const s = arg("--start");
@@ -500,10 +572,10 @@ if (!list || !Array.isArray(list.mentors)) throw new Error("mentors.json could n
 var firstRun = !Object.keys(state.tracked).length;
 trackNames(state, list, firstRun ? state.start : NOW);
 var wallets = [...list.mentors, ...list.watch || []].filter((m) => m.name && m.addr).map((m) => ({ addr: m.addr.toLowerCase(), name: m.name }));
-var days = Math.min(185, Math.ceil((NOW - state.start) / D3) + 5);
+var days = Math.min(185, Math.ceil((NOW - state.start) / D4) + 5);
 async function fillsOf(addr) {
   const out = [];
-  let s = NOW - days * D3;
+  let s = NOW - days * D4;
   for (let k = 0; k < 40; k++) {
     const f = await post({ type: "userFillsByTime", user: addr, startTime: s, aggregateByTime: true }) || [];
     out.push(...f);
@@ -535,7 +607,7 @@ for (const w of wallets) {
 var cs = {};
 for (const c of new Set(Object.values(fills).flat().map((f) => f.coin).filter((c2) => !c2.startsWith("@") && !c2.includes("/")))) {
   try {
-    cs[c] = (await post({ type: "candleSnapshot", req: { coin: c, interval: "1h", startTime: NOW - (days + 16) * D3, endTime: NOW } }) || []).map((x) => ({ t: x.t, h: +x.h, l: +x.l, c: +x.c })).filter((x) => x.t + H3 <= NOW);
+    cs[c] = (await post({ type: "candleSnapshot", req: { coin: c, interval: "1h", startTime: NOW - (days + 16) * D4, endTime: NOW } }) || []).map((x) => ({ t: x.t, h: +x.h, l: +x.l, c: +x.c })).filter((x) => x.t + H3 <= NOW);
   } catch {
     cs[c] = [];
   }
@@ -552,7 +624,7 @@ for (const w of live) for (const t of tradesFromFills(fills[w.addr]).filter((t2)
   const r = lateCopyR({ ...t, close: NOW }, cs[t.coin], lag, 2.5, H3);
   if (typeof r === "number") open.push({ who: w.name, coin: t.coin, dir: t.dir, t0: t.open + lag, r });
 }
-var FEE = { BTC: 45e-5, GOLD: 9e-5 };
+var FEE = { BTC: 45e-5, GOLD: 9e-4 };
 function breakExit(B, i, side, P, S, L3, mkt) {
   const d = side === "LONG" ? 1 : -1, R = Math.abs(P - S);
   let stop = S, rem = 1, real = 0, be = false, part = false, k = i + 1;
@@ -586,7 +658,7 @@ function breakExit(B, i, side, P, S, L3, mkt) {
   const hold = k - i, cost = (2 * FEE[mkt] + 3e-4) * P / R + (d > 0 ? 5e-5 * hold * P / R : 0);
   return { r: real - cost, exitT: B[k].T };
 }
-var sdays = Math.max(12, Math.ceil((NOW - state.start) / D3) + 3);
+var sdays = Math.max(12, Math.ceil((NOW - state.start) / D4) + 3);
 var tickets = [];
 var breakNow = [];
 var d20Now = [];
@@ -646,7 +718,7 @@ for (const m of D20_MKTS) {
       i = k;
     }
     const last = C[C.length - 1];
-    if (last && NOW - last.T < 2 * D3) {
+    if (last && NOW - last.T < 2 * D4) {
       const it = scanD20(m, C, mid(MARKETS[m]) || last.c, NOW);
       if (it && it.kind !== "err") d20Now.push(it);
     }
@@ -654,7 +726,60 @@ for (const m of D20_MKTS) {
     notes.push(`D20 ${m} could not be replayed today.`);
   }
 }
-var { doc, message } = buildReport({ state, now: NOW, rows, open, tickets, deck: onDeck(d20Now), breakNow, shared: sharedIdeas(holds), notes });
+var paper = null;
+try {
+  let cfg = null;
+  if (arg("--paper")) cfg = JSON.parse(readFileSync(arg("--paper"), "utf8"));
+  else {
+    const pr = await fetch("https://raw.githubusercontent.com/jacobetwotwo-ai/onetap/main/paper.json?x=" + NOW);
+    cfg = pr.ok ? await pr.json() : null;
+  }
+  if (cfg && Array.isArray(cfg.traders) && state.paper && state.paper.d) paper = paperReport({ cfg, res: [], now: NOW, done: state.paper });
+  else if (cfg && Array.isArray(cfg.traders)) {
+    const xm = await post({ type: "meta", dex: "xyz" }), grow = new Set((xm.universe || []).filter((u) => u.growthMode === "enabled").map((u) => u.name)), kc = {}, res = [];
+    const bars = async (coin) => {
+      if (kc[coin]) return kc[coin];
+      const get = async (iv, w, d) => (await post({ type: "candleSnapshot", req: { coin, interval: iv, startTime: Math.max(cfg.start - 36e5, NOW - d * D4), endTime: NOW } }) || []).map((x) => ({ t: x.t, w, o: +x.o, h: +x.h, l: +x.l, c: +x.c }));
+      const five = await get("5m", 3e5, 17.2);
+      await sleep(250);
+      const one = await get("1m", 6e4, 3.4);
+      await sleep(250);
+      const cut = one.length ? Math.ceil(one[0].t / 3e5) * 3e5 : Infinity;
+      return kc[coin] = [...five.filter((b) => b.t + b.w <= cut), ...one.filter((b) => b.t >= cut)];
+    };
+    for (const w of cfg.traders) {
+      try {
+        const f = [];
+        let s = cfg.start - 6 * 36e5;
+        for (let k = 0; k < 12; k++) {
+          const x = await post({ type: "userFillsByTime", user: w.addr, startTime: s, aggregateByTime: true }) || [];
+          f.push(...x);
+          if (x.length < 2e3) break;
+          s = Math.max(...x.map((y) => y.time)) + 1;
+          await sleep(400);
+        }
+        const [a, b, sp] = await Promise.all([post({ type: "clearinghouseState", user: w.addr }), post({ type: "clearinghouseState", user: w.addr, dex: "xyz" }), post({ type: "spotClearinghouseState", user: w.addr })]);
+        const eq = Math.max(+a.marginSummary.accountValue + +(b && b.marginSummary && b.marginSummary.accountValue || 0), +((sp && sp.balances || []).find((x) => x.coin === "USDC") || {}).total || 0), out = [];
+        for (const t of tradesFromFills(f)) {
+          if (!t.close || !t.en.length) continue;
+          const lag = copyLag(t, eq || w.eq, 0);
+          if (lag === null || t.open + lag < cfg.start || t.open + lag >= cfg.end) continue;
+          const r = scalpCopy(t, t.open + lag, await bars(t.coin), sideCost(t.coin, grow));
+          if (r) out.push({ ...r, coin: t.coin });
+        }
+        res.push({ name: w.name, rows: out });
+      } catch (e) {
+        res.push({ name: w.name, rows: [], error: String(e.message || e).slice(0, 80) });
+      }
+      await sleep(300);
+    }
+    paper = paperReport({ cfg, res, now: NOW });
+    if (paper.final) state.paper = paper.final;
+  }
+} catch (e) {
+  notes.push("The scalper paper test could not be scored today. It is scored from scratch each day, so nothing is lost.");
+}
+var { doc, message } = buildReport({ state, now: NOW, rows, open, tickets, deck: onDeck(d20Now), breakNow, shared: sharedIdeas(holds), notes, paper });
 if (/0x[0-9a-fA-F]{40}/.test(doc + message)) throw new Error("an address reached the report; nothing written");
 writeFileSync(outF, doc);
 console.log(message);

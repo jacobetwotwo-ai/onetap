@@ -2706,6 +2706,8 @@ async function cancelOrders(hl, { coin, oids }, opts = {}) {
 
 // src/scan.js
 var BREAK_MKTS = ["BTC", "GOLD"];
+var PAUSED = { GOLD: "gold is paused: the 0.09% fee eats its edge" };
+var pausedCoin = (coin) => PAUSED[String(coin).replace(/^xyz:/, "")] || null;
 var D20_MKTS = ["ETH", "SOL", "XRP", "DOGE", "BNB", "ADA", "LINK", "LTC", "AAVE", "NEAR", "ZEC", "AVAX", "TAO", "ENA", "WLD", "KPEPE"];
 var D20_NEW_FROM = Date.UTC(2026, 11, 18, 0, 0);
 var CORE20 = /* @__PURE__ */ new Set(["ETH", "SOL"]);
@@ -2847,7 +2849,7 @@ async function liveScan(hl, now = Date.now()) {
   for (const m of BREAK_MKTS) if (got["b4" + m] && got["bd" + m]) items.push(...scanBreak(m, got["b4" + m], got["bd" + m], mark(m), now));
   for (const m of D20_MKTS) if (got["dd" + m]) items.push(scanD20(m, got["dd" + m], mark(m), now));
   const last4 = got.b4BTC && got.b4BTC.length ? got.b4BTC[got.b4BTC.length - 1].T + 1 : null;
-  return { at: now, last4, items, errors };
+  return { at: now, last4, items: items.map((x) => PAUSED[x.mkt] && ["ticket", "ready", "watch"].includes(x.kind) ? { ...x, kind: "skip", why: PAUSED[x.mkt] } : x), errors };
 }
 
 // src/coach.js
@@ -3629,6 +3631,10 @@ function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct
     const coin = MARKETS[x.mkt], id = `${x.sys}:${x.mkt}:${x.side}:${x.sys === "BREAK" ? x.bT : x.closeAt}`;
     const skip = (why) => skipped.push({ id, mkt: x.mkt, side: x.side, why });
     if ((state.entered || {})[id]) continue;
+    if (pausedCoin(coin)) {
+      skip(pausedCoin(coin));
+      continue;
+    }
     if (pendingEntry(orders, coin)) {
       skip("an entry order is already waiting");
       continue;
@@ -4070,6 +4076,10 @@ async function main() {
       };
       if (snap.positions.some((p) => p.coin === coin)) {
         say("skipped, you already hold this coin");
+        continue;
+      }
+      if (pausedCoin(coin)) {
+        say("skipped, " + pausedCoin(coin));
         continue;
       }
       if (pendingEntry(snap.orders, coin)) {
