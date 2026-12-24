@@ -1,0 +1,277 @@
+// ==UserScript==
+// @name         Vest one-tap helper (NASDAQ alerts)
+// @namespace    https://jacobetwotwo-ai.github.io/onetap/
+// @version      1.0.0
+// @description  Fills Vest's order ticket from your own NASDAQ alert link and shows which button to press. It never presses Buy or Sell.
+// @match        https://next.vestmarkets.com/*
+// @run-at       document-start
+// @grant        none
+// @updateURL    https://jacobetwotwo-ai.github.io/onetap/vest-helper.user.js
+// @downloadURL  https://jacobetwotwo-ai.github.io/onetap/vest-helper.user.js
+// ==/UserScript==
+(() => {
+  // src/vesthelper.js
+  var VEST = { page: "https://next.vestmarkets.com/trade/NAS100-PERP", market: "NAS100-PERP", fresh: 4 };
+  var num = (v) => typeof v === "string" && /^\d+(\.\d+)?$/.test(v) ? +v : NaN;
+  function parseLink(hash) {
+    const m = /^#?vh=1&(.*)$/.exec(String(hash || ""));
+    if (!m) return null;
+    const p = Object.fromEntries(m[1].split("&").map((x) => x.split("="))), d = p.d === "L" ? 1 : p.d === "S" ? -1 : 0;
+    const T = { d, u: num(p.u), sl: num(p.sl), tp: num(p.tp), h: num(p.h), p1: num(p.p1), r: num(p.r), t: num(p.t), test: p.x === "1" };
+    if (!d || ![T.u, T.sl, T.tp, T.h, T.p1, T.r, T.t].every((v) => v > 0)) return null;
+    if (!(T.h < T.u) || !((T.p1 - T.sl) * d > 0 && (T.tp - T.p1) * d > 0)) return null;
+    const R = Math.abs(T.p1 - T.sl) / 3;
+    if (Math.abs(T.u * R - T.r) > 0.25 * T.r + 2 * R * 0.01) return null;
+    return T;
+  }
+  var linkAge = (T, nowMs) => Math.floor(nowMs / 6e4) - T.t;
+  var isFresh = (T, nowMs) => {
+    const a = linkAge(T, nowMs);
+    return a >= -1 && a <= VEST.fresh;
+  };
+  var money = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  // helper/vest-helper.src.js
+  var KEY = "vh-ticket";
+  var q = (id) => document.querySelector(`[data-testid="${id}"]`);
+  var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  var waitFor = async (fn, ms = 2e4) => {
+    for (let t = 0; t < ms; t += 150) {
+      const v = fn();
+      if (v) return v;
+      await sleep(150);
+    }
+    return null;
+  };
+  var isSubmit = (el) => /^submit/.test(el && el.getAttribute("data-testid") || "");
+  function press(el) {
+    if (!el || isSubmit(el)) throw new Error("the helper never presses an order button");
+    for (const t of ["mousedown", "mouseup", "click"]) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 }));
+  }
+  function type(el, v) {
+    if (!el) throw new Error("a field is missing");
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    el.focus();
+    set.call(el, String(v));
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  var state = (id) => {
+    const e = q(id);
+    return e ? e.getAttribute("data-state") : null;
+  };
+  async function pickUnit() {
+    const sel = q("size-unit-select");
+    if (!sel) throw new Error("no size unit menu");
+    if (sel.innerText.includes(VEST.market)) return;
+    const pe = (el, t) => el.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, button: 0, pointerType: "mouse", isPrimary: true }));
+    pe(sel, "pointerdown");
+    let o = await waitFor(() => q("size-unit-option-token"), 1500);
+    if (!o) {
+      press(sel);
+      o = await waitFor(() => q("size-unit-option-token"), 1500);
+    }
+    if (!o) throw new Error("the size unit menu didn't open");
+    pe(o, "pointermove");
+    pe(o, "pointerdown");
+    pe(o, "pointerup");
+    await waitFor(() => q("size-unit-select").innerText.includes(VEST.market), 2e3);
+  }
+  var val = (id) => {
+    const e = q(id);
+    return e ? parseFloat(String(e.value).replace(/,/g, "")) : NaN;
+  };
+  var same = (a, b) => Math.abs(a - b) < 1e-9;
+  async function fillEntry(T) {
+    if (!await waitFor(() => q("size-input") && q("ordertype-tab-market"))) throw new Error("Vest's order ticket didn't load");
+    if (state("ordertype-tab-market") !== "active") {
+      press(q("ordertype-tab-market"));
+      await sleep(400);
+    }
+    await pickUnit();
+    if (state("reduce-only-checkbox") === "checked") {
+      press(q("reduce-only-checkbox"));
+      await sleep(200);
+    }
+    type(q("size-input"), T.u);
+    await sleep(250);
+    if (state("tpsl-toggle") !== "checked") {
+      press(q("tpsl-toggle"));
+    }
+    if (!await waitFor(() => q("tpsl-input-tp") && q("tpsl-input-sl"), 3e3)) throw new Error("the TP/SL fields didn't open");
+    if (state("tpsl-unit-price") !== "active") {
+      press(q("tpsl-unit-price"));
+      await sleep(300);
+    }
+    if (state("tpsl-limit-switch") === "checked") {
+      press(q("tpsl-limit-switch"));
+      await sleep(200);
+    }
+    type(q("tpsl-input-tp"), T.tp);
+    await sleep(200);
+    type(q("tpsl-input-sl"), T.sl);
+    await sleep(500);
+    document.activeElement && document.activeElement.blur();
+    await sleep(300);
+    const est = document.querySelector('[data-testid^="tpsl-est-sl"]'), lost = est ? parseFloat((/-\$([\d,.]+)/.exec(est.innerText) || [])[1]?.replace(/,/g, "")) : NaN;
+    return [
+      ["Market order on " + VEST.market, state("ordertype-tab-market") === "active" && location.pathname.endsWith("/" + VEST.market)],
+      [`Size ${T.u} ${VEST.market}`, same(val("size-input"), T.u) && q("size-unit-select").innerText.includes(VEST.market)],
+      [`Stop loss ${money(T.sl)}`, same(val("tpsl-input-sl"), T.sl)],
+      [`Final target ${money(T.tp)}`, same(val("tpsl-input-tp"), T.tp)],
+      [isNaN(lost) ? "Vest shows no loss figure for the stop" : `Vest says the stop loses $${money(lost)} (alert: about $${T.r})`, !isNaN(lost) && Math.abs(lost - T.r) <= 0.35 * T.r]
+    ];
+  }
+  async function fillHalf(T) {
+    if (!await waitFor(() => q("ordertype-tab-limit"))) throw new Error("Vest's order ticket didn't load");
+    if (state("ordertype-tab-limit") !== "active") press(q("ordertype-tab-limit"));
+    if (!await waitFor(() => q("price-input"), 3e3)) throw new Error("the limit price field didn't open");
+    await pickUnit();
+    if (state("tpsl-toggle") === "checked") {
+      press(q("tpsl-toggle"));
+      await sleep(300);
+    }
+    type(q("price-input"), T.p1);
+    await sleep(200);
+    type(q("size-input"), T.h);
+    await sleep(300);
+    const ro = q("reduce-only-checkbox");
+    if (ro && state("reduce-only-checkbox") !== "checked" && !ro.disabled) {
+      press(ro);
+      await sleep(300);
+    }
+    document.activeElement && document.activeElement.blur();
+    await sleep(300);
+    return [
+      ["Limit order on " + VEST.market, state("ordertype-tab-limit") === "active"],
+      [`Price ${money(T.p1)}`, same(val("price-input"), T.p1)],
+      [`Size ${T.h} ${VEST.market} (half)`, same(val("size-input"), T.h)],
+      ["Reduce Only is ticked", state("reduce-only-checkbox") === "checked"],
+      ["No TP/SL on this one", state("tpsl-toggle") !== "checked"]
+    ];
+  }
+  var CSS = `#vh-box{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147483647;width:440px;max-width:94vw;background:#0d1117;color:#f2f4f8;border:3px solid #d4af37;border-radius:14px;padding:14px 16px;font:15px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+#vh-box.bad{border-color:#ff4d5e}#vh-box.good{border-color:#3ddc84}#vh-box h1{font-size:18px;margin:0 0 6px;font-weight:700}#vh-box .do{font-size:17px;font-weight:700;margin:10px 0 8px}
+#vh-box .row{display:flex;gap:8px;align-items:baseline}#vh-box .ok{color:#3ddc84;font-weight:700;min-width:52px}#vh-box .no{color:#ff4d5e;font-weight:700;min-width:52px}
+#vh-box button{font:inherit;font-weight:600;padding:8px 12px;border-radius:9px;border:1px solid #3a4150;background:#1c2330;color:#f2f4f8;cursor:pointer;margin:6px 8px 0 0}#vh-box button.main{background:#2a56f5;border-color:#2a56f5}
+#vh-box small{color:#9aa4b2;display:block;margin-top:8px}
+body[data-vh="L"] [data-testid="submit-short"],body[data-vh="S"] [data-testid="submit-long"],body[data-vh="X"] [data-testid^="submit-"]{opacity:.15!important;pointer-events:none!important}
+body[data-vh="L"] [data-testid="submit-long"],body[data-vh="S"] [data-testid="submit-short"]{outline:4px solid #d4af37!important;outline-offset:3px!important}`;
+  function panel(cls, title, rows, todo, buttons, note) {
+    let b = document.getElementById("vh-box");
+    if (!b) {
+      const s = document.createElement("style");
+      s.textContent = CSS;
+      document.head.appendChild(s);
+      b = document.createElement("div");
+      b.id = "vh-box";
+      document.body.appendChild(b);
+    }
+    b.className = cls;
+    b.textContent = "";
+    const add = (tag, text, c) => {
+      const e = document.createElement(tag);
+      e.textContent = text;
+      if (c) e.className = c;
+      b.appendChild(e);
+      return e;
+    };
+    add("h1", title);
+    for (const [label, ok] of rows) {
+      const r = add("div", "", "row");
+      const m = document.createElement("span");
+      m.className = ok ? "ok" : "no";
+      m.textContent = ok ? "OK" : "CHECK";
+      r.appendChild(m);
+      r.appendChild(document.createTextNode(label));
+    }
+    if (todo) add("div", todo, "do");
+    for (const [label, fn, main] of buttons) {
+      const e = add("button", label, main ? "main" : "");
+      e.addEventListener("click", fn);
+    }
+    if (note) add("small", note);
+  }
+  var guard = (v) => {
+    if (v) document.body.setAttribute("data-vh", v);
+    else document.body.removeAttribute("data-vh");
+  };
+  var close = () => {
+    guard(null);
+    sessionStorage.removeItem(KEY);
+    const b = document.getElementById("vh-box");
+    if (b) b.remove();
+  };
+  var side = (d) => d > 0 ? "LONG" : "SHORT";
+  var btn = (d) => d > 0 ? "Buy/Long" : "Sell/Short";
+  var save = (T, step) => sessionStorage.setItem(KEY, JSON.stringify({ T, step }));
+  var loggedOut = () => [...document.querySelectorAll("button")].some((x) => x.innerText.trim() === "Log In");
+  async function stepOne(T) {
+    const head = `${T.test ? "TEST: " : ""}NASDAQ ${side(T.d)}, step 1 of 2`;
+    if (!location.pathname.endsWith("/" + VEST.market)) return panel("bad", head, [], "This isn't the NASDAQ page. Click the link in Telegram again.", [["Close", close]]);
+    if (!T.test && localStorage.getItem("vh-done-" + T.t)) return stepOneDone(T);
+    if (!T.test && !isFresh(T, Date.now())) {
+      guard("X");
+      return panel("bad", "This alert is too old", [], `It was sent ${linkAge(T, Date.now())} minutes ago. Skip this trade.`, [["Close", close]]);
+    }
+    panel("", head, [], "Filling the ticket...", []);
+    let rows;
+    try {
+      rows = await fillEntry(T);
+    } catch (e) {
+      guard("X");
+      return panel("bad", head, [], `I couldn't fill the ticket (${e.message}). Type it in from Telegram, or skip it.`, [["Close", close]]);
+    }
+    const good = rows.every((r) => r[1]), out = loggedOut();
+    if (T.test) {
+      guard("X");
+      return panel(good ? "good" : "bad", head, rows, good ? "This is a test. Both order buttons are blocked. Nothing to press." : "Something didn't fill. Tell Claude which line says CHECK.", [["Close", close]], "A real alert looks the same, with one button lit up.");
+    }
+    guard(good && !out ? T.d > 0 ? "L" : "S" : "X");
+    save(T, 1);
+    panel(good && !out ? "good" : "bad", head, rows, out ? "Log in to Vest, then click the link in Telegram again." : good ? `Check the account at the top, then press ${btn(T.d)}.` : "A line says CHECK. Fix it by hand from Telegram, or skip this trade.", [["I pressed it. Next: half-off order", () => stepOneDone(T), true], ["Close", close]], "The stop and the final target go in with this order.");
+  }
+  function stepOneDone(T) {
+    localStorage.setItem("vh-done-" + T.t, "1");
+    save(T, 2);
+    guard("X");
+    panel("", `NASDAQ ${side(T.d)}, step 2 of 2`, [], "First check Positions shows your trade. Then:", [["Fill the half-off order", () => stepTwo(T), true], ["Close", close]], `It will be a limit to ${T.d > 0 ? "sell" : "buy"} ${T.h} at ${money(T.p1)}, reduce only.`);
+  }
+  async function stepTwo(T) {
+    const head = `NASDAQ ${side(T.d)}, step 2 of 2`;
+    panel("", head, [], "Filling the half-off order...", []);
+    let rows;
+    try {
+      rows = await fillHalf(T);
+    } catch (e) {
+      guard("X");
+      return panel("bad", head, [], `I couldn't fill it (${e.message}). Place it by hand: limit ${T.d > 0 ? "sell" : "buy"} ${T.h} at ${money(T.p1)}, reduce only.`, [["Close", close]]);
+    }
+    const good = rows.every((r) => r[1]);
+    guard(good ? T.d > 0 ? "S" : "L" : "X");
+    panel(good ? "good" : "bad", head, rows, good ? `Press ${btn(-T.d)} to place it.` : "A line says CHECK. Fix it by hand before you press anything.", [["Done", close, true]], "After this, the only job left is moving the stop when I text HALF IS OFF.");
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target && e.target.closest && e.target.closest('[data-testid^="submit-"]');
+    if (!b) return;
+    try {
+      const s = JSON.parse(sessionStorage.getItem(KEY) || "null");
+      if (s && s.step === 1 && !s.T.test) setTimeout(() => stepOneDone(s.T), 1500);
+    } catch {
+    }
+  }, true);
+  (async function start() {
+    const T = parseLink(location.hash);
+    if (location.hash.startsWith("#vh=")) history.replaceState(null, "", location.pathname + location.search);
+    let s = null;
+    try {
+      s = JSON.parse(sessionStorage.getItem(KEY) || "null");
+    } catch {
+    }
+    if (!T && !s) return;
+    await waitFor(() => document.body && document.head);
+    if (T) return stepOne(T);
+    if (s.step === 2) return stepOneDone(s.T);
+    return stepOne(s.T);
+  })();
+})();
