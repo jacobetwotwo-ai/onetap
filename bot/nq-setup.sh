@@ -35,7 +35,7 @@ case "${1:-}" in
   entry) case "${2:-}" in simple|half|market) echo "$2" > nq-entry; echo "Entry is now: $2" ;; *) echo "Entry: $(cat nq-entry 2>/dev/null || echo simple). Change it with: nq entry simple, nq entry half, or nq entry market" ;; esac ;;
   off) systemctl disable --now nq-alert.timer; echo "NASDAQ alerts off." ;;
   on) systemctl enable --now nq-alert.timer; echo "NASDAQ alerts on." ;;
-  update) curl -fsSL "https://jacobetwotwo-ai.github.io/onetap/bot/nq-setup.sh?v=$(date +%s)" | bash ;;
+  update) curl -fsSL "https://jacobetwotwo-ai.github.io/onetap/bot/nq-setup.sh?v=$(date +%s)" | bash; exit ;;  # exit: this file was just rewritten under the running shell
   *) echo "nq test | log | entry simple | entry half | entry market | off | on | update" ;;
 esac
 EOF

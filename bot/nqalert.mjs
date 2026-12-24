@@ -311,19 +311,20 @@ function fadeTicket(s, price, risk = FADE.risk) {
   return { ok: units >= 0.02, why: units >= 0.02 ? null : "The size would be too small.", side, d: s.d, entry: price, stop, R, units, half, rest, tp1: tick2(price + s.d * FADE.T1 * R), tp2: tick2(price + s.d * FADE.T2 * R), risk, level: s.level };
 }
 function fadeTrack(tr, bars) {
-  let half = false, st = tr.stop;
+  let half = !!tr.half, st = half ? tr.entry : tr.stop, seen = tr.seen ?? tr.t - 1;
   const d = tr.d;
   for (const [t, , h, l] of bars) {
-    if (t < tr.t) continue;
-    if (d > 0 ? l <= st : h >= st) return { half, end: half ? "even" : "stop", at: t };
+    if (t <= seen) continue;
+    seen = t;
+    if (d > 0 ? l <= st : h >= st) return { half, end: half ? "even" : "stop", at: t, seen };
     if (t === tr.t) continue;
     if (!half && (d > 0 ? h >= tr.tp1 : l <= tr.tp1)) {
       half = true;
       st = tr.entry;
     }
-    if (d > 0 ? h > tr.tp2 : l < tr.tp2) return { half: true, end: "target", at: t };
+    if (d > 0 ? h > tr.tp2 : l < tr.tp2) return { half: true, end: "target", at: t, seen };
   }
-  return { half, end: null, at: null };
+  return { half, end: null, at: null, seen };
 }
 var T = (m, now, diff) => clock(F2(now / DAY3) * DAY3 + m, diff);
 var buy = (d) => d > 0 ? "sell" : "buy";
@@ -573,13 +574,14 @@ async function passFade({ now, state, feed, send, note = () => {
   if (tr && !test) {
     let bars;
     try {
-      bars = (await feed.bars("1m")).filter((x) => x[0] <= now).map((x) => [nyMin(x[0]), ...x.slice(1)]);
+      bars = (await feed.bars("1m")).filter((x) => x[0] + 6e4 <= now).map((x) => [nyMin(x[0]), ...x.slice(1)]);
       if (!bars.length) throw new Error("no 1-minute candles");
     } catch (e) {
       note(`feed: ${e.message}`);
       return "feed error";
     }
     const r = fadeTrack(tr, bars), was = tr.half;
+    tr.seen = r.seen;
     if (r.half) tr.half = 1;
     if (r.end) {
       tr.end = r.end;
