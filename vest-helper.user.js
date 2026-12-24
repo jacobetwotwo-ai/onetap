@@ -64,18 +64,14 @@
     const sel = q("size-unit-select");
     if (!sel) throw new Error("no size unit menu");
     if (sel.innerText.includes(VEST.market)) return;
-    const pe = (el, t) => el.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, button: 0, pointerType: "mouse", isPrimary: true }));
-    pe(sel, "pointerdown");
-    let o = await waitFor(() => q("size-unit-option-token"), 1500);
-    if (!o) {
-      press(sel);
-      o = await waitFor(() => q("size-unit-option-token"), 1500);
-    }
+    const key = (el, k) => el.dispatchEvent(new KeyboardEvent("keydown", { key: k, code: k, bubbles: true, cancelable: true }));
+    sel.focus();
+    key(sel, "ArrowDown");
+    const o = await waitFor(() => q("size-unit-option-token"), 2e3);
     if (!o) throw new Error("the size unit menu didn't open");
-    pe(o, "pointermove");
-    pe(o, "pointerdown");
-    pe(o, "pointerup");
-    await waitFor(() => q("size-unit-select").innerText.includes(VEST.market), 2e3);
+    key(o, "Enter");
+    if (!await waitFor(() => q("size-unit-select").innerText.includes(VEST.market), 2e3)) throw new Error("the size unit didn't change to " + VEST.market);
+    await sleep(200);
   }
   var val = (id) => {
     const e = q(id);
