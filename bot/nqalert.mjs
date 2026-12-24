@@ -351,7 +351,7 @@ From ${win} I'll text GET READY, then ENTER NOW with the exact size, stop and ta
 var readyText = (d, at, diff = 60, closed = false) => `GET READY: possible ${d > 0 ? "LONG" : "SHORT"} on NASDAQ
 Open NAS100-PERP on Vest. Don't enter yet.
 ${closed ? `I'll text ENTER NOW or CANCEL at ${clock(at, diff)}.` : `The candle closes at ${clock(at, diff)}. I'll text ENTER NOW or CANCEL by ${clock(at + FADE.delay, diff)}.`}`;
-var enterText = (k, now, by, diff = 60) => `ENTER NOW: ${k.side} NASDAQ on Vest
+var enterText = (k, now, by, diff = 60, link = null) => `ENTER NOW: ${k.side} NASDAQ on Vest
 Get in by ${clock(by, diff)} or skip it.
 
 1. ${k.d > 0 ? "Long" : "Short"} NAS100-PERP at market, size ${k.units}
@@ -360,7 +360,10 @@ Get in by ${clock(by, diff)} or skip it.
 4. Limit to close the rest: ${buy(k.d)} ${k.rest} at ${n22(k.tp2)}
 
 This risks about $${k.risk}. Price is near ${n02(k.entry)}.
-Then leave it alone. I'll text you when to move the stop.`;
+Then leave it alone. I'll text you when to move the stop.${link ? `
+
+On your computer, one tap fills it in:
+${link}` : ""}`;
 var noGoText = (why, more) => `CANCEL: no NASDAQ trade
 ${why}${more ? "\nI'm still watching." : ""}`;
 var halfText = (tr) => `HALF IS OFF: NASDAQ reached ${n22(tr.tp1)}
@@ -379,8 +382,14 @@ Close what's left at market on Vest, then cancel the leftover stop and limit.`;
 var flatText = (tr, price, half) => `CLOSE IT NOW: end of day for NASDAQ
 Close what's left of your ${tr.d > 0 ? "long" : "short"} at market on Vest, then cancel the leftover stop and ${half ? "limit" : "limits"}. Price is near ${n02(price)}.`;
 
+// src/vesthelper.js
+var VEST = { page: "https://next.vestmarkets.com/trade/NAS100-PERP", market: "NAS100-PERP", fresh: 3 };
+function vestLink(k, nowMs, test = false) {
+  return `${VEST.page}#vh=1&d=${k.d > 0 ? "L" : "S"}&u=${k.units}&sl=${k.stop}&tp=${k.tp2}&h=${k.half}&p1=${k.tp1}&r=${k.risk}&t=${Math.floor(nowMs / 6e4)}${test ? "&x=1" : ""}`;
+}
+
 // bot/nqalert.js
-var VEST = "https://api-gateway.hz.vestmarkets.com";
+var VEST2 = "https://api-gateway.hz.vestmarkets.com";
 var SYM = "NDX-USD-PERP";
 var DAY4 = 1440;
 var F3 = Math.floor;
@@ -391,9 +400,9 @@ var get = async (url, opt = {}) => {
   return r.json();
 };
 var live = {
-  bars: async (iv) => ((await get(`${VEST}/v2/klines?symbol=${SYM}&interval=${iv}&limit=1000`, { headers: { xrestservermm: "restserver0" } })).data || []).map((x) => [Number(x[0]), +x[1], +x[2], +x[3], +x[4]]).sort((a, b) => a[0] - b[0]),
+  bars: async (iv) => ((await get(`${VEST2}/v2/klines?symbol=${SYM}&interval=${iv}&limit=1000`, { headers: { xrestservermm: "restserver0" } })).data || []).map((x) => [Number(x[0]), +x[1], +x[2], +x[3], +x[4]]).sort((a, b) => a[0] - b[0]),
   price: async () => {
-    const t = ((await get(`${VEST}/v3/ticker/latest?symbols=${SYM}`, { headers: { xrestservermm: "restserver0" } })).tickers || [])[0];
+    const t = ((await get(`${VEST2}/v3/ticker/latest?symbols=${SYM}`, { headers: { xrestservermm: "restserver0" } })).tickers || [])[0];
     if (!t || t.status !== "TRADING" || !(+t.markPrice > 0)) throw new Error("Vest NASDAQ is not trading");
     return +t.markPrice;
   },
@@ -645,7 +654,7 @@ async function passFade({ now, state, feed, send, note = () => {
     if (test) {
       await send("TEST, not a trade\n" + p.text);
       const k = fadeTicket({ d: -1, wick: price + 0.5 * a, level: price + 0.3 * a, a }, price);
-      await send("TEST of the entry text, there is NO trade now\n" + enterText(k, t, t + FADE.late, diff));
+      await send("TEST of the entry text, there is NO trade now\n" + enterText(k, t, t + FADE.late, diff, vestLink(k, now, true)));
       return "test";
     }
     state.plan = p.kind;
@@ -678,7 +687,7 @@ async function passFade({ now, state, feed, send, note = () => {
       if (k.ok) {
         state.tr = { day: day2, t, d: k.d, entry: k.entry, stop: k.stop, R: k.R, tp1: k.tp1, tp2: k.tp2, units: k.units, risk: k.risk, half: 0, end: null };
         state.took++;
-        await send(enterText(k, t, s.t + FADE.late, diff));
+        await send(enterText(k, t, s.t + FADE.late, diff, vestLink(k, now)));
         return "enter";
       }
       if (warned) await send(noGoText(k.why, more));
@@ -721,7 +730,7 @@ async function main() {
     if (!env.TELEGRAM_TOKEN || !env.TELEGRAM_CHAT) throw new Error("Telegram is not set up");
     for (let k = 0; ; k++) {
       try {
-        const r2 = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT, text, disable_notification: silent }), signal: AbortSignal.timeout(9e3) });
+        const r2 = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT, text, disable_notification: silent, disable_web_page_preview: true }), signal: AbortSignal.timeout(9e3) });
         if (!r2.ok) throw new Error("Telegram said " + r2.status);
         return;
       } catch (e) {
