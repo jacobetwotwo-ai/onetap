@@ -11,7 +11,7 @@
 // ==/UserScript==
 (() => {
   // src/vesthelper.js
-  var VEST = { page: "https://next.vestmarkets.com/trade/NAS100-PERP", market: "NAS100-PERP", fresh: 4 };
+  var VEST = { page: "https://next.vestmarkets.com/trade/NAS100-PERP", market: "NAS100-PERP", fresh: 3 };
   var num = (v) => typeof v === "string" && /^\d+(\.\d+)?$/.test(v) ? +v : NaN;
   function parseLink(hash) {
     const m = /^#?vh=1&(.*)$/.exec(String(hash || ""));
@@ -229,7 +229,7 @@ body[data-vh="L"] [data-testid="submit-long"],body[data-vh="S"] [data-testid="su
     }
     guard(good && !out ? T.d > 0 ? "L" : "S" : "X");
     save(T, 1);
-    panel(good && !out ? "good" : "bad", head, rows, out ? "Log in to Vest, then click the link in Telegram again." : good ? `Check the account at the top, then press ${btn(T.d)}.` : "A line says CHECK. Fix it by hand from Telegram, or skip this trade.", [["I pressed it. Next: half-off order", () => stepOneDone(T), true], ["Close", close]], "The stop and the final target go in with this order.");
+    panel(good && !out ? "good" : "bad", head, rows, out ? "Log in to Vest, then click the link in Telegram again." : good ? `Check the account at the top, then press ${btn(T.d)}.` : "A line says CHECK. Fix it by hand from Telegram, or skip this trade.", good && !out ? [["I pressed it. Next: half-off order", () => stepOneDone(T), true], ["Close", close]] : [["Close", close]], "The stop and the final target go in with this order.");
   }
   function stepOneDone(T) {
     localStorage.setItem("vh-done-" + T.t, "1");
@@ -247,9 +247,9 @@ body[data-vh="L"] [data-testid="submit-long"],body[data-vh="S"] [data-testid="su
       guard("X");
       return panel("bad", head, [], `I couldn't fill it (${e.message}). Place it by hand: limit ${T.d > 0 ? "sell" : "buy"} ${T.h} at ${money(T.p1)}, reduce only.`, [["Close", close]]);
     }
-    const good = rows.every((r) => r[1]);
+    const good = rows.every((r) => r[1]), ro = q("reduce-only-checkbox"), noPos = !good && ro && ro.disabled;
     guard(good ? T.d > 0 ? "S" : "L" : "X");
-    panel(good ? "good" : "bad", head, rows, good ? `Press ${btn(-T.d)} to place it.` : "A line says CHECK. Fix it by hand before you press anything.", [["Done", close, true]], "After this, the only job left is moving the stop when I text HALF IS OFF.");
+    panel(good ? "good" : "bad", head, rows, good ? `Press ${btn(-T.d)} to place it.` : noPos ? "Vest won't let me tick Reduce Only. That usually means it shows no open position yet. Check Positions, then try again." : "A line says CHECK. Fix it by hand before you press anything.", good ? [["Done", close, true]] : [["Try again", () => stepTwo(T), true], ["Close", close]], "After this, the only job left is moving the stop when I text HALF IS OFF.");
   }
   document.addEventListener("click", (e) => {
     const b = e.target && e.target.closest && e.target.closest('[data-testid^="submit-"]');
