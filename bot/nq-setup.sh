@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # NASDAQ level alerts on Telegram: installs or updates them. Reads public prices only; no trading key.
 #   nq test   send today's picture now     nq log   what it did     nq off / nq on   pause or resume     nq update
-#   nq entry half     limit at half the wick     nq entry market   market order at the close
+#   nq entry simple   15m, 1H and 4H levels, market entry, half off at 2R then stop to entry (the default since Dec 24)
+#   nq entry half     4H levels, limit at half the wick     nq entry market   4H levels, market order at the close
 set -euo pipefail
 cd /opt/manager
 curl -fsSL "https://jacobetwotwo-ai.github.io/onetap/bot/nqalert.mjs?v=$(date +%s)" -o nqalert.new && node --check nqalert.new 2>/dev/null || true
 grep -q "NASDAQ" nqalert.new && mv nqalert.new nqalert.mjs
+[ -f .nq-simple ] || { echo simple > nq-entry; touch .nq-simple; }  # one-time switch to the simple rules; nq entry half goes back
 cat > /etc/systemd/system/nq-alert.service <<'EOF'
 [Unit]
 Description=NASDAQ level alerts (Telegram only, never trades)
@@ -17,10 +19,9 @@ TimeoutStartSec=55
 EOF
 cat > /etc/systemd/system/nq-alert.timer <<'EOF'
 [Unit]
-Description=Every minute on weekday mornings, New York time
+Description=Every minute on weekdays, 7 am to 5 pm New York (it only does work in the morning or while a trade is open)
 [Timer]
-OnCalendar=Mon..Fri *-*-* 07..12:*:05 America/New_York
-OnCalendar=Mon..Fri *-*-* 16:50..58:05 America/New_York
+OnCalendar=Mon..Fri *-*-* 07..16:*:05 America/New_York
 AccuracySec=1s
 [Install]
 WantedBy=timers.target
@@ -31,11 +32,11 @@ cd /opt/manager
 case "${1:-}" in
   test) /usr/bin/node nqalert.mjs test ;;
   log) tail -30 nq-log.txt ;;
-  entry) case "${2:-}" in half|market) echo "$2" > nq-entry; echo "Entry is now: $2" ;; *) echo "Entry: $(cat nq-entry 2>/dev/null || echo half). Change it with: nq entry half, or nq entry market" ;; esac ;;
+  entry) case "${2:-}" in simple|half|market) echo "$2" > nq-entry; echo "Entry is now: $2" ;; *) echo "Entry: $(cat nq-entry 2>/dev/null || echo simple). Change it with: nq entry simple, nq entry half, or nq entry market" ;; esac ;;
   off) systemctl disable --now nq-alert.timer; echo "NASDAQ alerts off." ;;
   on) systemctl enable --now nq-alert.timer; echo "NASDAQ alerts on." ;;
   update) curl -fsSL "https://jacobetwotwo-ai.github.io/onetap/bot/nq-setup.sh?v=$(date +%s)" | bash ;;
-  *) echo "nq test | log | entry half | entry market | off | on | update" ;;
+  *) echo "nq test | log | entry simple | entry half | entry market | off | on | update" ;;
 esac
 EOF
 chmod +x /usr/local/bin/nq

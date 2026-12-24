@@ -117,7 +117,7 @@ var clock = (t, diff) => {
   return `${h % 12 || 12}:${String(m % 60).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
 };
 function morning({ levels, swept = [], price, a, now, diff = 60 }) {
-  const d = day(now), T = (m) => clock(F(now / DAY2) * DAY2 + m, diff);
+  const d = day(now), T2 = (m) => clock(F(now / DAY2) * DAY2 + m, diff);
   if (SHUT[d]) return { kind: "none", levels: [], text: `NO TRADE DAY on NASDAQ
 US markets are closed for ${SHUT[d]}.` };
   if (EARLY[d]) return { kind: "none", levels: [], text: `NO TRADE DAY on NASDAQ
@@ -130,7 +130,7 @@ US markets close early for ${EARLY[d]}, so there isn't time for a trade to reach
 ${all ? `The closest good level is ${n0(all.L)}, ${n0(Math.abs(all.L - price))} points from here. Too far: days like this gave a trade about 1 time in 100.` : "There are no good 4-hour levels right now."}
 Nothing to do. Next check is the next trading morning.` };
   }
-  const kind = past.length || ok[0].dist <= NQA.near * a ? "trade" : "quiet", line = (x) => `${x.d < 0 ? "SHORT" : "LONG"} at ${n0(x.L)} (${n0(x.dist)} points ${x.d < 0 ? "up" : "down"}${x.after10 ? `, only after ${T(600)}` : ""})`;
+  const kind = past.length || ok[0].dist <= NQA.near * a ? "trade" : "quiet", line = (x) => `${x.d < 0 ? "SHORT" : "LONG"} at ${n0(x.L)} (${n0(x.dist)} points ${x.d < 0 ? "up" : "down"}${x.after10 ? `, only after ${T2(600)}` : ""})`;
   const up = ok.filter((x) => x.d < 0).slice(0, 3), dn = ok.filter((x) => x.d > 0).slice(0, 3);
   return { kind, levels: ok, text: `NASDAQ levels for today (${kind === "trade" ? "in play" : "long shot, price is far away"})
 Vest NAS100-PERP is at ${n0(price)}
@@ -138,7 +138,7 @@ Vest NAS100-PERP is at ${n0(price)}
 ${past.map((x) => `Already past ${n0(x.L)}: ${x.d < 0 ? "SHORT" : "LONG"} if it closes back ${x.d < 0 ? "below" : "above"}
 `).join("")}${[...up.sort((x, y) => y.L - x.L), ...dn.sort((x, y) => y.L - x.L)].map(line).join("\n")}
 
-Don't put orders at these. Wait for price to go past a level and close back on a 15-minute candle, ${T(NQA.w0)} to ${T(NQA.w1)}. I'll text you when price reaches a level, then again with the entry if it sets up.` };
+Don't put orders at these. Wait for price to go past a level and close back on a 15-minute candle, ${T2(NQA.w0)} to ${T2(NQA.w1)}. I'll text you when price reaches a level, then again with the entry if it sets up.` };
 }
 var headsUp = (x, now, diff = 60) => {
   const sh = x.d < 0, L = n0(x.L);
@@ -219,11 +219,170 @@ function outcome(tr, bars) {
   return "open";
 }
 
+// src/nqfade.js
+var DAY3 = 1440;
+var F2 = Math.floor;
+var tod3 = (t) => (t % DAY3 + DAY3) % DAY3;
+var FADE = { np: [[15, 2], [60, 2], [240, 1]], age: 92, life: 7 * DAY3, back: 8, deep: 0.75, pad: 0.024, minK: 0.2, maxK: 9, delay: 2, w0: 480, w1: 720, T1: 2, T2: 6, late: 5, warn: 2, risk: 50, flat: 1010, plan: 465, reach: 6, near: 3 };
+function swings(bars, tf, np, upTo) {
+  const Z = [];
+  for (let k = 2 * np; k < bars.length; k++) {
+    if (bars[k].te > upTo) break;
+    const p = k - np, P = bars[p];
+    for (const d of [1, -1]) {
+      const v = (y) => d > 0 ? y.l : -y.h;
+      let piv = true;
+      for (let j = 1; j <= np; j++) if (!(v(P) < v(bars[p - j]) && v(P) < v(bars[p + j]))) piv = false;
+      if (piv) Z.push({ tf, d, L: d > 0 ? P.l : P.h, born: bars[k].te, to: bars[k].te + FADE.life });
+    }
+  }
+  return Z;
+}
+function fadeWalk(h1, m15, a) {
+  const out = { signals: [], levels: [], swept: [] };
+  if (m15.length < 50 || !(a > 0)) return out;
+  const start = m15[0][0], end = m15[m15.length - 1][0] + 15, H = h1.map(([t, , h, l]) => ({ t, h, l, te: t + 60 })), Q = m15.map(([t, , h, l]) => ({ t, h, l, te: t + 15 }));
+  const Z = [...swings(Q, 15, 2, end), ...swings(H, 60, 2, end), ...swings(fourHour(h1).map((x) => ({ ...x, te: x.t + 240 })), 240, 1, end)].sort((x, y) => x.born - y.born);
+  for (const z of Z) if (z.born < start) {
+    for (const b of H) if (b.t >= z.born && b.t < start && (z.d > 0 ? b.l <= z.L : b.h >= z.L)) {
+      z.dead = 1;
+      break;
+    }
+  }
+  const idx = (t) => {
+    let lo = -1, hi = m15.length - 1;
+    while (lo < hi) {
+      const m = lo + hi + 1 >> 1;
+      if (m15[m][0] <= t) lo = m;
+      else hi = m - 1;
+    }
+    return lo;
+  };
+  const age = (z, i) => z.born < start ? i + F2((start - z.born) / 15) : i - idx(z.born);
+  let act = [], p = 0;
+  const best = /* @__PURE__ */ new Map();
+  for (let i = 0; i < m15.length; i++) {
+    const [t, o, h, l, c] = m15[i];
+    while (p < Z.length && Z[p].born <= t) {
+      const z = Z[p++];
+      if (!z.dead && (o - z.L) * z.d > 0) act.push(z);
+    }
+    const kp = [];
+    for (const z of act) {
+      if (z.to <= t) continue;
+      const d = z.d;
+      if (!z.s) {
+        if (!(d > 0 ? l <= z.L : h >= z.L)) {
+          kp.push(z);
+          continue;
+        }
+        z.s = 1;
+        z.i = i;
+        z.w = d > 0 ? l : h;
+      } else z.w = d > 0 ? Math.min(z.w, l) : Math.max(z.w, h);
+      if ((c - z.L) * d > 0) {
+        const tc = t + 15, td = tod3(tc);
+        if (age(z, z.i) >= FADE.age && i - z.i <= FADE.back && td > FADE.w0 && td <= FADE.w1) {
+          const k = tc + "|" + d, e = best.get(k);
+          if (!e || Math.abs(z.w - c) > Math.abs(e.wick - c)) best.set(k, { t: tc, d, level: z.L, wick: z.w, close: c, tf: z.tf, a });
+        }
+        continue;
+      }
+      if ((z.L - c) * d > FADE.deep * a || i - z.i >= FADE.back) continue;
+      kp.push(z);
+    }
+    act = kp;
+  }
+  out.signals = [...best.values()].sort((x, y) => x.t - y.t || Math.abs(y.wick - y.close) - Math.abs(x.wick - x.close));
+  const n = m15.length - 1, view = (z) => ({ L: z.L, d: z.d, tf: z.tf, age: age(z, n + 1) });
+  out.levels = act.filter((z) => !z.s && z.to > end).map(view);
+  out.swept = act.filter((z) => z.s && age(z, z.i) >= FADE.age).map((z) => ({ ...view(z), wick: z.w }));
+  return out;
+}
+var tick2 = (v) => Math.round(v * 4) / 4;
+var n02 = (v) => Math.round(v).toLocaleString("en-US");
+var n22 = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function fadeTicket(s, price, risk = FADE.risk) {
+  const stop = tick2(s.wick - s.d * FADE.pad * s.a), R = (price - stop) * s.d, side = s.d > 0 ? "LONG" : "SHORT";
+  if (!(R > 0)) return { ok: false, why: "Price already ran past the stop.", side, d: s.d, stop, R };
+  if (R < FADE.minK * s.a) return { ok: false, why: "The stop would be too tight.", side, d: s.d, stop, R };
+  if (R > FADE.maxK * s.a) return { ok: false, why: "The stop would be too wide.", side, d: s.d, stop, R };
+  const units = F2(risk / R * 100) / 100, half = F2(units * 50) / 100, rest = Math.round((units - half) * 100) / 100;
+  return { ok: units >= 0.02, why: units >= 0.02 ? null : "The size would be too small.", side, d: s.d, entry: price, stop, R, units, half, rest, tp1: tick2(price + s.d * FADE.T1 * R), tp2: tick2(price + s.d * FADE.T2 * R), risk, level: s.level };
+}
+function fadeTrack(tr, bars) {
+  let half = false, st = tr.stop;
+  const d = tr.d;
+  for (const [t, , h, l] of bars) {
+    if (t < tr.t) continue;
+    if (d > 0 ? l <= st : h >= st) return { half, end: half ? "even" : "stop", at: t };
+    if (t === tr.t) continue;
+    if (!half && (d > 0 ? h >= tr.tp1 : l <= tr.tp1)) {
+      half = true;
+      st = tr.entry;
+    }
+    if (d > 0 ? h > tr.tp2 : l < tr.tp2) return { half: true, end: "target", at: t };
+  }
+  return { half, end: null, at: null };
+}
+var T = (m, now, diff) => clock(F2(now / DAY3) * DAY3 + m, diff);
+var buy = (d) => d > 0 ? "sell" : "buy";
+function fadeMorning({ levels, price, a, now, diff = 60 }) {
+  const left = Math.max(0, F2((F2(now / DAY3) * DAY3 + FADE.w1 - now) / 15)), ok = levels.filter((x) => x.age + left >= FADE.age && Math.abs(x.L - price) <= FADE.reach * a && (x.L - price) * x.d < 0).map((x) => ({ ...x, dist: Math.abs(x.L - price) })).sort((x, y) => x.dist - y.dist);
+  const pick = (d) => {
+    const r = [];
+    for (const x of ok) if (x.d === d && !r.some((y) => Math.abs(y.L - x.L) < 0.25 * a) && r.length < 2) r.push(x);
+    return r.map((x) => n02(x.L)).join(" or ");
+  }, up = pick(-1), dn = pick(1), win = `${T(FADE.w0, now, diff)} to ${T(FADE.w1, now, diff)}`;
+  if (!ok.length) return { kind: "none", text: `NASDAQ today: no level is close
+A trade is unlikely. Nothing to do.
+I'm still watching ${win} and will text ENTER NOW if one sets up.` };
+  const kind = ok[0].dist <= FADE.near * a ? "trade" : "quiet";
+  return { kind, text: `NASDAQ today: ${kind === "trade" ? "levels are close, a trade is possible" : "levels are far, a trade is less likely"}
+Vest NAS100-PERP is at ${n02(price)}
+
+${up ? `SHORT if it pokes above ${up} and fails
+` : ""}${dn ? `LONG if it dips below ${dn} and comes back
+` : ""}
+Nothing to do now. Don't place orders at these.
+From ${win} I'll text GET READY, then ENTER NOW with the exact size, stop and targets. No text means no trade.` };
+}
+var readyText = (d, at, diff = 60, closed = false) => `GET READY: possible ${d > 0 ? "LONG" : "SHORT"} on NASDAQ
+Open NAS100-PERP on Vest. Don't enter yet.
+${closed ? `I'll text ENTER NOW or CANCEL at ${clock(at, diff)}.` : `The candle closes at ${clock(at, diff)}. I'll text ENTER NOW or CANCEL by ${clock(at + FADE.delay, diff)}.`}`;
+var enterText = (k, now, by, diff = 60) => `ENTER NOW: ${k.side} NASDAQ on Vest
+Get in by ${clock(by, diff)} or skip it.
+
+1. ${k.d > 0 ? "Long" : "Short"} NAS100-PERP at market, size ${k.units}
+2. Stop loss at ${n22(k.stop)}
+3. Limit to close half: ${buy(k.d)} ${k.half} at ${n22(k.tp1)}
+4. Limit to close the rest: ${buy(k.d)} ${k.rest} at ${n22(k.tp2)}
+
+This risks about $${k.risk}. Price is near ${n02(k.entry)}.
+Then leave it alone. I'll text you when to move the stop.`;
+var noGoText = (why, more) => `CANCEL: no NASDAQ trade
+${why}${more ? "\nI'm still watching." : ""}`;
+var halfText = (tr) => `HALF IS OFF: NASDAQ reached ${n22(tr.tp1)}
+Do one thing now: move your stop to ${n22(tr.entry)}, your entry.
+The rest can't lose after that. Leave the last limit at ${n22(tr.tp2)} alone.`;
+var endText = (tr, end, more, until) => {
+  const tail = more ? `
+I'm still watching until ${until}.` : "\nDone for today.";
+  return end === "target" ? `FULL TARGET: NASDAQ reached ${n22(tr.tp2)}
+The trade is finished. Check Vest shows no position, and cancel the stop if it's still there.${tail}` : end === "even" ? `NASDAQ came back to your entry at ${n22(tr.entry)}
+The rest is closed at no loss and you kept the first half. Cancel the last limit at ${n22(tr.tp2)} on Vest.${tail}` : `STOPPED OUT: NASDAQ hit ${n22(tr.stop)}
+A normal loss, about $${tr.risk}. Cancel the two limits on Vest if they're still there.${tail}`;
+};
+var backText = (tr) => `CLOSE THE REST NOW: NASDAQ hit the first target at ${n22(tr.tp1)} and came straight back to your entry
+Close what's left at market on Vest, then cancel the leftover stop and limit.`;
+var flatText = (tr, price, half) => `CLOSE IT NOW: end of day for NASDAQ
+Close what's left of your ${tr.d > 0 ? "long" : "short"} at market on Vest, then cancel the leftover stop and ${half ? "limit" : "limits"}. Price is near ${n02(price)}.`;
+
 // bot/nqalert.js
 var VEST = "https://api-gateway.hz.vestmarkets.com";
 var SYM = "NDX-USD-PERP";
-var DAY3 = 1440;
-var F2 = Math.floor;
+var DAY4 = 1440;
+var F3 = Math.floor;
 var wait = (ms) => new Promise((r) => setTimeout(r, ms));
 var get = async (url, opt = {}) => {
   const r = await fetch(url, { ...opt, signal: AbortSignal.timeout(9e3) });
@@ -241,7 +400,7 @@ var live = {
 };
 async function pass({ now, state, feed, send, note = () => {
 }, test = false, pause = wait, mode = "half" }) {
-  const t = nyMin(now), day2 = F2(t / DAY3), m = t - day2 * DAY3, dow = new Date(t * 6e4).getUTCDay(), date = new Date(t * 6e4).toISOString().slice(0, 10), diff = t - (F2(now / 6e4) - 360);
+  const t = nyMin(now), day2 = F3(t / DAY4), m = t - day2 * DAY4, dow = new Date(t * 6e4).getUTCDay(), date = new Date(t * 6e4).toISOString().slice(0, 10), diff = t - (F3(now / 6e4) - 360);
   if (state.day !== day2) Object.assign(state, { day: day2, plan: null, heads: [], down: [], pre: null, order: null, sig: 0, noon: 0, flat: 0, bad: 0 });
   if (!test && (dow === 0 || dow === 6)) return "weekend";
   const shut = SHUT[date] || EARLY[date];
@@ -258,7 +417,7 @@ async function pass({ now, state, feed, send, note = () => {
       await send(filledText(o, diff));
       o.done = "filled";
       note(`filled ${o.entry}`);
-      state.trade = { day: day2, t: F2(t / 15) * 15 + 15, d: o.d, entry: o.entry, stop: o.stop, target: o.target, R: o.R, grade: "H" };
+      state.trade = { day: day2, t: F3(t / 15) * 15 + 15, d: o.d, entry: o.entry, stop: o.stop, target: o.target, R: o.R, grade: "H" };
       return "filled";
     }
     if (t >= o.t + NQA.half.wait) {
@@ -276,7 +435,7 @@ async function pass({ now, state, feed, send, note = () => {
   let d, price;
   try {
     d = await read();
-    const want = F2(t / 15) * 15 - 15;
+    const want = F3(t / 15) * 15 - 15;
     for (let k = 0; k < 4 && (!d.m15.length || d.m15[d.m15.length - 1][0] < want) && inSession(want); k++) {
       await pause(4e3);
       d = await read();
@@ -328,7 +487,7 @@ The rule is flat by the end of the day. It's at ${Math.round(price).toLocaleStri
     return "plan";
   }
   const s = X.signals[X.signals.length - 1];
-  if (s && F2((s.t - 1) / DAY3) === day2 && s.t > day2 * DAY3 + NQA.w0) {
+  if (s && F3((s.t - 1) / DAY4) === day2 && s.t > day2 * DAY4 + NQA.w0) {
     state.sig = 1;
     if (mode !== "half" && t - s.t > NQA.late) {
       note("signal seen too late");
@@ -350,7 +509,7 @@ The rule is flat by the end of the day. It's at ${Math.round(price).toLocaleStri
     const k = ticket(s, price);
     note(`signal ${JSON.stringify({ d: s.d, L: s.level, ...k })}`);
     await send(signalText(s, k, t, diff));
-    if (k.grade !== "PASS") state.trade = { day: day2, t: F2(t / 15) * 15 + 15, d: s.d, entry: k.entry, stop: k.stop, target: k.target, R: k.R, grade: k.grade };
+    if (k.grade !== "PASS") state.trade = { day: day2, t: F3(t / 15) * 15 + 15, d: s.d, entry: k.entry, stop: k.stop, target: k.target, R: k.R, grade: k.grade };
     return "signal";
   }
   if (state.pre && t >= state.pre.t) {
@@ -360,7 +519,7 @@ The rule is flat by the end of the day. It's at ${Math.round(price).toLocaleStri
   }
   if (mode === "half" && d.form && !state.pre && t % 15 >= 15 - NQA.half.warn && m < NQA.w1) {
     const p = walkLevels(d.h1, [...d.m15, d.form], { avg: () => a }).signals.pop();
-    if (p && p.t === d.form[0] + 15 && p.t > day2 * DAY3 + NQA.w0 && F2((p.t - 1) / DAY3) === day2) {
+    if (p && p.t === d.form[0] + 15 && p.t > day2 * DAY4 + NQA.w0 && F3((p.t - 1) / DAY4) === day2) {
       const k = halfTicket(p);
       if (k.grade !== "PASS") {
         await send(warnText(k, p.t, diff));
@@ -395,9 +554,162 @@ The rule is flat by the end of the day. It's at ${Math.round(price).toLocaleStri
   }
   return "watching";
 }
+async function passFade({ now, state, feed, send, note = () => {
+}, test = false, pause = wait }) {
+  const t = nyMin(now), day2 = F3(t / DAY4), m = t - day2 * DAY4, dow = new Date(t * 6e4).getUTCDay(), date = new Date(t * 6e4).toISOString().slice(0, 10), diff = t - (F3(now / 6e4) - 360);
+  if (state.day !== day2 || state.mode !== "simple") {
+    for (const k of Object.keys(state)) delete state[k];
+    Object.assign(state, { mode: "simple", day: day2, plan: null, pre: null, tr: null, last: 0, noon: 0, bad: 0, took: 0 });
+  }
+  if (!test && (dow === 0 || dow === 6)) return "weekend";
+  const shut = SHUT[date] || EARLY[date], tr = state.tr && !state.tr.end ? state.tr : null, more = m < FADE.w1, until = clock(day2 * DAY4 + FADE.w1, diff);
+  const planTime = !state.plan && m >= FADE.plan && m < FADE.w0 + 60, watch = !shut && state.plan && !tr && !state.noon && m >= FADE.plan && m <= FADE.w1 + FADE.late;
+  if (!test && !planTime && !watch && !tr) return "nothing due";
+  if (planTime && shut && !test) {
+    state.plan = "none";
+    await send(morning({ levels: [], price: 0, a: 1, now: t, diff }).text);
+    return "plan";
+  }
+  if (tr && !test) {
+    let bars;
+    try {
+      bars = (await feed.bars("1m")).filter((x) => x[0] <= now).map((x) => [nyMin(x[0]), ...x.slice(1)]);
+      if (!bars.length) throw new Error("no 1-minute candles");
+    } catch (e) {
+      note(`feed: ${e.message}`);
+      return "feed error";
+    }
+    const r = fadeTrack(tr, bars), was = tr.half;
+    if (r.half) tr.half = 1;
+    if (r.end) {
+      tr.end = r.end;
+      note(`trade ended: ${r.end}`);
+      await send(r.end === "even" && !was ? backText(tr) : endText(tr, r.end, more, until));
+      return "trade " + r.end;
+    }
+    if (m >= FADE.flat) {
+      tr.end = "time";
+      note("trade ended: time");
+      await send(flatText(tr, bars[bars.length - 1][4], tr.half));
+      return "flat";
+    }
+    if (r.half && !was) {
+      note("half off");
+      await send(halfText(tr));
+      return "half";
+    }
+    return "in a trade";
+  }
+  const read = async () => {
+    const [h, q] = await Promise.all([feed.bars("1h"), feed.bars("15m")]), ny = (x) => [nyMin(x[0]), ...x.slice(1)], closed = (a2, w) => a2.filter((x) => x[0] + w * 6e4 <= now).map(ny).filter((x) => inSession(x[0]));
+    return { h1: closed(h, 60), m15: closed(q, 15), form: q.filter((x) => x[0] + 9e5 > now).map(ny)[0] || null };
+  };
+  let d, price;
+  try {
+    d = await read();
+    const want = F3(t / 15) * 15 - 15;
+    for (let k = 0; k < 4 && (!d.m15.length || d.m15[d.m15.length - 1][0] < want) && inSession(want); k++) {
+      await pause(4e3);
+      d = await read();
+    }
+    price = await feed.price();
+    if (d.m15.length < 200 || d.h1.length < 150) throw new Error("not enough candle history");
+    if (inSession(want) && d.m15[d.m15.length - 1][0] < want) throw new Error("the last 15-minute candle is missing");
+  } catch (e) {
+    note(`feed: ${e.message}`);
+    state.bad++;
+    if (planTime && m >= FADE.plan + 5 && state.bad >= 3 && !state.told || state.bad === 6 && watch) {
+      state.told = day2;
+      await send(`NASDAQ alerts can't read Vest's prices right now (${String(e.message).slice(0, 60)}). Treat today as a no trade day unless I text ENTER NOW.`);
+    }
+    return "feed error";
+  }
+  state.bad = 0;
+  delete state.told;
+  let a = 0;
+  try {
+    if (!state.a || state.aDay !== day2 || test) {
+      state.a = normal((await feed.normalBars(now)).filter((x) => x[0] + 9e5 <= now).map((x) => [nyMin(x[0]), ...x.slice(1)]).filter((x) => inSession(x[0])));
+      state.aDay = day2;
+    }
+    a = state.a;
+  } catch {
+  }
+  if (!(a > 0)) a = normal(d.m15);
+  if (!(a > 0)) return "no normal candle yet";
+  const X = fadeWalk(d.h1, d.m15, a);
+  if (planTime || test) {
+    const p = fadeMorning({ levels: X.levels, price, a, now: t, diff });
+    if (test) {
+      await send("TEST, not a trade\n" + p.text);
+      const k = fadeTicket({ d: -1, wick: price + 0.5 * a, level: price + 0.3 * a, a }, price);
+      await send("TEST of the entry text, there is NO trade now\n" + enterText(k, t, t + FADE.late, diff));
+      return "test";
+    }
+    state.plan = p.kind;
+    note(`plan: ${p.kind} (${X.levels.length} levels)`);
+    await send(p.text);
+    return "plan";
+  }
+  const s = X.signals.filter((x) => F3((x.t - 1) / DAY4) === day2).reduce((b, x) => !b || x.t > b.t ? x : b, null);
+  if (s && s.t > state.last) {
+    const warned = state.pre && state.pre.t === s.t && state.pre.d === s.d;
+    if (t - s.t > FADE.late - 2) {
+      state.last = s.t;
+      note("signal seen too late");
+      if (warned) {
+        state.pre = null;
+        await send(noGoText("I caught it too late to get in.", more));
+        return "late";
+      }
+    } else if (t < s.t + FADE.delay) {
+      if (warned) return "confirming";
+      state.pre = { t: s.t, d: s.d };
+      note(`closed back ${s.d > 0 ? "long" : "short"} at ${Math.round(s.level)}`);
+      await send(readyText(s.d, s.t + FADE.delay, diff, true));
+      return "ready";
+    } else {
+      state.last = s.t;
+      state.pre = null;
+      const k = fadeTicket(s, price);
+      note(`signal ${JSON.stringify({ tf: s.tf, L: s.level, wick: s.wick, ...k })}`);
+      if (k.ok) {
+        state.tr = { day: day2, t, d: k.d, entry: k.entry, stop: k.stop, R: k.R, tp1: k.tp1, tp2: k.tp2, units: k.units, risk: k.risk, half: 0, end: null };
+        state.took++;
+        await send(enterText(k, t, s.t + FADE.late, diff));
+        return "enter";
+      }
+      if (warned) await send(noGoText(k.why, more));
+      return "skipped";
+    }
+  }
+  if (state.pre && t >= state.pre.t) {
+    state.pre = null;
+    await send(noGoText("The candle didn't close back past the level.", more));
+    return "cancel";
+  }
+  if (m >= FADE.w1 + FADE.late - 1) {
+    if (!state.noon) {
+      state.noon = 1;
+      if (state.plan !== "none" && !state.took) await send("No NASDAQ trade today. The window is closed, so you can stop watching.", true);
+    }
+    return "window closed";
+  }
+  if (d.form && !state.pre && t % 15 >= 15 - FADE.warn && more) {
+    const p = fadeWalk(d.h1, [...d.m15, d.form], a).signals.find((x) => x.t === d.form[0] + 15);
+    if (p && p.t > state.last) {
+      state.pre = { t: p.t, d: p.d };
+      note(`ready ${p.d > 0 ? "long" : "short"} at ${Math.round(p.level)}`);
+      await send(readyText(p.d, p.t, diff));
+      return "ready";
+    }
+  }
+  return "watching";
+}
 async function main() {
   const env = Object.fromEntries((existsSync("./.env") ? readFileSync("./.env", "utf8") : "").split("\n").map((l) => l.match(/^(TELEGRAM_TOKEN|TELEGRAM_CHAT)=(.*)$/)).filter(Boolean).map((x) => [x[1], x[2].trim().replace(/^["']|["']$/g, "")]));
-  const file = "./nq-state.json", state = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {}, now = Date.now(), mode = existsSync("./nq-entry") && readFileSync("./nq-entry", "utf8").trim() === "market" ? "market" : "half";
+  const file = "./nq-state.json", state = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {}, now = Date.now(), saved = existsSync("./nq-entry") ? readFileSync("./nq-entry", "utf8").trim() : "simple", mode = ["half", "market"].includes(saved) ? saved : "simple";
+  if (state.mode === "simple" !== (mode === "simple")) for (const k of Object.keys(state)) delete state[k];
   const note = (x) => {
     console.log(x);
     appendFileSync("./nq-log.txt", `${new Date(now).toISOString()} ${x}
@@ -419,7 +731,7 @@ async function main() {
   const before = JSON.stringify(state);
   let r;
   try {
-    r = await pass({ now, state, feed: live, send, note, mode, test: process.argv[2] === "test" });
+    r = await (mode === "simple" ? passFade : pass)({ now, state, feed: live, send, note, mode, test: process.argv[2] === "test" });
   } catch (e) {
     note("error: " + e.message);
     process.exitCode = 1;
@@ -432,5 +744,6 @@ async function main() {
 if (/nqalert\.mjs$/.test(process.argv[1] || "")) main();
 export {
   live,
-  pass
+  pass,
+  passFade
 };
