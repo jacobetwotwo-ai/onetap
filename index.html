@@ -5013,6 +5013,22 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
       },
       { id: "reddit-ifvg", name: "Reddit gold IFVG post", what: "First 15m inverse gap in Asia on gold, 1 to 1", proof: "self", kept: [] },
       {
+        id: "dmh",
+        name: "Dumb Money Hunter",
+        what: "Dumb Money Concepts: candle body levels, fail to gain or lose",
+        proof: "self",
+        sells: true,
+        kept: ["Do not copy: no hard stops and adding to a loser inside a zone. He has a video about blowing an account that way.", "His claims of 80 to 100% come with no trade count. On our data the level behind was reached about a third of the time."]
+      },
+      {
+        id: "donoh",
+        name: "Rob Donoh",
+        what: "Prop firm funding approach, Asian sweep and change in delivery",
+        proof: "self",
+        sells: true,
+        kept: ["Count a stack of cheap challenges as one bet. Track the pass rate and the payout per account bought.", "His approach multiplies an edge, it does not replace one. With no skill it about breaks even on current rules.", "A firm can wipe the buffer. $60,000 of his was voided when he was moved live, so withdraw at every chance."]
+      },
+      {
         id: "sonny",
         name: "sonnyvaneskoo",
         what: "An AI that studies ICT videos and paper trades",
@@ -5208,6 +5224,89 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
         recent: { n: 123, avg: -0.07 },
         long: { n: 3627, avg: -0.14 },
         note: "A coin flip minus costs. Flipping the direction lost the same."
+      },
+      {
+        id: "dmc-open",
+        name: "DMC market open, first 5m candle",
+        from: ["dmh"],
+        market: "NASDAQ",
+        status: "Ruled out",
+        kb: true,
+        doc: "dumb-money-hunter-dmc-test-2026-12-24",
+        recent: { n: 145, avg: -0.07 },
+        long: { n: 907, avg: -0.01 },
+        note: "The next candle went his way 49% of the time, against a claimed 90%."
+      },
+      {
+        id: "dmc-fail-1h",
+        name: "DMC fail to gain or lose, 1H",
+        from: ["dmh"],
+        market: "NASDAQ",
+        status: "Ruled out",
+        kb: true,
+        doc: "dumb-money-hunter-dmc-test-2026-12-24",
+        recent: { n: 461, avg: -0.09 },
+        long: { n: 3487, avg: 0.06 },
+        note: "Target reached 35 to 39% of the time. Flipping the trade scored about the same."
+      },
+      {
+        id: "dmc-gain",
+        name: "DMC close beyond a level, 15m",
+        from: ["dmh"],
+        market: "NASDAQ",
+        status: "Ruled out",
+        kb: true,
+        doc: "dumb-money-hunter-dmc-test-2026-12-24",
+        recent: { n: 1683, avg: -0.12 },
+        long: { n: 11280, avg: -0.02 },
+        note: "Entering on the retest was worse."
+      },
+      {
+        id: "dmc-fail-15m",
+        name: "DMC fail to gain or lose, 15m",
+        from: ["dmh"],
+        market: "NASDAQ",
+        status: "Ruled out",
+        kb: true,
+        doc: "dumb-money-hunter-dmc-test-2026-12-24",
+        recent: { n: 1472, avg: -0.26 },
+        long: { n: 9987, avg: -0.12 },
+        note: "Body levels did no better than ordinary wick levels."
+      },
+      {
+        id: "dmc-gold",
+        name: "DMC levels on gold, 4H",
+        from: ["dmh"],
+        market: "Gold",
+        status: "Ruled out",
+        kb: true,
+        doc: "dumb-money-hunter-dmc-test-2026-12-24",
+        recent: { n: 201, avg: -0.11 },
+        long: { n: 1572, avg: -0.32 },
+        note: "Recent is 1H candles, Jun to Dec 2026. Daily levels were no better."
+      },
+      {
+        id: "donoh-nq",
+        name: "Donoh model on NASDAQ, New York",
+        from: ["donoh"],
+        market: "NASDAQ",
+        status: "Ruled out",
+        kb: true,
+        doc: "rob-donoh-funded-approach-test-2026-12-24",
+        recent: { n: 409, avg: 0.01 },
+        long: { n: 2316, avg: 0.01 },
+        note: "Asian range swept, change in delivery, 2R. Flipped scored the same on the long history."
+      },
+      {
+        id: "donoh-ldn",
+        name: "Donoh London reversal, EUR and GBP",
+        from: ["donoh"],
+        market: "Forex",
+        status: "Ruled out",
+        kb: true,
+        doc: "rob-donoh-funded-approach-test-2026-12-24",
+        long: { n: 6497, avg: -0.03 },
+        note: "2005 to 2020. He says himself it struggled in 2026."
       },
       {
         id: "trullas-macd",
@@ -6774,7 +6873,7 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.48.0";
+  var APP_V = "0.48.1";
   var OV = {};
   function hashStr(x) {
     let v = 0;
