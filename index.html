@@ -743,6 +743,16 @@ details.card.src[open]>summary .learn{color:var(--ink);font-weight:600}details.c
 details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.src>.keptl{margin:0 15px 9px}details.card.src>*:last-child{margin-bottom:14px}
 .keptl{font:700 11px var(--body);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-top:4px}
 .hjump{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.hjump .link.inline{font-size:13px;letter-spacing:0;text-transform:none}#sec-pos{scroll-margin-top:12px}
+.pcos{display:flex;gap:6px;flex:none}.pline>span:first-child{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* v0.54: Levels drill, step size, learning path */
+.seg.five{grid-template-columns:repeat(5,1fr)}.seg.five.sub{margin:0 0 10px}.seg.five.sub button{font-size:13.5px;padding:9px 0}
+.lvc.tap{cursor:crosshair}.lvc.tap svg{touch-action:manipulation}
+.card.path{gap:6px}.pstep{display:flex;align-items:center;gap:11px;width:100%;margin:0;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:none;color:var(--ink2);text-align:left}
+.pstep i{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:700 12px var(--body);font-style:normal;border:1px solid var(--line2);color:var(--muted)}
+.pstep span{display:flex;flex-direction:column;gap:1px;min-width:0}.pstep b{font:600 14.5px var(--body);color:var(--ink2)}.pstep small{font:500 12px var(--body);color:var(--muted)}
+.pstep.now{border-color:var(--accent-line)}.pstep.now i{border-color:var(--accent);color:var(--accent)}.pstep.now b{color:var(--ink)}
+.pstep.done i{background:var(--accent);border-color:var(--accent);color:#000}.pstep.done b{color:var(--muted)}
+.pstep.done i{background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat}
 
 </style>
 </head>
@@ -5998,7 +6008,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     const Y = (v) => Math.round(bot - (v - (lo - pad)) / (hi - lo + 2 * pad) * (bot - top));
     let bw = Math.max(1, Math.floor(step * 0.66));
     if (bw > 2 && bw % 2 === 0) bw--;
-    let s = `<svg viewBox="0 0 ${w} ${h2}" width="${w}" height="${h2}" aria-hidden="true">`;
+    let s = `<svg viewBox="0 0 ${w} ${h2}" width="${w}" height="${h2}" aria-hidden="true" data-sc="${lo - pad},${hi + pad},${top},${bot},${step},${cut},${plotW}">`;
     const last = c[c.length - 1], ly = Y(last.c) + 0.5;
     const tags = trade.map((l) => ({ y: Math.max(top, Math.min(bot, Y(l.p))) + 0.5, cls: l.cls, txt: priceText(l.p) }));
     tags.push({ y: Math.max(top, Math.min(bot, Y(last.c))) + 0.5, cls: last.c >= last.o ? "u" : "d", txt: priceText(last.c) });
@@ -6068,6 +6078,64 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
       s += `<line class="${cl}" x1="${cx}" x2="${cx}" y1="${Y(x.h)}" y2="${Y(x.l) + 1}"/><rect class="${cl}" x="${cx - bw / 2}" width="${bw}" y="${Math.min(yo, yc)}" height="${Math.max(1, Math.abs(yo - yc))}"/>`;
     }
     return s + `</g></svg>`;
+  }
+
+  // src/levels.js
+  var LV_MIN_AGE = 19;
+  var LV_REACH = 10;
+  var LV_PASS = 0.6;
+  var LV_TOL = 0.3;
+  var LV_BENCH = { right: 0.97, finds: 0.7 };
+  var drillChart = (s) => htfCandles(s, "h1", 0);
+  function levelKey(s, c) {
+    const a = s.a > 0 ? s.a : 40, out = [];
+    for (const z of (s.levels || []).filter((z2) => z2.w == null && z2.age <= (c.length - 1) * 4).sort((x, y) => y.tf - x.tf)) if (!out.some((o) => o.d === z.d && Math.abs(o.L - z.L) < LV_TOL * a)) out.push({ L: z.L, d: z.d, tf: z.tf, name: levelName(z) });
+    return out.sort((x, y) => y.L - x.L);
+  }
+  function snapMark(c, k, price, per = 0, reach = 1) {
+    let best = null;
+    for (let j = Math.max(0, k - reach); j <= Math.min(c.length - 1, k + reach); j++) for (const d of [-1, 1]) {
+      const L2 = d < 0 ? c[j].h : c[j].l, dist = Math.abs(L2 - price) + Math.abs(j - k) * (per > 0 ? per * 0.6 : 1e-6);
+      if (!best || dist < best.dist) best = { k: j, d, L: L2, dist };
+    }
+    return best ? { k: best.k, d: best.d, L: best.L } : null;
+  }
+  function whyNot(s, c, m) {
+    const a = s.a > 0 ? s.a : 40, n = c.length;
+    for (let j = m.k + 1; j < n; j++) if (m.d < 0 ? c[j].h >= m.L : c[j].l <= m.L) return { kind: "touched", text: `Price traded back ${m.d < 0 ? "up" : "down"} to it ${j - m.k} candle${j - m.k === 1 ? "" : "s"} later, so it is used up.` };
+    if (n - 1 - m.k < LV_MIN_AGE) return { kind: "new", text: "Too new. A level has to be a full session old before the alert uses it." };
+    if (Math.abs(m.L - s.base) > LV_REACH * a) return { kind: "far", text: "Untouched, but more than 10 normal candles from price. The alert leaves it out today." };
+    return { kind: "other", text: "Untouched and old enough, but not a turning point on the alert's charts." };
+  }
+  function judgeMarks(s, c, marks) {
+    const a = s.a > 0 ? s.a : 40, key = levelKey(s, c), used = /* @__PURE__ */ new Set(), hits = [], wrong = [], neutral = [];
+    for (const m of marks) {
+      let bi = -1, bd = Infinity;
+      key.forEach((z, i) => {
+        const dd = Math.abs(z.L - m.L);
+        if (z.d === m.d && dd <= LV_TOL * a && dd < bd) {
+          bd = dd;
+          bi = i;
+        }
+      });
+      if (bi >= 0) {
+        if (!used.has(bi)) {
+          used.add(bi);
+          hits.push({ ...m, name: key[bi].name });
+        }
+        continue;
+      }
+      const w = whyNot(s, c, m);
+      (w.kind === "far" ? neutral : wrong).push({ ...m, why: w.text, kind: w.kind });
+    }
+    const found = key.filter((_, i) => used.has(i)), missed = key.filter((_, i) => !used.has(i));
+    return { key, hits, wrong, neutral, found, missed };
+  }
+  function levelStats(stat) {
+    const n = stat.n || 0, total = stat.total || 0, found = stat.found || 0, wrong = stat.wrong || 0, pct2 = total ? found / total : 0, perChart = n ? wrong / n : 0;
+    const ready = n >= 10 && pct2 >= LV_PASS && perChart <= 1;
+    const say = !n ? "Mark a chart to start." : n < 10 ? `${10 - n} more chart${10 - n === 1 ? "" : "s"} for a read on your eye.` : ready ? "You are finding them. Use this eye in Play with the coach off." : pct2 < LV_PASS ? "You are missing levels. Start at the right edge and look left for every high and low nothing has come back to." : "Too many false marks. Check each one: has anything to its right traded back to it, and is it a day old?";
+    return { n, total, found, wrong, pct: pct2, perChart, ready, say };
   }
 
   // src/ui.js
@@ -7307,9 +7375,9 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
   var perTxt = (p, label) => p ? `<span>${label} <b class="${p.avg >= BAR.thin ? "good" : p.avg <= 0 ? "bad" : ""}">${rTxt(p.avg)}</b>${p.n ? ` <span class="dim">(${p.n.toLocaleString("en-US")})</span>` : ""}</span>` : "";
   function studyView() {
     const B = studyBoard(S.study || STUDY), sub = S.studyTab || store.get("studyTab", "sources");
-    const seg = `<div class="seg four sub">${[["sources", "Sources"], ["cards", "Scores"], ["drills", "Drills"], ["play", "Play"]].map(([k, l]) => `<button data-sstab="${k}" class="${sub === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
-    const v = sub === "cards" ? studyCards(B) : sub === "drills" ? studyDrills() : sub === "play" ? studyPlay() : studySources(B);
-    return { a: seg + v.a, b: v.b || "", stack: true, cls: sub === "play" || sub === "drills" ? "one" : "" };
+    const seg = `<div class="seg five sub">${[["sources", "Sources"], ["cards", "Scores"], ["drills", "Drills"], ["levels", "Levels"], ["play", "Play"]].map(([k, l]) => `<button data-sstab="${k}" class="${sub === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+    const v = sub === "cards" ? studyCards(B) : sub === "drills" ? studyDrills() : sub === "play" ? studyPlay() : sub === "levels" ? studyLevels() : studySources(B);
+    return { a: seg + v.a, b: v.b || "", stack: true, cls: sub === "play" || sub === "drills" || sub === "levels" ? "one" : "" };
   }
   function studySources(B) {
     const ok = B.sources.filter((s) => s.ok).length;
@@ -7361,6 +7429,50 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
       S.drillsErr = true;
       if (!typing() && !S.busy) render();
     });
+  }
+  function pathCard() {
+    const lv = levelStats(store.get("lvStat", {})), P2 = S.play, sc = P2 && P2.sess ? playScore(store.get("playLog", {}), P2.sess) : null;
+    const steps = [
+      { name: "Find the levels", need: "10 charts, 6 in 10 levels found", have: lv.n ? `${lv.n} chart${lv.n === 1 ? "" : "s"}, ${(lv.pct * 100).toFixed(0)}% found` : "not started", done: lv.ready, go: "levels" },
+      { name: "Trade the setup with the coach", need: "20 sessions with the coach on", have: sc ? `${sc.coachN} session${sc.coachN === 1 ? "" : "s"}` : "", done: !!sc && sc.coachN >= 20, go: "play" },
+      { name: "Trade it on your own", need: "20 sessions coach off, 3 of 4 setups caught", have: sc ? `${sc.soloN} session${sc.soloN === 1 ? "" : "s"}, ${sc.soloCaught} of ${sc.soloSetups} caught` : "", done: !!sc && sc.soloN >= 20 && sc.soloSetups >= 4 && sc.soloCaught / sc.soloSetups >= 0.75, go: "play" },
+      { name: "Test your own calls", need: "50 own calls that beat the rules", have: sc ? `${sc.ownN} own call${sc.ownN === 1 ? "" : "s"}` : "", done: !!sc && sc.ownN >= 50 && sc.rulesN > 0 && sc.ownR / sc.ownN > sc.rulesR / sc.rulesN, go: "play" }
+    ];
+    const at = steps.findIndex((x) => !x.done);
+    return `<div class="card path"><div class="row1"><span class="coin">Your path</span><span class="row2">${at < 0 ? "all four done" : `step ${at + 1} of 4`}</span></div>
+    ${steps.map((x, k) => `<button class="pstep ${x.done ? "done" : k === at ? "now" : ""}" data-sstab="${x.go}"><i>${x.done ? "" : k + 1}</i><span><b>${x.name}</b><small>${x.done ? x.have : `${x.need}${x.have ? " \xB7 " + x.have : ""}`}</small></span></button>`).join("")}
+    <div class="row2">Real money follows the alert until step 4 is done.</div></div>`;
+  }
+  function studyLevels() {
+    if (!S.play || !S.play.sess.length) loadPlay();
+    const P2 = S.play;
+    if (!P2 || !P2.sess.length) return { a: `<div class="empty">${P2 && P2.err ? "The charts could not be loaded. Check your connection and reopen the app." : "Loading charts\u2026"}</div>` };
+    const at = store.get("lvAt", 0) % P2.sess.length, raw = P2.sess[at], s = decodeSession(raw), c = drillChart(s);
+    if (!S.lvd || S.lvd.id !== raw.id) S.lvd = { id: raw.id, marks: [], res: null };
+    const D5 = S.lvd, st = levelStats(store.get("lvStat", {}));
+    const w = S.drillW || Math.min(window.innerWidth, 560) - 100, hh = Math.round(Math.min(420, Math.max(240, window.innerHeight - bottomNav() - 330)));
+    let lines, note, btns;
+    if (D5.res) {
+      const r = D5.res;
+      lines = [...r.found.map((z) => ({ p: z.L, cls: "k", label: z.name + ", found" })), ...r.missed.map((z) => ({ p: z.L, cls: "k", label: z.name + ", missed" })), ...r.wrong.map((m) => ({ p: m.L, cls: "s", label: "Not a level" })), ...r.neutral.map((m) => ({ p: m.L, cls: "kr", label: "too far" }))];
+      const head = !r.key.length ? r.wrong.length ? "There were no levels on this chart." : "Right: no levels on this chart." : `You found ${r.found.length} of ${r.key.length}.${r.wrong.length ? ` ${r.wrong.length} mark${r.wrong.length === 1 ? " was" : "s were"} not a level.` : r.found.length === r.key.length ? " Clean." : ""}`;
+      const small = r.missed.filter((z) => z.tf < 60).length, names = r.missed.map((z) => `${z.name} ${priceText(z.L)}`).join(", ");
+      const why = [...r.wrong.slice(0, 4).map((m) => `${priceText(m.L)} ${m.d < 0 ? "high" : "low"}: ${m.why}`), ...r.neutral.slice(0, 2).map((m) => `${priceText(m.L)} ${m.d < 0 ? "high" : "low"}: ${m.why}`)];
+      if (r.missed.length) why.push(`Missed: ${names}. The gold lines show them. ${small === r.missed.length ? "These are small 15-minute turns inside the move, the hard ones. Scan for every step nothing has come back to." : "From the right edge, look left: nothing since has traded back to them."}`);
+      note = `<div class="dres ${r.key.length && r.found.length === r.key.length && !r.wrong.length ? "good" : ""}"><b>${r.key.length ? `${r.found.length}/${r.key.length}` : "0"}</b><span>${h(head)}</span></div>${why.length ? `<ul class="why kept">${why.map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : ""}`;
+      btns = `<button class="primary" data-lvnext="1">Next chart</button>`;
+    } else {
+      lines = D5.marks.map((m) => ({ p: m.L, cls: "e", label: "Mark" }));
+      note = `<div class="pcoach idle">Tap each high and low you think the alert carries into today: old turning points that price has not come back to. Tap a mark again to remove it. ${D5.marks.length ? `${D5.marks.length} marked.` : "If there are none, check with no marks."}</div>`;
+      btns = `<div class="dbtns"><button class="primary" data-lvcheck="1">Check</button><button class="ghost" data-lvclear="1">Clear</button></div>`;
+    }
+    const a = `<div class="pline"><span>Find the levels \xB7 chart ${at + 1} of ${P2.sess.length}</span><span class="row2">8:00 am, 1-hour candles</span></div>
+    <div class="card drill play"><div class="drillc lvc ${D5.res ? "" : "tap"}">${sessionSvg(c, { w, h: hh, lines, room: 2 })}</div>${note}${btns}</div>`;
+    const score = `<div class="card dscore"><div class="row1"><span class="coin">Your eye</span><span class="row2">${st.n} chart${st.n === 1 ? "" : "s"}</span></div>
+    <div class="dstats"><div><span>Levels found</span><b class="${st.n >= 10 ? st.pct >= 0.6 ? "good" : "bad" : ""}">${st.total ? (st.pct * 100).toFixed(0) + "%" : "\u2013"}</b><i>${st.found} of ${st.total}</i></div><div><span>False marks</span><b class="${st.n >= 10 ? st.perChart <= 1 ? "good" : "bad" : ""}">${st.n ? st.perChart.toFixed(1) : "\u2013"}</b><i>a chart</i></div><div><span>Simple rule</span><b>${(LV_BENCH.finds * 100).toFixed(0)}%</b><i>found, ${(LV_BENCH.right * 100).toFixed(0)}% right</i></div></div>
+    <div class="hbar"><i style="width:${Math.min(100, st.n / 10 * 100).toFixed(0)}%"></i></div><div class="row2">${h(st.say)}</div></div>`;
+    const how = `<div class="row2" style="padding:6px 2px"><b>The simple rule</b><br>1. Start at the right edge, where price is now, and look left.<br>2. A high counts if nothing to its right has traded back up to it. A low counts if nothing since has traded back down to it.<br>3. It should be a turning point: the candles each side stop short of it.<br>4. It has to be about a day old. Skip the last 20 or so candles.<br>5. Far away ones do not matter today: more than 10 normal candles from price is left out.<br><br>Across all 594 sessions that rule is right 97 times in 100 and finds 7 of every 10 of the alert's levels. The rest are small 15-minute turns inside a staircase move, so beating 70% takes a careful scan.<br><br>The answers are the alert's own levels, from the same code that sends your texts. A mark within a third of a normal candle of a level counts.</div>`;
+    return { a, b: `${score}${pathCard()}${fold("lv-how", "How to spot a level", how, true)}${st.n ? `<button class="ghost" data-lvreset="1">Reset my score</button>` : ""}` };
   }
   function studyDrills() {
     if (!S.drills) {
@@ -7481,6 +7593,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     const all = s.levels || [], far = all.length ? all.slice().sort((x, y) => y.L - x.L).map((z) => `${levelName(z)} ${priceText(z.L)}`).join(" \xB7 ") : "None within reach this morning";
     const sps = stopPresets(s.a), spI = now.sp >= 0 && now.sp <= sps.length ? now.sp : 0, rrI = now.rr >= 0 && now.rr <= RR.length ? now.rr : 0, plan2 = rrI === 0;
     const wk = [wickStop(s, i, 1), wickStop(s, i, -1)], riskOf = (d) => spI === 0 ? wk[d > 0 ? 0 : 1] : sps[spI - 1];
+    const step15 = store.get("playStep", 5) === 15, stepN = step15 ? 3 - i % 3 : 1, stepBtn = (cls) => `<button class="${cls}" data-pstep="${stepN}">Next ${step15 ? 15 : 5} min</button>`;
     const coachOn = playCoach(), brief = i === 0 && !t && !res ? playBrief(s) : null;
     const note = res ? null : now.msg ? { tone: now.msg.bad ? "wait" : "go", text: now.msg.text } : t ? null : brief ? { tone: brief.kind === "close" ? "go" : "idle", text: brief.text } : coachOn ? coachNote(s, i) : { tone: "off", text: "Coach is off. This one is your read." };
     const coach = note ? `<div class="pcoach ${note.tone}">${h(note.text)}</div>` : "";
@@ -7496,24 +7609,24 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     } else if (t) {
       const lr = liveR(t, px2);
       body = `${chart}${coach}<div class="plive ${lr > 5e-3 ? "good" : lr < -5e-3 ? "bad" : ""}"><b>${rTxt(lr)}</b><span><b class="${t.d > 0 ? "long" : "short"}">${t.d > 0 ? "LONG" : "SHORT"}</b> ${priceText(t.e)} \xB7 stop ${priceText(t.s)}${t.plan ? t.half ? " (at entry, half is off)" : ` \xB7 half at ${priceText(t.t1)}` : ""} \xB7 ${t.plan ? "rest" : "target"} ${priceText(t.t)}</span></div>
-      <div class="dbtns"><button class="primary" data-pstep="1">Next 5 min</button><button class="ghost" data-pstep="6">Skip 30 min</button></div>
+      <div class="dbtns">${stepBtn("primary")}<button class="ghost" data-pstep="6">Skip 30 min</button></div>
       <div class="dbtns"><button class="ghost" data-prun="1">Run to the end</button><button class="ghost" data-pclose="1">Close at ${priceText(px2)}</button></div>`;
     } else {
       const chips = (name4, key, arr, on, fmt2) => `<div class="pchips"><span>${name4}</span><div>${arr.map((v, k) => `<button data-p${key}="${k}" class="${k === on ? "on" : ""}">${fmt2(v)}</button>`).join("")}</div></div>`;
       const pts2 = (v) => Math.round(v).toLocaleString("en-US");
       body = `${chart}${coach}
-      <div class="dbtns three"><button class="ghost" data-pstep="1">Next 5 min</button>${coachOn && i < NOON_BAR ? `<button class="ghost" data-pevent="1">Next event</button>` : `<button class="ghost" data-pstep="6">Skip 30 min</button>`}<button class="ghost" data-pnone="1">No trade</button></div>
+      <div class="dbtns three">${stepBtn("ghost")}${coachOn && i < NOON_BAR ? `<button class="ghost" data-pevent="1">Next event</button>` : `<button class="ghost" data-pstep="6">Skip 30 min</button>`}<button class="ghost" data-pnone="1">No trade</button></div>
       <div class="pset">${chips("Stop, points", "sp", ["Wick", ...sps], spI, (v) => v)}${chips(plan2 ? "Target: half 2R, rest 6R" : "Target", "rr", ["Plan", ...RR.map((v) => v + "R")], rrI, (v) => v)}</div>
       <div class="dbtns"><button class="primary long" data-ptrade="1">Long<small>risk ${pts2(riskOf(1))}</small></button><button class="primary short" data-ptrade="-1">Short<small>risk ${pts2(riskOf(-1))}</small></button></div>`;
     }
     const total = P2.total || P2.sess.length;
-    const pline = `<div class="pline"><span>NASDAQ \xB7 New York \xB7 session ${Math.min(total, sc.n + (res ? 0 : 1))} of ${total}</span><button class="pco ${coachOn ? "on" : ""}" data-pcoach="1">Coach ${coachOn ? "on" : "off"}</button></div>`;
+    const pline = `<div class="pline"><span>NASDAQ \xB7 session ${Math.min(total, sc.n + (res ? 0 : 1))} of ${total}</span><span class="pcos"><button class="pco ${step15 ? "on" : ""}" data-pstepsize="1">Step ${step15 ? 15 : 5} min</button><button class="pco ${coachOn ? "on" : ""}" data-pcoach="1">Coach ${coachOn ? "on" : "off"}</button></span></div>`;
     const a = `${pline}<div class="card drill play">${body}</div>`;
     const pat = patterns(Object.values(st.log).map((e) => ({ ...e, f: e.x ? e.x.f : void 0 })));
     const patCard = `<div class="card pats"><div class="row1"><span class="coin">Your patterns</span><span class="row2">${pat.n} session${pat.n === 1 ? "" : "s"}</span></div>
     ${pat.items.length ? `<ul class="why kept">${pat.items.map((it) => `<li>${h(it.text)}</li>`).join("")}</ul><div class="row2">Biggest first. Small samples lie: treat these as leads until you have 50 sessions.</div>` : `<div class="row2">Nothing stands out yet. A pattern shows once you have ${PATTERN_MIN} calls of the same kind: stop-outs, hand closes, longs and shorts, late entries, days sat out.</div>`}</div>`;
-    const how = `<div class="row2" style="padding:6px 2px">Real NASDAQ futures sessions, Jul 2024 to Dec 2026, in 5-minute candles from 8:00 am to 4:00 pm New York. The date stays hidden until the session ends. One call a day: long, short or no trade.<br><br><b>The levels</b> are the alert's own: highs and lows on the 15-minute, 1-hour and 4-hour charts that price has not come back to, at least one session old. Gold is untouched, grey has been run today.<br><br><b>The tested setup:</b> a level is run, then a 15-minute candle closes back past it, between 8:00 and noon. Trade back the other way with the stop just past the wick. Half comes off at 2R, the stop goes to entry, the rest aims for 6R. On these sessions that made +0.29R a trade taken at once, +0.19R five minutes late, about zero ten minutes late, and the other side lost 0.13R.<br><br><b>Wick and Plan</b> are that stop and that exit. Entering on the candle of the close back fills two minutes later at the price then, as the alert does, and can be cancelled the same way.<br><br><b>Coach on</b> tells you when a level is run and when the setup closes back. Turn it off to test your own read. The score keeps the two apart, and keeps trades by the rules apart from your own calls.<br><br>With the coach on, <b>Next event</b> jumps to the next run, setup or noon, like waiting for the alert's next text.<br><br>If a candle touches both your stop and your target, it counts as the stop. ${COST_TXT} Higher timeframes never show past the candle you are on.</div>`;
-    const b2 = `${score}${patCard}${fold("play-levels", "All levels at 8:00", `<div class="row2" style="padding:6px 2px">${h(far)}. The chart shows the nearest three each side. Yesterday: high ${priceText(s.pdh)}, low ${priceText(s.pdl)}, close ${priceText(s.pdc)}.</div>`)}${fold("play-how", "How this works", how)}${sc.n ? `<button class="ghost" data-preset="1">Reset my sessions</button>` : ""}`;
+    const how = `<div class="row2" style="padding:6px 2px">Real NASDAQ futures sessions, Jul 2024 to Dec 2026, in 5-minute candles from 8:00 am to 4:00 pm New York. The date stays hidden until the session ends. One call a day: long, short or no trade.<br><br><b>The levels</b> are the alert's own: highs and lows on the 15-minute, 1-hour and 4-hour charts that price has not come back to, at least one session old. Gold is untouched, grey has been run today.<br><br><b>The tested setup:</b> a level is run, then a 15-minute candle closes back past it, between 8:00 and noon. Trade back the other way with the stop just past the wick. Half comes off at 2R, the stop goes to entry, the rest aims for 6R. On these sessions that made +0.29R a trade taken at once, +0.19R five minutes late, about zero ten minutes late, and the other side lost 0.13R.<br><br><b>Wick and Plan</b> are that stop and that exit. Entering on the candle of the close back fills two minutes later at the price then, as the alert does, and can be cancelled the same way.<br><br><b>Coach on</b> tells you when a level is run and when the setup closes back. Turn it off to test your own read. The score keeps the two apart, and keeps trades by the rules apart from your own calls.<br><br><b>Step 5 min / 15 min</b> at the top sets how far the Next button moves. Fifteen lands on each quarter hour, where the setup's candle closes. With the coach on, <b>Next event</b> jumps to the next run, setup or noon, like waiting for the alert's next text.<br><br>If a candle touches both your stop and your target, it counts as the stop. ${COST_TXT} Higher timeframes never show past the candle you are on.</div>`;
+    const b2 = `${score}${pathCard()}${patCard}${fold("play-levels", "All levels at 8:00", `<div class="row2" style="padding:6px 2px">${h(far)}. The chart shows the nearest three each side. Yesterday: high ${priceText(s.pdh)}, low ${priceText(s.pdl)}, close ${priceText(s.pdc)}.</div>`)}${fold("play-how", "How this works", how)}${sc.n ? `<button class="ghost" data-preset="1">Reset my sessions</button>` : ""}`;
     return { a, b: b2 };
   }
   function bottomNav() {
@@ -7741,7 +7854,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.53.0";
+  var APP_V = "0.54.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -8157,6 +8270,62 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
       now.i = nextEvent(s, now.i);
       store.set("playNow", now);
     })));
+    {
+      const sv = document.querySelector(".lvc.tap svg");
+      if (sv) sv.addEventListener("click", (ev) => {
+        const D5 = S.lvd;
+        if (!D5 || D5.res) return;
+        const sc = (sv.dataset.sc || "").split(",").map(Number);
+        if (sc.length < 7) return;
+        const r = sv.getBoundingClientRect(), vb = sv.viewBox.baseVal, x = (ev.clientX - r.left) / r.width * vb.width, y = (ev.clientY - r.top) / r.height * vb.height, [vmin, vmax, top, bot, step, cut, plotW] = sc;
+        if (x > plotW) return;
+        const P2 = S.play, raw = P2 && P2.sess && P2.sess.find((q) => q.id === D5.id);
+        if (!raw) return;
+        const c = drillChart(decodeSession(raw)), k = Math.max(0, Math.min(c.length - 1, Math.floor(x / step) + cut)), price = vmin + (bot - y) / (bot - top) * (vmax - vmin), m = snapMark(c, k, price, (vmax - vmin) / (bot - top) * step, 2);
+        if (!m) return;
+        const Y = (v) => bot - (v - vmin) / (vmax - vmin) * (bot - top);
+        if (Math.abs(Y(m.L) - y) > 34) return;
+        const i = D5.marks.findIndex((q) => q.k === m.k && q.d === m.d);
+        if (i >= 0) D5.marks.splice(i, 1);
+        else if (D5.marks.length < 12) D5.marks.push(m);
+        render();
+      });
+    }
+    document.querySelectorAll("[data-lvcheck]").forEach((b2) => b2.addEventListener("click", () => {
+      const D5 = S.lvd, P2 = S.play, raw = D5 && P2 && P2.sess && P2.sess.find((q) => q.id === D5.id);
+      if (!raw || D5.res) return;
+      const s = decodeSession(raw);
+      D5.res = judgeMarks(s, drillChart(s), D5.marks);
+      const st = store.get("lvStat", {});
+      store.set("lvStat", { n: (st.n || 0) + 1, found: (st.found || 0) + D5.res.found.length, total: (st.total || 0) + D5.res.key.length, wrong: (st.wrong || 0) + D5.res.wrong.length });
+      render();
+      playFocus();
+    }));
+    document.querySelectorAll("[data-lvclear]").forEach((b2) => b2.addEventListener("click", () => {
+      if (S.lvd && !S.lvd.res) {
+        S.lvd.marks = [];
+        render();
+      }
+    }));
+    document.querySelectorAll("[data-lvnext]").forEach((b2) => b2.addEventListener("click", () => {
+      store.set("lvAt", store.get("lvAt", 0) + 1);
+      S.lvd = null;
+      render();
+      playFocus();
+    }));
+    document.querySelectorAll("[data-lvreset]").forEach((b2) => b2.addEventListener("click", () => {
+      if (!b2.dataset.sure) {
+        b2.dataset.sure = "1";
+        b2.textContent = "Tap again to reset";
+        return;
+      }
+      store.del("lvStat");
+      render();
+    }));
+    document.querySelectorAll("[data-pstepsize]").forEach((b2) => b2.addEventListener("click", () => {
+      store.set("playStep", store.get("playStep", 5) === 15 ? 5 : 15);
+      render();
+    }));
     document.querySelectorAll("[data-pcoach]").forEach((b2) => b2.addEventListener("click", () => {
       store.set("playCoach", !playCoach());
       render();
