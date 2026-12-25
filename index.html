@@ -754,6 +754,10 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
 .pstep.done i{background:var(--accent);border-color:var(--accent);color:#000}.pstep.done b{color:var(--muted)}
 .pstep.done i{background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat}
 .seg.two{grid-template-columns:1fr 1fr}.seg.two.sub{margin:0 0 10px}.seg.two.sub button{font-size:14px;padding:9px 4px}
+/* v0.56: grade before the trade, discretion ledger, daily dose */
+.pgrade{display:flex;align-items:center;justify-content:space-between;gap:10px}.pgrade>span{font:700 10.5px var(--body);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.pgrade>div{display:grid;grid-template-columns:repeat(3,44px);gap:5px}.pgrade button{margin:0;padding:6px 0;border-radius:10px;border:1px solid var(--line);background:none;color:var(--ink2);font:700 14px var(--display)}.pgrade button.on{border-color:var(--accent);color:var(--accent);background:rgba(212,175,55,.08)}
+.pdose{margin-top:2px;padding-top:8px;border-top:1px solid var(--line)}.pdose b{color:var(--ink)}
 
 </style>
 </head>
@@ -5615,6 +5619,48 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     if (dk.kind === "new") return `No trade day. The ${nm} was run at ${clockM(START_MIN + dk.z.run * 5)}, before it was a full session old, so it did not count. Nothing else was reached.`;
     return dk.z ? `No trade day. No level was reached before noon. The closest was the ${nm}, ${n0(dk.gap)} points away (${(dk.gap / a).toFixed(1)} normal candles).` : "No trade day. No level was within reach this morning.";
   }
+  function setupHints(s, g, stopPts) {
+    const a = s.a > 0 ? s.a : 40, i = Math.round((g.m - START_MIN) / 5), all = s.ctx.concat(s.bars), at = s.ctx.length + i;
+    let sweep = 0;
+    for (let k = Math.max(0, at - 24); k < at; k++) sweep = Math.max(sweep, g.d < 0 ? all[k].h - g.L : g.L - all[k].l);
+    const from = all[Math.max(0, at - 12)].o, move = (all[Math.max(0, at - 1)].c - from) * -g.d / a, R = stopPts != null ? stopPts : g.e2 != null ? (g.e2 - (g.w - g.d * PAD * a)) * g.d : wickStop(s, i, g.d);
+    const h2 = { open: g.m >= 570, clean: sweep < 0.6 * a, moved: move >= 0.5, tight: R < a };
+    return { ...h2, n: (h2.open ? 1 : 0) + (h2.clean ? 1 : 0) + (h2.moved ? 1 : 0) + (h2.tight ? 1 : 0), sweep: sweep / a, move, stop: R / a };
+  }
+  var HINT_BASE = { hi: { avg: 0.44, n: 94 }, lo: { avg: -0.17, n: 43 }, all: { avg: 0.65, n: 56 } };
+  var HINT_NAMES = { open: ["after the 9:30 open", "before the 9:30 open"], clean: ["a clean run past the level", "a deep run past the level"], moved: ["price travelled into the level", "price drifted into the level"], tight: ["a stop under one normal candle", "a stop wider than a normal candle"] };
+  function rulesResult(s) {
+    for (const g of s.sigs || []) {
+      const i = Math.round((g.m - START_MIN) / 5), e = enterTrade(s, i, g.d, "wick", 0, true);
+      if (e.cancel) continue;
+      return { r: runTrade(s, e.t, i).r, g, t: e.t };
+    }
+    return { r: 0, g: null, t: null };
+  }
+  function discretion(log2, sessions) {
+    const d = [];
+    let you = 0, rules = 0, n = 0;
+    for (const s of sessions || []) {
+      const x = log2 && log2[s.id];
+      if (!x || !x.x || x.x.rr0 == null) continue;
+      n++;
+      you += x.r || 0;
+      rules += x.x.rr0;
+      const gap = (x.r || 0) - x.x.rr0;
+      if (Math.abs(gap) > 0.05) d.push(gap);
+    }
+    const k = d.length, total = d.reduce((a, b2) => a + b2, 0), m = k ? total / k : 0, sd = k > 1 ? Math.sqrt(d.reduce((a, b2) => a + (b2 - m) ** 2, 0) / (k - 1)) : 0, band = 2 * sd * Math.sqrt(k);
+    const verdict2 = k < 10 ? "early" : total > band ? "adding" : total < -band ? "costing" : "unproven";
+    const say = !n ? "Play a session to start the comparison." : !k ? "You have matched the rules on every day so far. That is the baseline to beat." : verdict2 === "early" ? `${k} day${k === 1 ? "" : "s"} where you left the rules. Too few to read anything into.` : verdict2 === "adding" ? `Leaving the rules has made you ${total.toFixed(1)}R more over ${k} days, beyond what luck explains (about ${band.toFixed(1)}R). Keep it honest: stay with this sample size before you trust it with money.` : verdict2 === "costing" ? `Leaving the rules has cost you ${Math.abs(total).toFixed(1)}R over ${k} days, more than luck explains. The rules are better than your read right now.` : `Leaving the rules is ${total >= 0 ? "up" : "down"} ${Math.abs(total).toFixed(1)}R over ${k} days. Luck alone moves that by about ${band.toFixed(1)}R either way, so it proves nothing yet.`;
+    return { n, you, rules, k, total, band, verdict: verdict2, say };
+  }
+  function gradeRead(log2) {
+    const g = { A: [], B: [], C: [] };
+    for (const x of Object.values(log2 || {})) if (x && x.cv && x.end !== "none" && g[x.cv]) g[x.cv].push(x.r || 0);
+    const av = (a) => a.length ? a.reduce((p, q) => p + q, 0) / a.length : 0, rest = g.B.concat(g.C);
+    const say = g.A.length < 5 || rest.length < 5 ? "" : av(g.A) > av(rest) + 0.3 ? `Your A trades average ${av(g.A) >= 0 ? "+" : ""}${av(g.A).toFixed(2)}R over ${g.A.length}, the rest ${av(rest) >= 0 ? "+" : ""}${av(rest).toFixed(2)}R over ${rest.length}. Your grades are sorting them so far.` : `Your A trades average ${av(g.A) >= 0 ? "+" : ""}${av(g.A).toFixed(2)}R over ${g.A.length}, the rest ${av(rest) >= 0 ? "+" : ""}${av(rest).toFixed(2)}R over ${rest.length}. Your grades are not sorting them yet, so do not size up on conviction.`;
+    return { A: { n: g.A.length, avg: av(g.A) }, B: { n: g.B.length, avg: av(g.B) }, C: { n: g.C.length, avg: av(g.C) }, say };
+  }
   function tradeDayNext(sessions, seen) {
     const kindOf2 = (s) => s._dk || (s._dk = dayKind(decodeSession(s)).kind), fresh = (sessions || []).filter((s) => !(seen || {})[s.id]);
     const go2 = fresh.filter((s) => kindOf2(s) === "go"), n = Math.max(go2.length, 1), rank = { nob: 0, new: 0, cancel: 1 };
@@ -5804,7 +5850,8 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     const first = (s.ft || [])[0] || null, al = first ? { d: first.d, m: first.m, sm: first.sm } : null, go2 = (s.sigs || []).filter((g) => g.k === 0)[0] || null;
     const sg = go2 ? { m: go2.m, d: go2.d, L: go2.L, tf: go2.tf } : null;
     const dk = dayKind(s).kind;
-    if (!t0) return { v: 3, none: 1, f: s.f, al, sg, dk };
+    const rr = rulesResult(s), rr0 = r2(rr.r), hs = rr.g ? setupHints(s, rr.g, rr.t.R) : null, hint = hs ? { n: hs.n, open: hs.open ? 1 : 0, clean: hs.clean ? 1 : 0, moved: hs.moved ? 1 : 0, tight: hs.tight ? 1 : 0 } : null;
+    if (!t0) return { v: 3, none: 1, f: s.f, al, sg, dk, rr0, hint };
     const t = freshTrade(t0), bars = s.bars, a = s.a > 0 ? s.a : 40, d = t.d, e = t.e;
     let mfe = 0, peak = t.i;
     for (let k = t.i; k < bars.length; k++) {
@@ -5846,7 +5893,9 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
       f: s.f,
       al,
       sg,
-      dk
+      dk,
+      rr0,
+      hint
     };
   }
   var alertLine = (s, x) => {
@@ -5856,6 +5905,12 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     return `The alert went ${al.d > 0 ? "long" : "short"} at ${clock(al.m)}${g ? ` after the ${lvName(g)} at ${n02(g.L)} was run` : ""} and ${did(s.f)}.`;
   };
   var lvName = (z) => `${z.tf >= 240 ? "4H" : z.tf >= 60 ? "1H" : "15m"} ${z.d > 0 ? "low" : "high"}`;
+  function hintLine(x) {
+    const hn = x && x.hint;
+    if (!hn) return "";
+    const yes = Object.keys(HINT_NAMES).filter((k) => hn[k]).map((k) => HINT_NAMES[k][0]), no = Object.keys(HINT_NAMES).filter((k) => !hn[k]).map((k) => HINT_NAMES[k][1]), b2 = hn.n >= 3 ? HINT_BASE.hi : HINT_BASE.lo;
+    return `Read on the setup: ${hn.n} of 4 hints${no.length ? ` (against it: ${no.join(", ")})` : " (all in its favour)"}. Setups with ${hn.n >= 3 ? "3 or 4" : "2 or fewer"} made ${b2.avg >= 0 ? "+" : ""}${b2.avg.toFixed(2)}R a trade over ${b2.n}. A hint from a small sample, not a rule.`;
+  }
   function ruleLine(x, entry) {
     const u = x.ru;
     if (!u) return "";
@@ -5874,10 +5929,12 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     if (entry.end === "none") {
       const dk = dayKind(s), why = dayKindText(s, dk);
       if (dk.kind === "go") {
-        if (s.f === void 0) return { head: "A setup was there", points: [why, "No alert result is on record for this day, so the skip can't be scored. The setup is what to look for."] };
-        if (s.f > 0) return { head: "A day worth trading", points: [why, alertLine(s, x), "Switch to the 15m view and find that candle. The gold arrow marks where the alert got in."].filter(Boolean) };
+        if (s.f === void 0) return { head: "A setup was there", points: [why, `By the rules it ${did(x.rr0 ?? 0)}.`, hintLine(x)].filter(Boolean) };
+        const hl = hintLine(x);
+        if (s.f > 0) return { head: "A day worth trading", points: [why, alertLine(s, x), hl || "Switch to the 15m view and find that candle. The gold arrow marks where the alert got in."].filter(Boolean) };
         if (s.f == null) return { head: "A setup was there", points: [why, "The alert was not in it this day, so nothing was lost."] };
-        return { head: "Lucky skip", points: [why, `${alertLine(s, x)} Sitting out beat it, but the setup was there. Skipping only counts as skill if you also catch the winners.`] };
+        if (x.hint && x.hint.n <= 2) return { head: "A fair skip", points: [why, `${alertLine(s, x)} Sitting out beat it.`, hl] };
+        return { head: "Lucky skip", points: [why, `${alertLine(s, x)} Sitting out beat it, but the setup was there. Skipping only counts as skill if you also catch the winners.`, hl].filter(Boolean) };
       }
       return { head: "Right call: no trade day", points: [why, dk.kind === "none" ? dk.gap != null && dk.gap <= 3 * (s.a > 0 ? s.a : 40) ? "It came close and never got there. No touch, no trade." : "Check the morning read at 8:00 next time: when no level is close, this is the usual result." : dk.kind === "cancel" ? "These are the hard ones. The close back looked right, and the alert's two-minute check still said no." : "Waiting for the close back is the whole job on a day like this."] };
     }
@@ -5929,7 +5986,11 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     if (x.side === "same" && s.f != null && !(x.ru && x.ru.ok)) pts3.push(`Same side as the alert. ${alertLine(s, x)}`);
     else if (x.side === "opp" && s.f != null && !(x.ru && x.ru.k === "opp")) pts3.push(`You took the other side from the alert. ${alertLine(s, x)}`);
     else if (x.ru && x.ru.ok && s.f != null) pts3.push(alertLine(s, x));
-    return { head, points: pts3.slice(0, 3) };
+    if (x.ru && (x.ru.ok || x.ru.k === "stop" || x.ru.k === "late")) {
+      const hl = hintLine(x);
+      if (hl) pts3.push(hl);
+    } else if (x.rr0 != null && Math.abs(x.rr0) > 0.05 && !(x.ru && x.ru.ok)) pts3.push(`The plain rules ${did(x.rr0)} on this session.`);
+    return { head, points: pts3.slice(0, 4) };
   }
   function patterns(entries) {
     var _a;
@@ -6000,6 +6061,19 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
       if (Math.abs(a - b2) >= 0.4 && Math.min(a, b2) < 0) {
         const bad = a < b2 ? "with" : "against", n = a < b2 ? wt.length : at.length;
         add(`${bad === "against" ? "Against" : "With"} the daily trend you average ${rT(Math.min(a, b2))} over ${n} trades, ${bad === "against" ? "with" : "against"} it ${rT(Math.max(a, b2))}. Check the Daily view before you pick a side.`, -Math.min(a, b2) * n, n);
+      }
+    }
+    const passed = all.filter((e) => e.x.dk === "go" && e.x.hint && !(e.x.ru && e.x.ru.ok)), takenR = all.filter((e) => e.x.ru && e.x.ru.ok && e.x.hint);
+    if (passed.length >= PATTERN_MIN) {
+      const miss = sum(passed.map((e) => e.x.rr0 || 0)), strong = passed.filter((e) => e.x.hint.n >= 3).length;
+      if (miss >= 1) add(`You passed on ${passed.length} real setups that made ${rT(miss)} by the rules. ${strong} of them had 3 or 4 hints in their favour. Take those.`, miss, passed.length);
+      else if (miss <= -1) add(`The ${passed.length} setups you passed on lost ${Math.abs(miss).toFixed(1)}R by the rules. Your skips are reading something. Keep counting.`, miss, passed.length);
+    }
+    if (takenR.length >= PATTERN_MIN * 2) {
+      const hi = takenR.filter((e) => e.x.hint.n >= 3), lo = takenR.filter((e) => e.x.hint.n <= 2);
+      if (hi.length >= PATTERN_MIN && lo.length >= PATTERN_MIN) {
+        const a = mean2(hi.map((e) => e.r)), b2 = mean2(lo.map((e) => e.r));
+        if (a > b2 + 0.4) add(`Your trades on setups with 3 or 4 hints average ${rT(a)} over ${hi.length}. With 2 or fewer, ${rT(b2)} over ${lo.length}. The weak ones are where to be picky.`, (a - b2) * lo.length * 0.5, lo.length);
       }
     }
     const quiet = all.filter((e) => e.x.dk && e.x.dk !== "go"), took = quiet.filter((e) => !e.x.none);
@@ -7487,21 +7561,22 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     });
   }
   function pathCard() {
-    const lv = levelStats(store.get("lvStat", {})), P2 = S.play, sc = P2 && P2.sess ? playScore(store.get("playLog", {}), P2.sess) : null;
+    const lv = levelStats(store.get("lvStat", {})), P2 = S.play, sc = P2 && P2.sess ? playScore(store.get("playLog", {}), P2.sess) : null, dz = P2 && P2.sess ? discretion(store.get("playLog", {}), P2.sess) : null;
     const steps = [
       { name: "Find the levels", need: "10 charts, 6 in 10 levels found", have: lv.n ? `${lv.n} chart${lv.n === 1 ? "" : "s"}, ${(lv.pct * 100).toFixed(0)}% found` : "not started", done: lv.ready, go: "levels" },
       { name: "Trade the setup with the coach", need: "20 sessions with the coach on", have: sc ? `${sc.coachN} session${sc.coachN === 1 ? "" : "s"}` : "", done: !!sc && sc.coachN >= 20, go: "play" },
       { name: "Trade it on your own", need: "20 sessions coach off: 3 of 4 setups caught, 3 of 4 no trade days sat out", have: sc ? `${sc.soloN} session${sc.soloN === 1 ? "" : "s"}, ${sc.soloCaught} of ${sc.soloSetups} caught, ${sc.soloQuietOk} of ${sc.soloQuiet} sat out` : "", done: !!sc && sc.soloN >= 20 && sc.soloSetups >= 4 && sc.soloCaught / sc.soloSetups >= 0.75 && sc.soloQuiet >= 4 && sc.soloQuietOk / sc.soloQuiet >= 0.75, go: "play" },
-      { name: "Test your own calls", need: "50 own calls that beat the rules", have: sc ? `${sc.ownN} own call${sc.ownN === 1 ? "" : "s"}` : "", done: !!sc && sc.ownN >= 50 && sc.rulesN > 0 && sc.ownR / sc.ownN > sc.rulesR / sc.rulesN, go: "play" }
+      { name: "Prove your discretion", need: "50 days you differed from the rules, ahead by more than luck", have: dz ? `${dz.k} day${dz.k === 1 ? "" : "s"}, ${dz.total >= 0 ? "+" : ""}${dz.total.toFixed(1)}R` : "", done: !!dz && dz.k >= 50 && dz.verdict === "adding", go: "play" }
     ];
-    const at = steps.findIndex((x) => !x.done);
+    const at = steps.findIndex((x) => !x.done), td = dose();
     return `<div class="card path"><div class="row1"><span class="coin">Your path</span><span class="row2">${at < 0 ? "all four done" : `step ${at + 1} of 4`}</span></div>
     ${steps.map((x, k) => `<button class="pstep ${x.done ? "done" : k === at ? "now" : ""}" data-sstab="${x.go}"><i>${x.done ? "" : k + 1}</i><span><b>${x.name}</b><small>${x.done ? x.have : `${x.need}${x.have ? " \xB7 " + x.have : ""}`}</small></span></button>`).join("")}
-    <div class="row2">Real money follows the alert until step 4 is done.</div></div>`;
+    <div class="row2">Real money follows the alert until step 4 is done.</div>
+    <div class="row2 pdose">Today: <b>${td.lv}</b> level chart${td.lv === 1 ? "" : "s"} \xB7 <b>${td.nt}</b> trade-day call${td.nt === 1 ? "" : "s"} \xB7 <b>${td.pl}</b> session${td.pl === 1 ? "" : "s"}. A good day is about 3, 10 and 5. Short and daily beats long and rare.</div></div>`;
   }
   function studyLevels() {
-    if (!S.play || !S.play.sess.length) loadPlay();
-    const P2 = S.play;
+    if (!S.pool || !S.pool.sess.length) loadPool();
+    const P2 = S.pool;
     if (!P2 || !P2.sess.length) return { a: `<div class="empty">${P2 && P2.err ? "The charts could not be loaded. Check your connection and reopen the app." : "Loading charts\u2026"}</div>` };
     const at = store.get("lvAt", 0) % P2.sess.length, raw = P2.sess[at], s = decodeSession(raw), c = drillChart(s);
     if (!S.lvd || S.lvd.id !== raw.id) S.lvd = { id: raw.id, marks: [], res: null };
@@ -7536,16 +7611,16 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     return { a: seg + v.a, b: v.b || "" };
   }
   function studyTradeDay() {
-    if (!S.play || !S.play.sess.length) loadPlay();
-    const P2 = S.play;
+    if (!S.pool || !S.pool.sess.length) loadPool();
+    const P2 = S.pool;
     if (!P2 || !P2.sess.length) return { a: `<div class="empty">${P2 && P2.err ? "The charts could not be loaded. Check your connection and reopen the app." : "Loading charts\u2026"}</div>` };
     const seen = store.get("ntSeen", {}), st = tradeDayStats(store.get("ntStat", {}));
     let raw = S.ntd && P2.sess.find((q) => q.id === S.ntd.id);
     if (!raw) {
       raw = tradeDayNext(P2.sess, seen);
-      if (!raw || P2.sess.filter((q) => !seen[q.id] && (q.sg || []).some((g) => g[5] === 0)).length < 2) loadPlay();
+      if (!raw || P2.sess.filter((q) => !seen[q.id] && (q.sg || []).some((g) => g[5] === 0)).length < 2) loadPool();
       if (!raw) {
-        if (P2.parts != null && P2.next >= P2.parts) {
+        if (P2.k < PLAY_PARTS / 2) {
           store.del("ntSeen");
           raw = tradeDayNext(P2.sess, {});
         }
@@ -7609,6 +7684,35 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     const b2 = `<div class="meta">Real alerts the live rules would have sent, Aug 2024 to Oct 2026, market holidays left out. The order is shuffled and the date stays hidden until you answer. Taking every one made ${rTxt(S.drills.reduce((t, x) => t + x.r, 0) / S.drills.length)} a trade. The drill tests whether your skips beat that.</div>${sc.n ? `<button class="ghost" data-drillreset="1">Reset my drill answers</button>` : ""}`;
     return { a, b: b2 };
   }
+  var PLAY_PARTS = 20;
+  function loadPool() {
+    const P2 = S.pool || (S.pool = { sess: [], k: PLAY_PARTS - 1, loading: false, err: false });
+    if (P2.loading || location.protocol === "file:" || P2.k < PLAY_PARTS / 2) return;
+    P2.loading = true;
+    fetch(`play3-${P2.k}.json`, { cache: "force-cache" }).then((r) => r.ok ? r.json() : null).then((j) => {
+      P2.loading = false;
+      if (j && Array.isArray(j.sessions) && j.sessions.length) {
+        P2.sess = P2.sess.concat(j.sessions);
+        P2.err = false;
+      } else P2.err = true;
+      P2.k--;
+      if (!typing() && !S.busy) render();
+    }).catch(() => {
+      P2.loading = false;
+      P2.err = true;
+      if (!typing() && !S.busy) render();
+    });
+  }
+  function dose(kind) {
+    const d = /* @__PURE__ */ new Date(), key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    let t = store.get("pday", null);
+    if (!t || t.d !== key) t = { d: key, lv: 0, nt: 0, pl: 0 };
+    if (kind) {
+      t[kind] = (t[kind] || 0) + 1;
+      store.set("pday", t);
+    }
+    return t;
+  }
   function loadPlay() {
     const P2 = S.play || (S.play = { sess: [], next: 0, parts: null, loading: false, err: false });
     if (P2.loading || location.protocol === "file:" || P2.parts != null && P2.next >= P2.parts) return;
@@ -7646,9 +7750,10 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
   function playFinish(st, res) {
     st.now.res = res;
     st.now.i = SESSION_BARS;
-    st.log[st.now.id] = { r: +res.r.toFixed(3), end: res.end, d: st.now.t ? st.now.t.d : 0, co: st.now.co || playCoach() ? 1 : 0, x: diagnose(st.s, st.now.t, res) };
+    st.log[st.now.id] = { r: +res.r.toFixed(3), end: res.end, d: st.now.t ? st.now.t.d : 0, co: st.now.co || playCoach() ? 1 : 0, cv: st.now.t ? st.now.cv || "B" : void 0, x: diagnose(st.s, st.now.t, res) };
     store.set("playLog", st.log);
     store.set("playNow", st.now);
+    dose("pl");
   }
   function studyPlay() {
     const P2 = S.play || (S.play = { sess: [], next: 0, parts: null, loading: false, err: false });
@@ -7659,9 +7764,22 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     const st = playState(), sc = playScore(st.log, P2.sess);
     const cell = (l, v, small, cls) => `<div><span>${l}</span><b class="${cls || ""}">${v}</b><small>${small}</small></div>`;
     const rCls = (v, n) => !n ? "dim" : v > 5e-3 ? "good" : v < -5e-3 ? "bad" : "";
+    {
+      let fixed = 0;
+      for (const q of P2.sess) {
+        const e = st.log[q.id];
+        if (e && e.x && e.x.rr0 == null) {
+          e.x.rr0 = +rulesResult(decodeSession(q)).r.toFixed(2);
+          fixed++;
+        }
+      }
+      if (fixed) store.set("playLog", st.log);
+    }
+    const dz = discretion(st.log, P2.sess), gr = gradeRead(st.log);
     const score = `<div class="card dscore"><div class="row1"><span class="coin">Your sessions</span><span class="row2">${sc.n} of ${P2.total || P2.sess.length}</span></div>
-    <div class="dstats">${cell("You", sc.n ? rTxt(sc.total) : "\u2013", `${sc.wins} won \xB7 ${sc.losses} lost \xB7 ${sc.sat} sat out`, rCls(sc.total, sc.n))}${cell("Per session", sc.n ? rTxt(sc.avg) : "\u2013", "after costs", rCls(sc.avg, sc.n))}${cell("The alert", sc.fadeDays ? rTxt(sc.fade) : "\u2013", `${sc.fadeTrades} alert day${sc.fadeTrades === 1 ? "" : "s"}, same days`, rCls(sc.fade, sc.fadeDays))}</div>
-    <div class="hbar"><i style="width:${Math.min(100, sc.n / PLAY_MIN * 100).toFixed(0)}%"></i></div><div class="row2">${h(sc.say)}</div>
+    <div class="dstats">${cell("You", sc.n ? rTxt(dz.n ? dz.you : sc.total) : "\u2013", `${sc.wins} won \xB7 ${sc.losses} lost \xB7 ${sc.sat} sat out`, rCls(sc.total, sc.n))}${cell("Plain rules", dz.n ? rTxt(dz.rules) : "\u2013", "same sessions", rCls(dz.rules, dz.n))}${cell("Your discretion", dz.k ? rTxt(dz.total) : "\u2013", dz.k ? `${dz.k} day${dz.k === 1 ? "" : "s"} you differed` : "no difference yet", dz.verdict === "adding" ? "good" : dz.verdict === "costing" ? "bad" : "")}</div>
+    <div class="hbar"><i style="width:${Math.min(100, dz.k / 50 * 100).toFixed(0)}%"></i></div><div class="row2">${h(dz.say)}</div>
+    ${gr.say ? `<div class="row2 psplit">${h(gr.say)}</div>` : ""}
     ${sc.rulesN + sc.ownN ? `<div class="row2 psplit">By the rules: <b class="${rCls(sc.rulesR, sc.rulesN)}">${sc.rulesN ? rTxt(sc.rulesR) : "\u2013"}</b> over ${sc.rulesN} trade${sc.rulesN === 1 ? "" : "s"}. Your own calls: <b class="${rCls(sc.ownR, sc.ownN)}">${sc.ownN ? rTxt(sc.ownR) : "\u2013"}</b> over ${sc.ownN}.</div>` : ""}
     ${sc.soloN ? `<div class="row2 psplit">On your own (coach off): <b class="${rCls(sc.soloR, sc.soloN)}">${rTxt(sc.soloR)}</b> over ${sc.soloN} session${sc.soloN === 1 ? "" : "s"}. You caught <b>${sc.soloCaught} of ${sc.soloSetups}</b> setup${sc.soloSetups === 1 ? "" : "s"}${sc.soloOff ? ` and took <b>${sc.soloOff}</b> trade${sc.soloOff === 1 ? "" : "s"} that ${sc.soloOff === 1 ? "was" : "were"} not the setup` : ""}.${sc.soloQuiet ? ` On no trade days you sat out <b>${sc.soloQuietOk} of ${sc.soloQuiet}</b>.` : ""}</div>` : ""}</div>`;
     if (!st.s) {
@@ -7672,7 +7790,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
       return { a: `${score}<div class="card thin">You have played every session. Reset to go again in the same shuffled order.</div><button class="ghost" data-preset="1">Reset my sessions</button>` };
     }
     const { s, now } = st, t = now.t, res = now.res, i = now.i, px2 = priceAt(s, i), shown = res ? SESSION_BARS : i;
-    const w = S.drillW || Math.min(window.innerWidth, 560) - 100, hh = Math.round(Math.min(380, Math.max(200, window.innerHeight - bottomNav() - 456)));
+    const w = S.drillW || Math.min(window.innerWidth, 560) - 100, hh = Math.round(Math.min(380, Math.max(200, window.innerHeight - bottomNav() - 494)));
     const levels = chartLevels(s, shown), lines = levels.slice();
     if (t && res) {
       lines.push({ p: t.e, cls: "e", label: "Entry" }, { p: t.s0 ?? t.s, cls: "s", label: "Stop" });
@@ -7721,6 +7839,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
       body = `${chart}${coach}
       <div class="dbtns three">${stepBtn("ghost")}${coachOn && i < NOON_BAR ? `<button class="ghost" data-pevent="1">Next event</button>` : `<button class="ghost" data-pstep="6">Skip 30 min</button>`}<button class="ghost" data-pnone="1">No trade</button></div>
       <div class="pset">${chips("Stop, points", "sp", ["Wick", ...sps], spI, (v) => v)}${chips(plan2 ? "Target: half 2R, rest 6R" : "Target", "rr", ["Plan", ...RR.map((v) => v + "R")], rrI, (v) => v)}</div>
+      <div class="pgrade"><span>Your grade for this one</span><div>${["A", "B", "C"].map((g) => `<button data-pcv="${g}" class="${(now.cv || "B") === g ? "on" : ""}">${g}</button>`).join("")}</div></div>
       <div class="dbtns"><button class="primary long" data-ptrade="1">Long<small>risk ${pts2(riskOf(1))}</small></button><button class="primary short" data-ptrade="-1">Short<small>risk ${pts2(riskOf(-1))}</small></button></div>`;
     }
     const total = P2.total || P2.sess.length;
@@ -7729,7 +7848,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     const pat = patterns(Object.values(st.log).map((e) => ({ ...e, f: e.x ? e.x.f : void 0 })));
     const patCard = `<div class="card pats"><div class="row1"><span class="coin">Your patterns</span><span class="row2">${pat.n} session${pat.n === 1 ? "" : "s"}</span></div>
     ${pat.items.length ? `<ul class="why kept">${pat.items.map((it) => `<li>${h(it.text)}</li>`).join("")}</ul><div class="row2">Biggest first. Small samples lie: treat these as leads until you have 50 sessions.</div>` : `<div class="row2">Nothing stands out yet. A pattern shows once you have ${PATTERN_MIN} calls of the same kind: stop-outs, hand closes, longs and shorts, late entries, days sat out.</div>`}</div>`;
-    const how = `<div class="row2" style="padding:6px 2px">Real NASDAQ futures sessions, Jul 2024 to Dec 2026, in 5-minute candles from 8:00 am to 4:00 pm New York. The date stays hidden until the session ends. One call a day: long, short or no trade.<br><br><b>The levels</b> are the alert's own: highs and lows on the 15-minute, 1-hour and 4-hour charts that price has not come back to, at least one session old. Gold is untouched, grey has been run today.<br><br><b>The tested setup:</b> a level is run, then a 15-minute candle closes back past it, between 8:00 and noon. Trade back the other way with the stop just past the wick. Half comes off at 2R, the stop goes to entry, the rest aims for 6R. On these sessions that made +0.29R a trade taken at once, +0.19R five minutes late, about zero ten minutes late, and the other side lost 0.13R.<br><br><b>Wick and Plan</b> are that stop and that exit. Entering on the candle of the close back fills two minutes later at the price then, as the alert does, and can be cancelled the same way.<br><br><b>Coach on</b> tells you when a level is run and when the setup closes back. Turn it off to test your own read. The score keeps the two apart, and keeps trades by the rules apart from your own calls.<br><br><b>Step 5 min / 15 min</b> at the top sets how far the Next button moves. Fifteen lands on each quarter hour, where the setup's candle closes. With the coach on, <b>Next event</b> jumps to the next run, setup or noon, like waiting for the alert's next text.<br><br>If a candle touches both your stop and your target, it counts as the stop. ${COST_TXT} Higher timeframes never show past the candle you are on.</div>`;
+    const how = `<div class="row2" style="padding:6px 2px">Real NASDAQ futures sessions, Jul 2024 to Dec 2026, in 5-minute candles from 8:00 am to 4:00 pm New York. The date stays hidden until the session ends. One call a day: long, short or no trade.<br><br><b>The levels</b> are the alert's own: highs and lows on the 15-minute, 1-hour and 4-hour charts that price has not come back to, at least one session old. Gold is untouched, grey has been run today.<br><br><b>The tested setup:</b> a level is run, then a 15-minute candle closes back past it, between 8:00 and noon. Trade back the other way with the stop just past the wick. Half comes off at 2R, the stop goes to entry, the rest aims for 6R. On these sessions that made +0.29R a trade taken at once, +0.19R five minutes late, about zero ten minutes late, and the other side lost 0.13R.<br><br><b>Wick and Plan</b> are that stop and that exit. Entering on the candle of the close back fills two minutes later at the price then, as the alert does, and can be cancelled the same way.<br><br><b>Coach on</b> tells you when a level is run and when the setup closes back. Turn it off to test your own read. The score keeps the two apart, and keeps trades by the rules apart from your own calls.<br><br><b>Step 5 min / 15 min</b> at the top sets how far the Next button moves. Fifteen lands on each quarter hour, where the setup's candle closes. <b>Your grade</b> (A, B, C) is your read before the trade. A means you would size up, C means you nearly passed. The score shows whether your A trades really do better. Until they do, conviction is not information.<br><br><b>Four hints</b> that went with the better setups in this data: it came at or after the 9:30 open, the run past the level was not deep, price travelled into the level, and the stop was under one normal candle. Setups with 3 or 4 made +0.44R a trade over 94, the rest lost 0.17R over 43, and both halves of the history agreed. They were found by looking at 137 setups, so treat them as a read to practise. The alert still takes every setup.<br><br><b>Your discretion</b> is your result less what the plain rules made on the same sessions, over the days you did something different. The app shows how much of that luck alone would explain. One trade swings about 1.7R, so proving a 0.2R edge over the rules takes close to 300 trades and a 0.4R edge about 70. The game has 137 setups. It can train your eye and expose a habit that costs you. A small edge can only be proved live, over time.<br><br>With the coach on, <b>Next event</b> jumps to the next run, setup or noon, like waiting for the alert's next text.<br><br>If a candle touches both your stop and your target, it counts as the stop. ${COST_TXT} Higher timeframes never show past the candle you are on.</div>`;
     const b2 = `${score}${pathCard()}${patCard}${fold("play-levels", "All levels at 8:00", `<div class="row2" style="padding:6px 2px">${h(far)}. The chart shows the nearest three each side. Yesterday: high ${priceText(s.pdh)}, low ${priceText(s.pdl)}, close ${priceText(s.pdc)}.</div>`)}${fold("play-how", "How this works", how)}${sc.n ? `<button class="ghost" data-preset="1">Reset my sessions</button>` : ""}`;
     return { a, b: b2 };
   }
@@ -7958,7 +8077,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.55.0";
+  var APP_V = "0.56.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -8367,6 +8486,11 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
       if (now.i >= SESSION_BARS) return playFinish(st, now.t ? { ...closeNow(now.t, priceAt(s, SESSION_BARS), SESSION_BARS), end: "close" } : noTrade(SESSION_BARS));
       store.set("playNow", now);
     })));
+    document.querySelectorAll("[data-pcv]").forEach((b2) => b2.addEventListener("click", () => playAct((st) => {
+      if (st.now.t || st.now.res) return;
+      st.now.cv = b2.dataset.pcv;
+      store.set("playNow", st.now);
+    })));
     document.querySelectorAll("[data-pevent]").forEach((b2) => b2.addEventListener("click", () => playAct((st) => {
       const { s, now } = st;
       if (now.res || now.t) return;
@@ -8383,7 +8507,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
         if (sc.length < 7) return;
         const r = sv.getBoundingClientRect(), vb = sv.viewBox.baseVal, x = (ev.clientX - r.left) / r.width * vb.width, y = (ev.clientY - r.top) / r.height * vb.height, [vmin, vmax, top, bot, step, cut, plotW] = sc;
         if (x > plotW) return;
-        const P2 = S.play, raw = P2 && P2.sess && P2.sess.find((q) => q.id === D5.id);
+        const P2 = S.pool, raw = P2 && P2.sess && P2.sess.find((q) => q.id === D5.id);
         if (!raw) return;
         const c = drillChart(decodeSession(raw)), k = Math.max(0, Math.min(c.length - 1, Math.floor(x / step) + cut)), price = vmin + (bot - y) / (bot - top) * (vmax - vmin), m = snapMark(c, k, price, (vmax - vmin) / (bot - top) * step, 2);
         if (!m) return;
@@ -8402,9 +8526,10 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
       if (b2.dataset.dmode === "day") playFocus();
     }));
     document.querySelectorAll("[data-ntans]").forEach((b2) => b2.addEventListener("click", () => {
-      const D5 = S.ntd, P2 = S.play, raw = D5 && P2 && P2.sess.find((q) => q.id === D5.id);
+      const D5 = S.ntd, P2 = S.pool, raw = D5 && P2 && P2.sess.find((q) => q.id === D5.id);
       if (!raw || D5.ans) return;
       D5.ans = b2.dataset.ntans;
+      dose("nt");
       const k = dayKind(decodeSession(raw)).kind, st = store.get("ntStat", {}), seen = store.get("ntSeen", {});
       seen[raw.id] = 1;
       store.set("ntSeen", seen);
@@ -8437,8 +8562,9 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
       render();
     }));
     document.querySelectorAll("[data-lvcheck]").forEach((b2) => b2.addEventListener("click", () => {
-      const D5 = S.lvd, P2 = S.play, raw = D5 && P2 && P2.sess && P2.sess.find((q) => q.id === D5.id);
+      const D5 = S.lvd, P2 = S.pool, raw = D5 && P2 && P2.sess && P2.sess.find((q) => q.id === D5.id);
       if (!raw || D5.res) return;
+      dose("lv");
       const s = decodeSession(raw);
       D5.res = judgeMarks(s, drillChart(s), D5.marks);
       const st = store.get("lvStat", {});
