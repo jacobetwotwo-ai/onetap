@@ -695,6 +695,17 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
 .dbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dbtns button{margin:0}
 .dres{display:flex;align-items:baseline;gap:10px}.dres b{font:800 30px/1 var(--display);font-variant-numeric:tabular-nums}.dres.good b{color:var(--good)}.dres.bad b{color:var(--bad)}.dres span{color:var(--ink2);font-size:14.5px}
 
+/* play a session (v0.49.0) */
+.seg.four{grid-template-columns:repeat(4,1fr)}.seg.four.sub{margin:0 0 10px}.seg.four.sub button{font-size:14px;padding:9px 2px}
+.phead{display:flex;align-items:center;justify-content:space-between}.pclock{font:700 15px var(--display);color:var(--accent);font-variant-numeric:tabular-nums}
+.drillc .lv.k{stroke:rgba(212,175,55,.45);stroke-dasharray:2 4}.drillc .lv.t{stroke:var(--good)}.drillc .kl{fill:rgba(212,175,55,.9);font:600 9.5px var(--body);paint-order:stroke;stroke:var(--panel2);stroke-width:3px;stroke-linejoin:round}
+.drillc .open{stroke:rgba(255,255,255,.22);stroke-width:1;stroke-dasharray:2 3}.drillc .tag.t-t{fill:var(--good)}.drillc .tag.t-t+.tagt{fill:#000}
+.pchips{display:flex;align-items:center;gap:8px}.pchips span{flex:none;width:52px;font:600 12px var(--body);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.pchips button{flex:1;padding:10px 4px;border:1px solid var(--line);border-radius:11px;background:var(--panel2);color:var(--ink2);font:600 15px var(--body);font-variant-numeric:tabular-nums}
+.pchips button.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.dbtns button.primary{padding:15px}.card.drill>button.ghost{margin:0}
+@media (min-width:600px){.cols.one{grid-template-columns:minmax(0,1fr)}.cols.one .col.stack{margin-top:14px}}
+
 </style>
 </head>
 <body>
@@ -1252,25 +1263,25 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     return arr;
   }
   var swap32IfBE = isLE ? (u) => u : byteSwap32;
-  function _hashOnce(hash, message) {
+  function _hashOnce(hash2, message) {
     try {
-      _checkOutputLength(hash.outputLen);
-      return hash.update(message).digest();
+      _checkOutputLength(hash2.outputLen);
+      return hash2.update(message).digest();
     } catch (error) {
-      hash.destroy();
+      hash2.destroy();
       throw error;
     }
   }
-  function _digestOutput(hash) {
+  function _digestOutput(hash2) {
     let out;
     try {
-      out = new Uint8Array(_checkOutputLength(hash.outputLen));
-      hash.digestInto(out);
+      out = new Uint8Array(_checkOutputLength(hash2.outputLen));
+      hash2.digestInto(out);
       return out;
     } catch (error) {
       if (out)
         clean(out);
-      hash.destroy();
+      hash2.destroy();
       throw error;
     }
   }
@@ -2637,7 +2648,7 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
 
   // node_modules/@noble/hashes/hmac.js
   var _HMAC = class {
-    constructor(hash, key) {
+    constructor(hash2, key) {
       __publicField(this, "oHash");
       __publicField(this, "iHash");
       __publicField(this, "blockLen");
@@ -2645,9 +2656,9 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
       __publicField(this, "canXOF", false);
       __publicField(this, "finished", false);
       __publicField(this, "destroyed", false);
-      ahash(hash);
+      ahash(hash2);
       abytes(key, void 0, "key");
-      this.iHash = hash.create();
+      this.iHash = hash2.create();
       if (typeof this.iHash.update !== "function")
         throw new Error("expected Hash instance");
       this.blockLen = this.iHash.blockLen;
@@ -2658,7 +2669,7 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
       let oHash;
       try {
         if (key.length > blockLen) {
-          const keyHash = hash.create();
+          const keyHash = hash2.create();
           try {
             hashedKey = new Uint8Array(_checkOutputLength(keyHash.outputLen));
             keyHash.update(key).digestInto(hashedKey);
@@ -2670,7 +2681,7 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
         for (let i = 0; i < pad.length; i++)
           pad[i] ^= 54;
         this.iHash.update(pad);
-        this.oHash = oHash = hash.create();
+        this.oHash = oHash = hash2.create();
         for (let i = 0; i < pad.length; i++)
           pad[i] ^= 54 ^ 92;
         oHash.update(pad);
@@ -2727,8 +2738,8 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     }
   };
   var hmac = /* @__PURE__ */ (() => {
-    const hmac_ = ((hash, key, message) => _hashOnce(new _HMAC(hash, key), message));
-    hmac_.create = (hash, key) => new _HMAC(hash, key);
+    const hmac_ = ((hash2, key, message) => _hashOnce(new _HMAC(hash2, key), message));
+    hmac_.create = (hash2, key) => new _HMAC(hash2, key);
     return hmac_;
   })();
 
@@ -3479,9 +3490,9 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     if (hm >= 17 && hm < 18) return "closed (break)";
     return "open";
   }
-  function parseTicket(hash) {
-    if (!hash || hash.length < 2) return null;
-    const parts = hash.slice(1).split("-");
+  function parseTicket(hash2) {
+    if (!hash2 || hash2.length < 2) return null;
+    const parts = hash2.slice(1).split("-");
     const t = parts[0], m = (parts[1] || "").toUpperCase(), s = (parts[2] || "").toUpperCase();
     const num = (x) => x === void 0 ? NaN : Number(x.replace("p", "."));
     const utc = (x) => {
@@ -3542,9 +3553,9 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     }
     return r;
   }
-  function parseAction(hash) {
-    if (!hash || hash.length < 2) return null;
-    const parts = hash.slice(1).split("-");
+  function parseAction(hash2) {
+    if (!hash2 || hash2.length < 2) return null;
+    const parts = hash2.slice(1).split("-");
     const a = parts[0], m = (parts[1] || "").toUpperCase();
     if (!["stop", "third", "close"].includes(a) || !MARKETS[m]) return null;
     const price = parts[2] !== void 0 ? Number(parts[2].replace("p", ".")) : null;
@@ -4925,11 +4936,11 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
   var mean = (a) => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
   var DRILL_MIN = 50;
   function drillScore(picks, drills) {
-    const done = (drills || []).filter((d) => picks && (picks[d.id] === "t" || picks[d.id] === "s"));
-    const took = done.filter((d) => picks[d.id] === "t"), skip = done.filter((d) => picks[d.id] === "s");
-    const avgAll = mean(done.map((d) => d.r)), avgTook = mean(took.map((d) => d.r)), avgSkipped = mean(skip.map((d) => d.r));
+    const done2 = (drills || []).filter((d) => picks && (picks[d.id] === "t" || picks[d.id] === "s"));
+    const took = done2.filter((d) => picks[d.id] === "t"), skip = done2.filter((d) => picks[d.id] === "s");
+    const avgAll = mean(done2.map((d) => d.r)), avgTook = mean(took.map((d) => d.r)), avgSkipped = mean(skip.map((d) => d.r));
     const per = took.length ? avgTook - avgAll : 0;
-    const n = done.length, ready = n >= DRILL_MIN;
+    const n = done2.length, ready = n >= DRILL_MIN;
     let say;
     if (!ready) say = `${DRILL_MIN - n} more to a verdict.`;
     else if (!skip.length || Math.abs(per) < 0.05) say = "No difference from taking them all. Take every alert.";
@@ -5354,6 +5365,168 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
       }
     ]
   };
+
+  // src/play.js
+  var COST_PTS = 1.7;
+  var SESSION_BARS = 78;
+  var RR = [2, 3, 5];
+  var PLAY_MIN = 30;
+  var unpack = (flat, base) => {
+    const out = [];
+    for (let i = 0; i + 3 < flat.length; i += 4) out.push({ o: base + flat[i] / 4, h: base + flat[i + 1] / 4, l: base + flat[i + 2] / 4, c: base + flat[i + 3] / 4 });
+    return out;
+  };
+  function decodeSession(s) {
+    return { ...s, ctx: unpack(s.c || [], s.base), bars: unpack(s.b || [], s.base) };
+  }
+  function stopPresets(a) {
+    const r = (x) => Math.max(5, Math.round(x * (a > 0 ? a : 40) / 5) * 5);
+    const p = [r(0.6), r(1.2), r(2)];
+    if (p[1] <= p[0]) p[1] = p[0] + 5;
+    if (p[2] <= p[1]) p[2] = p[1] + 5;
+    return p;
+  }
+  var priceAt = (s, i) => i > 0 ? s.bars[Math.min(i, s.bars.length) - 1].c : s.ctx.length ? s.ctx[s.ctx.length - 1].c : s.base;
+  function openTrade(s, i, d, stopPts, rr) {
+    const e = priceAt(s, i);
+    return { d, e, s: e - d * stopPts, t: e + d * rr * stopPts, i, R: stopPts, rr };
+  }
+  var done = (t, px2, end, at) => {
+    const r = ((px2 - t.e) * t.d - COST_PTS) / t.R;
+    return { end, px: px2, r, win: r > 0, at };
+  };
+  function stepTrade(t, bar, at) {
+    if (t.d > 0 ? bar.l <= t.s : bar.h >= t.s) return done(t, t.s, "stop", at);
+    if (t.d > 0 ? bar.h >= t.t : bar.l <= t.t) return done(t, t.t, "target", at);
+    return null;
+  }
+  function runTrade(s, t, i) {
+    for (let k = i; k < s.bars.length; k++) {
+      const r = stepTrade(t, s.bars[k], k + 1);
+      if (r) return r;
+    }
+    return done(t, s.bars[s.bars.length - 1].c, "close", s.bars.length);
+  }
+  var closeNow = (t, px2, at) => done(t, px2, "hand", at);
+  var noTrade = (at) => ({ end: "none", r: 0, win: null, at });
+  var liveR = (t, px2) => (px2 - t.e) * t.d / t.R;
+  var hash = (id) => {
+    let h2 = 2166136261;
+    for (let i = 0; i < id.length; i++) {
+      h2 ^= id.charCodeAt(i);
+      h2 = Math.imul(h2, 16777619);
+    }
+    return (h2 ^ h2 >>> 15) >>> 0;
+  };
+  function nextSession(sessions, log2) {
+    return (sessions || []).slice().sort((a, b2) => hash(a.id) - hash(b2.id) || (a.id < b2.id ? -1 : 1)).find((s) => !(log2 && log2[s.id])) || null;
+  }
+  function playScore(log2, sessions) {
+    const played = (sessions || []).filter((s) => log2 && log2[s.id]);
+    let total = 0, wins = 0, losses = 0, sat = 0, fade = 0, fadeDays = 0, fadeTrades = 0;
+    for (const s of played) {
+      const x = log2[s.id];
+      total += x.r || 0;
+      if (x.end === "none") sat++;
+      else if (x.r > 0) wins++;
+      else losses++;
+      if (s.f !== void 0) {
+        fadeDays++;
+        if (s.f != null) {
+          fade += s.f;
+          fadeTrades++;
+        }
+      }
+    }
+    const n = played.length, ready = n >= PLAY_MIN, gap = total - fade;
+    let say;
+    if (!ready) say = `${PLAY_MIN - n} more sessions to a verdict.`;
+    else if (gap > 1 && total > 0) say = `You are ${gap.toFixed(1)}R ahead of the alert on these days. Keep going: 100 sessions says more than 30.`;
+    else if (total > 0) say = "You made money, but no more than the alert did on the same days.";
+    else say = "You are behind the alert on these days. For real money, take the alerts as they come.";
+    return { n, wins, losses, sat, total, avg: n ? total / n : 0, fade, fadeDays, fadeTrades, ready, say };
+  }
+  function barClock(i) {
+    const m = 570 + i * 5, hh = Math.floor(m / 60), mm = m % 60;
+    return `${(hh + 11) % 12 + 1}:${String(mm).padStart(2, "0")} ${hh < 12 ? "am" : "pm"}`;
+  }
+
+  // src/playchart.js
+  var ticks = (lo, hi, count) => {
+    const raw = (hi - lo) / count, mag = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / mag, step = (n >= 5 ? 5 : n >= 2 ? 2 : 1) * mag, out = [];
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(Number(v.toPrecision(12)));
+    return out;
+  };
+  function sessionSvg(candles, { w = 340, h: h2 = 260, lines = [], open = -1, room = 0 } = {}) {
+    let c = (candles || []).filter((x) => x && x.h > 0);
+    if (c.length < 1) return "";
+    w = Math.max(160, Math.round(w));
+    h2 = Math.max(140, Math.round(h2));
+    const axis = 54, plotW = w - axis, slots = c.length + room;
+    const step = Math.max(3, Math.min(9, plotW / slots)), fit = Math.floor(plotW / step);
+    let cut = 0;
+    if (slots > fit) {
+      cut = Math.min(c.length - 1, slots - fit);
+      c = c.slice(cut);
+    }
+    let lo = Math.min(...c.map((x) => x.l)), hi = Math.max(...c.map((x) => x.h));
+    const span0 = hi - lo || hi * 2e-3;
+    const trade = lines.filter((l) => l.cls !== "k" && l.p > 0), keys = lines.filter((l) => l.cls === "k" && l.p > 0);
+    for (const l of trade) if (l.p >= lo - 1.5 * span0 && l.p <= hi + 1.5 * span0) {
+      lo = Math.min(lo, l.p);
+      hi = Math.max(hi, l.p);
+    }
+    const shown = keys.filter((l) => l.p >= lo - 0.6 * span0 && l.p <= hi + 0.6 * span0);
+    for (const l of shown) {
+      lo = Math.min(lo, l.p);
+      hi = Math.max(hi, l.p);
+    }
+    const pad = (hi - lo) * 0.07 || 1, top = 12, bot = h2 - 10;
+    const Y = (v) => Math.round(bot - (v - (lo - pad)) / (hi - lo + 2 * pad) * (bot - top));
+    let bw = Math.max(1, Math.floor(step * 0.66));
+    if (bw > 2 && bw % 2 === 0) bw--;
+    let s = `<svg viewBox="0 0 ${w} ${h2}" width="${w}" height="${h2}" aria-hidden="true">`;
+    const last = c[c.length - 1], ly = Y(last.c) + 0.5, busy = [ly, ...trade.map((l) => Y(l.p))];
+    for (const t of ticks(lo, hi, 5)) {
+      const yy = Y(t) + 0.5;
+      s += `<line class="grid" x1="0" x2="${plotW}" y1="${yy}" y2="${yy}"/>`;
+      if (!busy.some((b2) => Math.abs(b2 - yy) < 13)) s += `<text class="ax" x="${w - 2}" y="${yy + 3.5}" text-anchor="end">${priceText(t)}</text>`;
+    }
+    const oi = open - cut;
+    if (oi > 0 && oi < c.length + room) {
+      const x = Math.floor(oi * step) + 0.5;
+      s += `<line class="open" x1="${x}" x2="${x}" y1="${top - 6}" y2="${bot + 4}"/><text class="ax" x="${x + 3}" y="${top - 1}">9:30</text>`;
+    }
+    let lastLabel = -99;
+    for (const l of shown.slice().sort((a, b2) => b2.p - a.p)) {
+      const yy = Y(l.p) + 0.5;
+      s += `<line class="lv k" x1="0" x2="${plotW}" y1="${yy}" y2="${yy}"/>`;
+      if (Math.abs(yy - lastLabel) >= 11) {
+        s += `<text class="kl" x="3" y="${yy - 3}">${l.label}</text>`;
+        lastLabel = yy;
+      }
+    }
+    s += `<g shape-rendering="crispEdges">`;
+    for (let i = 0; i < c.length; i++) {
+      const x = c[i], cx = Math.floor(i * step + step / 2) + 0.5, cl = x.c >= x.o ? "u" : "d", yo = Y(x.o), yc = Y(x.c), y1 = Math.min(yo, yc), hh = Math.max(1, Math.abs(yo - yc));
+      s += `<line class="${cl}" x1="${cx}" x2="${cx}" y1="${Y(x.h)}" y2="${Y(x.l) + 1}"/><rect class="${cl}" x="${cx - bw / 2}" width="${bw}" y="${y1}" height="${hh}"/>`;
+    }
+    s += `</g>`;
+    const tag = (v, cls, txt) => {
+      const yy = Math.max(top, Math.min(bot, Y(v))) + 0.5;
+      return `<rect class="tag t-${cls}" x="${plotW + 1}" y="${yy - 8}" width="${axis - 1}" height="16" rx="3"/><text class="tagt" x="${w - 3}" y="${yy + 3.5}" text-anchor="end">${txt}</text>`;
+    };
+    for (const l of trade) {
+      const off = l.p > hi + pad || l.p < lo - pad;
+      if (!off) {
+        const yy = Y(l.p) + 0.5;
+        s += `<line class="lv ${l.cls}" x1="0" x2="${plotW}" y1="${yy}" y2="${yy}"/>`;
+      }
+      s += tag(l.p, l.cls, priceText(l.p));
+    }
+    s += `<line class="last" x1="0" x2="${plotW}" y1="${ly}" y2="${ly}"/>` + tag(last.c, last.c >= last.o ? "u" : "d", priceText(last.c));
+    return s + `</svg>`;
+  }
 
   // src/ui.js
   var $ = (id) => document.getElementById(id);
@@ -6592,9 +6765,9 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
   var perTxt = (p, label) => p ? `<span>${label} <b class="${p.avg >= BAR.thin ? "good" : p.avg <= 0 ? "bad" : ""}">${rTxt(p.avg)}</b>${p.n ? ` <span class="dim">(${p.n.toLocaleString("en-US")})</span>` : ""}</span>` : "";
   function studyView() {
     const B = studyBoard(S.study || STUDY), sub = S.studyTab || store.get("studyTab", "sources");
-    const seg = `<div class="seg three sub">${[["sources", "Sources"], ["cards", "Scorecards"], ["drills", "Drills"]].map(([k, l]) => `<button data-sstab="${k}" class="${sub === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
-    const v = sub === "cards" ? studyCards(B) : sub === "drills" ? studyDrills() : studySources(B);
-    return { a: seg + v.a, b: v.b || "", stack: true };
+    const seg = `<div class="seg four sub">${[["sources", "Sources"], ["cards", "Scores"], ["drills", "Drills"], ["play", "Play"]].map(([k, l]) => `<button data-sstab="${k}" class="${sub === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+    const v = sub === "cards" ? studyCards(B) : sub === "drills" ? studyDrills() : sub === "play" ? studyPlay() : studySources(B);
+    return { a: seg + v.a, b: v.b || "", stack: true, cls: sub === "play" || sub === "drills" ? "one" : "" };
   }
   function studySources(B) {
     const ok = B.sources.filter((s) => s.ok).length;
@@ -6675,6 +6848,106 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     const b2 = `<div class="meta">Real alerts the live rules would have sent, Aug 2024 to Oct 2026, market holidays left out. The order is shuffled and the date stays hidden until you answer. Taking every one made ${rTxt(S.drills.reduce((t, x) => t + x.r, 0) / S.drills.length)} a trade. The drill tests whether your skips beat that.</div>${sc.n ? `<button class="ghost" data-drillreset="1">Reset my drill answers</button>` : ""}`;
     return { a, b: b2 };
   }
+  function loadPlay() {
+    const P2 = S.play || (S.play = { sess: [], next: 0, parts: null, loading: false, err: false });
+    if (P2.loading || location.protocol === "file:" || P2.parts != null && P2.next >= P2.parts) return;
+    P2.loading = true;
+    fetch(`play-${P2.next}.json`, { cache: "force-cache" }).then((r) => r.ok ? r.json() : null).then((j) => {
+      P2.loading = false;
+      if (j && Array.isArray(j.sessions) && j.sessions.length) {
+        P2.sess = P2.sess.concat(j.sessions);
+        P2.parts = j.parts || P2.next + 1;
+        P2.total = j.total || P2.sess.length;
+        P2.next++;
+        P2.err = false;
+      } else P2.err = true;
+      if (!typing() && !S.busy) render();
+    }).catch(() => {
+      P2.loading = false;
+      P2.err = true;
+      if (!typing() && !S.busy) render();
+    });
+  }
+  var PLAY_END = { stop: "Stopped out", target: "Target hit", close: "Closed at 4:00 pm", hand: "Closed by hand", none: "No trade day" };
+  function playState() {
+    const P2 = S.play, log2 = store.get("playLog", {});
+    let now = store.get("playNow", null);
+    let raw = now && P2.sess.find((x) => x.id === now.id);
+    if (!raw) {
+      raw = nextSession(P2.sess, log2);
+      now = raw ? { id: raw.id, i: 0, t: null, sp: 1, rr: 0, res: null } : null;
+    }
+    return { P: P2, log: log2, now, raw, s: raw ? decodeSession(raw) : null };
+  }
+  function playFinish(st, res) {
+    st.now.res = res;
+    st.now.i = SESSION_BARS;
+    st.log[st.now.id] = { r: +res.r.toFixed(3), end: res.end, d: st.now.t ? st.now.t.d : 0 };
+    store.set("playLog", st.log);
+    store.set("playNow", st.now);
+  }
+  function studyPlay() {
+    const P2 = S.play || (S.play = { sess: [], next: 0, parts: null, loading: false, err: false });
+    if (!P2.sess.length) {
+      loadPlay();
+      return { a: `<div class="empty">${P2.err || location.protocol === "file:" ? "Sessions need a connection. Open the app online and try again." : "Loading sessions\u2026"}</div>` };
+    }
+    const st = playState(), sc = playScore(st.log, P2.sess);
+    const cell = (l, v, small, cls) => `<div><span>${l}</span><b class="${cls || ""}">${v}</b><small>${small}</small></div>`;
+    const rCls = (v, n) => !n ? "dim" : v > 5e-3 ? "good" : v < -5e-3 ? "bad" : "";
+    const score = `<div class="card dscore"><div class="row1"><span class="coin">Your sessions</span><span class="row2">${sc.n} of ${P2.total || P2.sess.length}</span></div>
+    <div class="dstats">${cell("You", sc.n ? rTxt(sc.total) : "\u2013", `${sc.wins} won \xB7 ${sc.losses} lost \xB7 ${sc.sat} sat out`, rCls(sc.total, sc.n))}${cell("Per session", sc.n ? rTxt(sc.avg) : "\u2013", "after costs", rCls(sc.avg, sc.n))}${cell("The alert", sc.fadeDays ? rTxt(sc.fade) : "\u2013", `${sc.fadeTrades} alert day${sc.fadeTrades === 1 ? "" : "s"}, same days`, rCls(sc.fade, sc.fadeDays))}</div>
+    <div class="hbar"><i style="width:${Math.min(100, sc.n / PLAY_MIN * 100).toFixed(0)}%"></i></div><div class="row2">${h(sc.say)}</div></div>`;
+    if (!st.s) {
+      if (P2.parts != null && P2.next < P2.parts) {
+        loadPlay();
+        return { a: `${score}<div class="empty">Loading more sessions\u2026</div>` };
+      }
+      return { a: `${score}<div class="card thin">You have played every session. Reset to go again in the same shuffled order.</div><button class="ghost" data-preset="1">Reset my sessions</button>` };
+    }
+    const { s, now } = st, t = now.t, res = now.res, i = now.i, px2 = priceAt(s, i);
+    const w = S.drillW || Math.min(window.innerWidth, 560) - 100, hh = Math.round(Math.min(380, Math.max(250, window.innerHeight * 0.4)));
+    const lines = [{ p: s.pdh, cls: "k", label: "Yesterday high" }, { p: s.pdl, cls: "k", label: "Yesterday low" }, { p: s.pdc, cls: "k", label: "Yesterday close" }, { p: s.onh, cls: "k", label: "Overnight high" }, { p: s.onl, cls: "k", label: "Overnight low" }];
+    if (t) lines.push({ p: t.e, cls: "e", label: "Entry" }, { p: t.s, cls: "s", label: "Stop" }, { p: t.t, cls: "t", label: "Target" });
+    const chart = `<div class="drillc">${sessionSvg(s.ctx.concat(s.bars.slice(0, i)), { w, h: hh, lines, open: s.ctx.length, room: res ? 0 : Math.min(10, SESSION_BARS - i) })}</div>`;
+    const far = lines.filter((l) => l.cls === "k").map((l) => `${l.label} ${priceText(l.p)}`).join(" \xB7 ");
+    const sps = stopPresets(s.a), spPts = sps[now.sp] ?? sps[1], rr = RR[now.rr] ?? RR[0];
+    const head = `<div class="row1 phead"><span class="coin">NASDAQ \xB7 New York</span><span class="pclock">${res ? "4:00 pm" : barClock(i)}</span></div>`;
+    let body;
+    if (res) {
+      const moved = s.bars[s.bars.length - 1].c - s.base, range = Math.max(...s.bars.map((x) => x.h)) - Math.min(...s.bars.map((x) => x.l));
+      const bench = s.f === void 0 ? "No alert record for this day." : s.f == null ? "The fade alert had no trade this day." : `The fade alert made ${rTxt(s.f)} this day${s.fn > 1 ? ` over ${s.fn} trades` : ""}.`;
+      const sat = res.end === "none";
+      body = `${chart}<div class="dres ${sat ? "" : res.r > 0 ? "good" : "bad"}"><b>${sat ? "No trade" : rTxt(res.r)}</b><span>${sat ? "You sat this one out." : `${res.r > 0 ? "Win" : "Loss"}. ${PLAY_END[res.end]}${res.end !== "close" && res.end !== "none" && res.at ? " at " + barClock(res.at) : ""}.`}</span></div>
+      <div class="row2">${h(s.day)}. The day went ${moved >= 0 ? "up" : "down"} ${Math.round(Math.abs(moved)).toLocaleString("en-US")} points open to close, with a ${Math.round(range).toLocaleString("en-US")} point range. ${bench}</div>
+      <button class="primary" data-pnext="1">Next session</button>`;
+    } else if (t) {
+      const lr = liveR(t, px2);
+      body = `${chart}<div class="dplan"><b class="${t.d > 0 ? "long" : "short"}">${t.d > 0 ? "LONG" : "SHORT"}</b> from ${priceText(t.e)} \xB7 stop ${priceText(t.s)} \xB7 target ${priceText(t.t)} (${t.rr}R)</div>
+      <div class="dres ${lr > 5e-3 ? "good" : lr < -5e-3 ? "bad" : ""}"><b>${rTxt(lr)}</b><span>open, at ${priceText(px2)}</span></div>
+      <div class="dbtns"><button class="primary" data-pstep="1">Next 5 min</button><button class="ghost" data-prun="1">Run to the end</button></div>
+      <button class="ghost" data-pclose="1">Close now at ${priceText(px2)}</button>`;
+    } else {
+      const chips = (name4, arr, on, fmt2) => `<div class="pchips"><span>${name4}</span>${arr.map((v, k) => `<button data-p${name4 === "Stop" ? "sp" : "rr"}="${k}" class="${k === on ? "on" : ""}">${fmt2(v)}</button>`).join("")}</div>`;
+      body = `${chart}<div class="row2">${i === 0 ? "The open is next. Pre-market is on the left." : `${SESSION_BARS - i} candles left in the day.`} Price ${priceText(px2)}.</div>
+      <div class="dbtns"><button class="ghost" data-pstep="1">Next 5 min</button><button class="ghost" data-pstep="6">Skip 30 min</button></div>
+      ${chips("Stop", sps, now.sp, (v) => v + " pts")}${chips("Target", RR, now.rr, (v) => v + "R")}
+      <div class="row2">Risking ${spPts} points to make ${spPts * rr}.</div>
+      <div class="dbtns"><button class="primary long" data-ptrade="1">Long</button><button class="primary short" data-ptrade="-1">Short</button></div>
+      <button class="ghost" data-pnone="1">No trade day</button>`;
+    }
+    const a = `${score}<div class="card drill">${head}${body}</div>`;
+    const b2 = `${fold("play-levels", "Levels for this day", `<div class="row2" style="padding:6px 2px">${h(far)}. Lines far from price stay off the chart.</div>`)}
+    <div class="meta">Real NASDAQ futures sessions, Jul 2024 to Dec 2026, in 5-minute candles. The date stays hidden until the session ends. One call a day: long, short or no trade. If a candle touches both your stop and your target, it counts as the stop. ${COST_TXT} The alert column is what the fade alert made on the same days.</div>${sc.n ? `<button class="ghost" data-preset="1">Reset my sessions</button>` : ""}`;
+    return { a, b: b2 };
+  }
+  var COST_TXT = "1.7 points of cost come off every trade.";
+  function playAct(fn) {
+    const st = playState();
+    if (!st.s) return;
+    fn(st);
+    render();
+  }
   function loadStudy() {
     const pick = (j) => {
       if (j && Array.isArray(j.cards) && Array.isArray(j.sources) && String(j.updated || "") >= STUDY.updated && String(j.updated || "") >= String((S.study || {}).updated || "")) {
@@ -6745,20 +7018,20 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     const it = sc.items.map((x) => {
       const hs = (x.kind === "ticket" || x.kind === "ready") && heldSide(x.mkt);
       return hs ? { ...x, kind: "skip", why: hs === x.side ? "you already hold it" : "conflicts with your open " + hs.toLowerCase() } : capHit(x) ? { ...x, kind: "skip", why: `blocked: already ${D20_SAME_DIR} D20 ${x.side.toLowerCase()}s open (correlation cap)` } : x;
-    }), card = (title, sub, hash, label, cls = "") => `<div class="card"><div class="row1"><span class="coin">${title}</span></div><div class="row2">${sub}</div>${hash ? `<button class="ghost ${cls}" data-hash="${h(hash)}">${h(label)}</button>` : ""}</div>`;
+    }), card = (title, sub, hash2, label, cls = "") => `<div class="card"><div class="row1"><span class="coin">${title}</span></div><div class="row2">${sub}</div>${hash2 ? `<button class="ghost ${cls}" data-hash="${h(hash2)}">${h(label)}</button>` : ""}</div>`;
     const side2 = (s) => sideChip(s);
     const tickets = it.filter((x) => x.kind === "ticket").map((x) => {
-      const held = heldSide(x.mkt), hash = old && x.sys === "BREAK" ? null : hashFor(x, sc);
+      const held = heldSide(x.mkt), hash2 = old && x.sys === "BREAK" ? null : hashFor(x, sc);
       const sub = x.sys === "BREAK" ? `BREAK${x.late ? ", break closed " + h(calHM(x.bT)) : ", confirmed on the " + h(calHM(x.bT)) + " close"} \xB7 market \xB7 stop ${pshow(x.mkt, x.S)}` : `Daily breakout on the ${h(calHM(x.closeAt))} close \xB7 limit ${pshow(x.mkt, x.P)} \xB7 stop ${pshow(x.mkt, x.S)}`;
       let sized = "";
       try {
-        if (S.snap && S.meta && hash) {
+        if (S.snap && S.meta && hash2) {
           const pp = plan(S.hl, { kind: x.sys === "BREAK" ? "break" : "d20", coin: MARKETS[x.mkt], side: x.side, stop: Number(pfmt(x.mkt, x.S).replace("p", ".")), price: x.sys === "D20" ? Number(pfmt(x.mkt, x.P).replace("p", ".")) : null, riskPct: S.cfg.risk, snap: S.snap });
           sized = `<div class="row2">UNITS ${fmtN(pp.units)} \xB7 risk ${fmt$(pp.risk)} \xB7 ${pp.lev}x isolated${x.sys === "BREAK" ? " \xB7 one third off at " + fmtN(Number(roundPrice(pp.levels.r2, S.hl.asset(MARKETS[x.mkt]).szDecimals))) : " \xB7 no target"}</div>`;
         }
       } catch {
       }
-      const go2 = hash && !keyProblem() ? `<button class="primary ${x.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}Place ${x.side.toLowerCase()}</button><div class="links"><button class="link" data-hash="${h(hash)}">Check it first</button></div>` : "";
+      const go2 = hash2 && !keyProblem() ? `<button class="primary ${x.side === "LONG" ? "long" : "short"}" data-place="${h(hash2)}">${S.cfg.dry ? "Dry run: " : ""}Place ${x.side.toLowerCase()}</button><div class="links"><button class="link" data-hash="${h(hash2)}">Check it first</button></div>` : "";
       return `<div class="card sys"><div class="sby"><span class="sk">${x.sys}</span><span>${x.sys === "BREAK" ? "4-hour structure break" : "20-day breakout"}</span></div><div class="row1"><span class="coin">${h(x.mkt === "KPEPE" ? "kPEPE" : x.mkt)} ${side2(x.side)}</span></div><div class="row2">${sub}${old && x.sys === "BREAK" ? ` \xB7 <span class="bad">scan again first</span>` : ""}</div>${minis(MARKETS[x.mkt], x.side, { entry: x.P, stop: x.S })}${sized}${go2}</div>`;
     }).join("");
     const nm = (m) => m === "KPEPE" ? "kPEPE" : m;
@@ -6873,7 +7146,7 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.48.1";
+  var APP_V = "0.49.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -7155,7 +7428,7 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     const lim = Number(roundPrice(r.entry, A.szDecimals)), limOk = r.mid > 0 && (r.mid - lim) * (r.side === "LONG" ? 1 : -1) > 0 && (r.side === "LONG" ? lim > stop : lim < stop);
     const recLimit = limOk && tm && ["bit", "late", "very", "too"].includes(tm.key);
     const ent = limOk ? (S.copyEntry || {})[ck] || (recLimit ? "limit" : "market") : "market";
-    const hash = `#copy-${r.coin}-${r.side}-${String(stop).replace(".", "p")}-${r.tag}${tgt ? "-tp" + String(tgt).replace(".", "p") : ""}${ent === "limit" ? "-lm" + String(lim).replace(".", "p") : ""}-r${pct2}-exp${utc12(Date.now() + 36e5)}`;
+    const hash2 = `#copy-${r.coin}-${r.side}-${String(stop).replace(".", "p")}-${r.tag}${tgt ? "-tp" + String(tgt).replace(".", "p") : ""}${ent === "limit" ? "-lm" + String(lim).replace(".", "p") : ""}-r${pct2}-exp${utc12(Date.now() + 36e5)}`;
     let sized = "";
     try {
       if (S.snap) {
@@ -7168,8 +7441,8 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     if (doneToday()) return `<div class="card ment">${head}${his}${lines}${sized}<div class="row2">Done for today. Unlock on Home to copy.</div><div class="links">${nope}</div></div>`;
     const pick = keyProblem() || picks.length < 2 ? "" : `<div class="rpick" role="group" aria-label="Risk for this copy"><span>Risk</span>${picks.map((n) => `<button class="${n === pct2 ? "on" : ""}" data-cpick="${h(ck)}|${n}" aria-pressed="${n === pct2}">${n}%${n === plan0 ? "<small>plan</small>" : ""}</button>`).join("")}</div>`;
     const epick = keyProblem() || !limOk ? "" : `<div class="rpick" role="group" aria-label="How to enter"><span>Entry</span>${[["market", "Market now", !recLimit], ["limit", "Limit " + fmtN(lim), recLimit]].map(([k, lab, rec3]) => `<button class="${k === ent ? "on" : ""}" data-cent="${h(ck)}|${k}" aria-pressed="${k === ent}">${h(lab)}${rec3 ? "<small>best</small>" : ""}</button>`).join("")}</div>${ent === "limit" ? `<div class="row2">Waits at his entry. Cancels itself after 4 hours if it doesn't fill.</div>` : ""}`;
-    const go2 = keyProblem() ? "" : `${epick}${pick}<button class="primary ${r.side === "LONG" ? "long" : "short"}" data-place="${h(hash)}">${S.cfg.dry ? "Dry run: " : ""}${ag.warn ? "Copy anyway" : "Copy " + side2} \xB7 ${pct2}%${pct2 < plan0 ? " (light)" : ""}${ent === "limit" ? " \xB7 limit" : ""}</button>`;
-    return `<div class="card ment${with2 ? " agree" : ag.warn ? " against" : ""}" id="cc-${h(r.tag)}-${h(r.coin)}">${with2 ? `<div class="agree-tag">TOP TRADERS AGREE \xB7 ${ag.with.length + 1}</div>` : ag.warn ? `<div class="agree-tag against">MORE AGAINST THAN WITH</div>` : ""}${head}${his}${minis(r.coin, r.side, { entry: r.entry, stop })}${lines}${sized}${agreeNote}${clash}${go2}<div class="links">${keyProblem() ? "" : `<button class="link" data-hash="${h(hash)}">Check it first</button>`}${nope}</div></div>`;
+    const go2 = keyProblem() ? "" : `${epick}${pick}<button class="primary ${r.side === "LONG" ? "long" : "short"}" data-place="${h(hash2)}">${S.cfg.dry ? "Dry run: " : ""}${ag.warn ? "Copy anyway" : "Copy " + side2} \xB7 ${pct2}%${pct2 < plan0 ? " (light)" : ""}${ent === "limit" ? " \xB7 limit" : ""}</button>`;
+    return `<div class="card ment${with2 ? " agree" : ag.warn ? " against" : ""}" id="cc-${h(r.tag)}-${h(r.coin)}">${with2 ? `<div class="agree-tag">TOP TRADERS AGREE \xB7 ${ag.with.length + 1}</div>` : ag.warn ? `<div class="agree-tag against">MORE AGAINST THAN WITH</div>` : ""}${head}${his}${minis(r.coin, r.side, { entry: r.entry, stop })}${lines}${sized}${agreeNote}${clash}${go2}<div class="links">${keyProblem() ? "" : `<button class="link" data-hash="${h(hash2)}">Check it first</button>`}${nope}</div></div>`;
   }
   function vTrade() {
     const busy = S.scanning, btn = `<button class="link inline" id="trade-now" ${busy ? "disabled" : ""}>${busy ? "Reading\u2026" : "Refresh"}</button>`;
@@ -7267,6 +7540,58 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
       store.set("studyTab", S.studyTab);
       S.drillShown = null;
       render();
+    }));
+    document.querySelectorAll("[data-pstep]").forEach((b2) => b2.addEventListener("click", () => playAct((st) => {
+      const { s, now } = st;
+      if (now.res) return;
+      for (let k = 0; k < +b2.dataset.pstep && now.i < SESSION_BARS; k++) {
+        now.i++;
+        if (now.t) {
+          const r = stepTrade(now.t, s.bars[now.i - 1], now.i);
+          if (r) return playFinish(st, r);
+        }
+      }
+      if (now.i >= SESSION_BARS) return playFinish(st, now.t ? { ...closeNow(now.t, priceAt(s, SESSION_BARS), SESSION_BARS), end: "close" } : noTrade(SESSION_BARS));
+      store.set("playNow", now);
+    })));
+    document.querySelectorAll("[data-psp]").forEach((b2) => b2.addEventListener("click", () => playAct((st) => {
+      st.now.sp = +b2.dataset.psp;
+      store.set("playNow", st.now);
+    })));
+    document.querySelectorAll("[data-prr]").forEach((b2) => b2.addEventListener("click", () => playAct((st) => {
+      st.now.rr = +b2.dataset.prr;
+      store.set("playNow", st.now);
+    })));
+    document.querySelectorAll("[data-ptrade]").forEach((b2) => b2.addEventListener("click", () => playAct((st) => {
+      const { s, now } = st;
+      if (now.t || now.res || now.i >= SESSION_BARS) return;
+      const sps = stopPresets(s.a);
+      now.t = openTrade(s, now.i, +b2.dataset.ptrade, sps[now.sp] ?? sps[1], RR[now.rr] ?? RR[0]);
+      store.set("playNow", now);
+    })));
+    document.querySelectorAll("[data-prun]").forEach((b2) => b2.addEventListener("click", () => playAct((st) => {
+      if (st.now.t && !st.now.res) playFinish(st, runTrade(st.s, st.now.t, st.now.i));
+    })));
+    document.querySelectorAll("[data-pclose]").forEach((b2) => b2.addEventListener("click", () => playAct((st) => {
+      if (st.now.t && !st.now.res) playFinish(st, closeNow(st.now.t, priceAt(st.s, st.now.i), st.now.i));
+    })));
+    document.querySelectorAll("[data-pnone]").forEach((b2) => b2.addEventListener("click", () => playAct((st) => {
+      if (!st.now.t && !st.now.res) playFinish(st, noTrade(st.now.i));
+    })));
+    document.querySelectorAll("[data-pnext]").forEach((b2) => b2.addEventListener("click", () => {
+      store.del("playNow");
+      render();
+      window.scrollTo(0, 0);
+    }));
+    document.querySelectorAll("[data-preset]").forEach((b2) => b2.addEventListener("click", () => {
+      if (b2.dataset.sure) {
+        store.del("playLog");
+        store.del("playNow");
+        render();
+      } else {
+        b2.dataset.sure = "1";
+        b2.textContent = "Tap again to clear your sessions";
+      }
     }));
     document.querySelectorAll("[data-drill]").forEach((b2) => b2.addEventListener("click", () => {
       const picks = store.get("drillPicks", {}), d = nextDrill(S.drills || [], picks);
@@ -7636,11 +7961,11 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
       if (S.busy) return;
       const shown = S.planned;
       const opts = { dryRun: !!S.cfg.dry };
-      const hash = location.hash;
-      if (shown && shown.kind === "manual" && S.bumpOk !== hash) {
+      const hash2 = location.hash;
+      if (shown && shown.kind === "manual" && S.bumpOk !== hash2) {
         const wk = (myTrades() || []).filter((t) => t.close > Date.now() - 7 * 864e5 && !["BREAK", "D20", "COPY"].includes(tKind(t)));
         const net = wk.reduce((a, t) => a + t.net, 0);
-        S.bump = { hash, until: Date.now() + BUMP_S * 1e3, record: wk.length ? `${wk.filter((t) => t.net > 0).length} of ${wk.length} won, ${net < 0 ? "\u2212" : "+"}${fmt$(Math.abs(net), 0)}` : "none yet" };
+        S.bump = { hash: hash2, until: Date.now() + BUMP_S * 1e3, record: wk.length ? `${wk.filter((t) => t.net > 0).length} of ${wk.length} won, ${net < 0 ? "\u2212" : "+"}${fmt$(Math.abs(net), 0)}` : "none yet" };
         log("trade", "Speed bump on a hand " + (S.ticket && S.ticket.copy ? "copy" : "trade"));
         render();
         return;
@@ -7658,7 +7983,7 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
         p = plan(S.hl, { kind: shown.kind, coin: shown.coin, side: shown.side, stop: shown.stop, price: S.ticket.price || null, riskPct: S.ticket.riskPct || S.cfg.risk, snap: S.snap });
         if (warningsFor(p).some((x) => x.block)) throw new Error("Something changed since you looked: a block is now on. Check the card again.");
         if (Math.abs(p.units - shown.units) / shown.units > 0.05 || Math.abs(p.entry - shown.entry) / shown.entry > 5e-3) throw new Error(`Price moved: size is now ${fmtN(p.units)} at ${fmtN(p.entry)}. Check it and tap again.`);
-        if (location.hash !== hash) throw new Error("You left the ticket before it was sent. Nothing was placed.");
+        if (location.hash !== hash2) throw new Error("You left the ticket before it was sent. Nothing was placed.");
         if (S.ticket.exp && Date.now() > S.ticket.exp) throw new Error(`This ticket expired at ${calHM(S.ticket.exp)} Calgary. Nothing was placed.`);
       } catch (e) {
         S.busy = false;
@@ -7672,11 +7997,11 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
         p.tag = "COPY";
         if (S.ticket.target) p.target = S.ticket.target;
       }
-      const isLink = !!parseTicket(hash);
+      const isLink = !!parseTicket(hash2);
       const retire = (on) => {
         if (!isLink) return;
-        if (on) S.placed[hash] = Date.now();
-        else delete S.placed[hash];
+        if (on) S.placed[hash2] = Date.now();
+        else delete S.placed[hash2];
         for (const k in S.placed) if (Date.now() - S.placed[k] > PLACED_TTL) delete S.placed[k];
         store.set("placed", S.placed);
       };
@@ -7698,9 +8023,9 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
           S.planned = null;
         }
       }
-      if (location.hash !== hash) {
+      if (location.hash !== hash2) {
         S.keepResult = true;
-        location.hash = hash || "ticket";
+        location.hash = hash2 || "ticket";
       } else render();
     });
     document.querySelectorAll("[data-quick]").forEach((b2) => b2.addEventListener("click", async () => {
