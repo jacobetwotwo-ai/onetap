@@ -705,6 +705,12 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
 .pchips button.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
 .dbtns button.primary{padding:15px}.card.drill>button.ghost{margin:0}
 @media (min-width:600px){.cols.one{grid-template-columns:minmax(0,1fr)}.cols.one .col.stack{margin-top:14px}}
+/* play: timeframes and lessons (v0.50.0) */
+.ptf{display:grid;grid-template-columns:repeat(4,1fr);gap:0;background:var(--panel2);border-radius:10px;padding:3px}
+.ptf button{padding:7px 2px;border:0;background:none;color:var(--muted);border-radius:8px;font:600 13.5px var(--body)}.ptf button.on{background:var(--panel);color:var(--accent)}
+.lesson{background:var(--panel2);border-left:3px solid var(--accent);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.lesson>span{font:700 11px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}.lesson>b{font:700 18px var(--display);color:var(--ink)}
+.lesson ul.why.kept{padding:0}.card.pats{gap:8px}.card.pats .row1{display:flex;align-items:center;justify-content:space-between;gap:10px}.card.pats ul.why.kept{padding:2px 0}
 
 </style>
 </head>
@@ -813,23 +819,23 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
       return v;
     };
     const ts = [.../* @__PURE__ */ new Set([...av.map((x) => x[0]), ...pnl.map((x) => x[0])])].sort((a, b2) => a - b2);
-    const pts = ts.map((t) => ({ t, v: view === "balance" ? at(av, t) : at(pnl, t), av: at(av, t), p: at(pnl, t) }));
+    const pts2 = ts.map((t) => ({ t, v: view === "balance" ? at(av, t) : at(pnl, t), av: at(av, t), p: at(pnl, t) }));
     const marks = [];
-    for (let i = 1; i < pts.length; i++) {
-      const flow = pts[i].av - pts[i - 1].av - (pts[i].p - pts[i - 1].p);
-      if (Math.abs(flow) > Math.max(5, 0.02 * Math.max(pts[i - 1].av, 1))) marks.push({ t: pts[i].t, amt: flow });
+    for (let i = 1; i < pts2.length; i++) {
+      const flow = pts2[i].av - pts2[i - 1].av - (pts2[i].p - pts2[i - 1].p);
+      if (Math.abs(flow) > Math.max(5, 0.02 * Math.max(pts2[i - 1].av, 1))) marks.push({ t: pts2[i].t, amt: flow });
     }
     let peak = -Infinity, ddUsd = 0, ddPct = 0;
-    for (const x of pts) {
+    for (const x of pts2) {
       if (x.p > peak) peak = x.p;
       const d = peak - x.p;
       if (d > ddUsd) ddUsd = d;
       const den = x.av + d;
       if (den > 0 && d / den > ddPct) ddPct = d / den;
     }
-    const s = pts[0], e = pts[pts.length - 1], pnlR = e.p - s.p, flows = e.av - s.av - pnlR;
+    const s = pts2[0], e = pts2[pts2.length - 1], pnlR = e.p - s.p, flows = e.av - s.av - pnlR;
     const inPlay = s.av + Math.max(0, flows);
-    return { pts, start: s.av, end: e.av, pnl: pnlR, pnlPct: inPlay > 0 ? pnlR / inPlay : null, flows, ddUsd, ddPct, marks, view };
+    return { pts: pts2, start: s.av, end: e.av, pnl: pnlR, pnlPct: inPlay > 0 ? pnlR / inPlay : null, flows, ddUsd, ddPct, marks, view };
   }
   function equitySvg(st, { W = 320, H: H5 = 130 } = {}) {
     if (!st) return "";
@@ -1170,7 +1176,7 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     const vs = [...c.sys, ...c.hand].map((p) => p.v), lo = Math.min(0, ...vs), hi = Math.max(0, ...vs), span = hi - lo || 1;
     const t0 = c.sys[0].t, t1 = c.sys[c.sys.length - 1].t, tw = t1 - t0 || 1;
     const x = (t) => ((t - t0) / tw * W).toFixed(1), y = (v) => (H5 - 8 - (v - lo) / span * (H5 - 16)).toFixed(1);
-    const line2 = (pts, col, dash) => `<polyline points="${pts.map((p) => `${x(p.t)},${y(p.v)}`).join(" ")}" fill="none" stroke="${col}" stroke-width="2.2" ${dash ? 'stroke-dasharray="5 4"' : ""} stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+    const line2 = (pts2, col, dash) => `<polyline points="${pts2.map((p) => `${x(p.t)},${y(p.v)}`).join(" ")}" fill="none" stroke="${col}" stroke-width="2.2" ${dash ? 'stroke-dasharray="5 4"' : ""} stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
     return `<svg class="plot" viewBox="0 0 ${W} ${H5}" preserveAspectRatio="none" role="img" aria-label="System trades against hand trades"><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>${line2(c.hand, "var(--bad)", true)}${line2(c.sys, "var(--accent)", false)}</svg>`;
   }
   function goalProgress(trades = [], kind = (t) => t.kind || "UNTAGGED", goal = 4500, now = Date.now()) {
@@ -2096,10 +2102,10 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     throw new Error("crypto.subtle must be defined, consider polyfill");
   };
   var concatBytes = (...arrays) => {
-    let sum = 0;
+    let sum2 = 0;
     for (const a of arrays)
-      sum += abytes2(a).length;
-    const res = new Uint8Array(sum);
+      sum2 += abytes2(a).length;
+    const res = new Uint8Array(sum2);
     let pad = 0;
     for (const a of arrays) {
       res.set(a, pad);
@@ -3502,21 +3508,21 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     if (t === "copy") {
       const coin = decodeURIComponent(parts[1] || ""), stop2 = num(parts[3]), who = parts[4];
       if (!/^[A-Za-z0-9:]{1,24}$/.test(coin) || !["LONG", "SHORT"].includes(s) || !(stop2 > 0) || !/^[A-Z0-9]{2,6}$/.test(who || "")) return null;
-      const r2 = { t: "manual", m: coin, coin, s, p: null, stop: stop2, exp: null, ready: null, copy: who };
+      const r3 = { t: "manual", m: coin, coin, s, p: null, stop: stop2, exp: null, ready: null, copy: who };
       for (const x of parts.slice(5)) {
         if (x.startsWith("tp")) {
-          r2.tp = num(x.slice(2));
-          if (!(r2.tp > 0) || (s === "LONG" ? r2.tp <= stop2 : r2.tp >= stop2)) return null;
+          r3.tp = num(x.slice(2));
+          if (!(r3.tp > 0) || (s === "LONG" ? r3.tp <= stop2 : r3.tp >= stop2)) return null;
         } else if (x.startsWith("exp")) {
-          r2.exp = utc(x.slice(3));
-          if (isNaN(r2.exp)) return null;
+          r3.exp = utc(x.slice(3));
+          if (isNaN(r3.exp)) return null;
         } else if (x.startsWith("lm")) {
-          r2.p = num(x.slice(2));
-          if (!(r2.p > 0) || (s === "LONG" ? r2.p <= stop2 : r2.p >= stop2)) return null;
-        } else if (/^r[1234]$/.test(x)) r2.risk = Number(x.slice(1));
+          r3.p = num(x.slice(2));
+          if (!(r3.p > 0) || (s === "LONG" ? r3.p <= stop2 : r3.p >= stop2)) return null;
+        } else if (/^r[1234]$/.test(x)) r3.risk = Number(x.slice(1));
         else return null;
       }
-      return r2;
+      return r3;
     }
     if (!["break", "d20", "manual", "ready"].includes(t) || !MARKETS[m] || !["LONG", "SHORT"].includes(s)) return null;
     let p = null, stop, i = 3;
@@ -3588,9 +3594,9 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     return { hi, lo };
   }
   function brk(cd, hi, lo, side2) {
-    const pts = side2 === "LONG" ? lo : hi;
-    if (pts.length < 3) return null;
-    const [p1, p2, p3] = pts.slice(-3);
+    const pts2 = side2 === "LONG" ? lo : hi;
+    if (pts2.length < 3) return null;
+    const [p1, p2, p3] = pts2.slice(-3);
     if (!(side2 === "LONG" ? p1.p < p2.p && p2.p < p3.p : p1.p > p2.p && p2.p > p3.p)) return null;
     const seg = cd.slice(p2.i, p3.i + 1);
     const C = side2 === "LONG" ? Math.max(...seg.map((x) => x.h)) : Math.min(...seg.map((x) => x.l));
@@ -3884,10 +3890,10 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
       const lv = breakLevels({ entry: f.avgPx, stop: p.stop, units: f.totalSz, szDecimals: hl.asset(p.coin).szDecimals, side: p.side });
       const third = orderWire({ assetId: hl.asset(p.coin).id, isBuy: p.side === "SHORT", px: px(hl, p.coin, lv.r2), sz: sz(hl, p.coin, lv.third), reduceOnly: true, type: { limit: { tif: "Gtc" } }, cloid: newCloid() });
       try {
-        const r2 = await hl.send(orderAction([third], "na"), opts);
-        const s2 = statusAt(r2, 0);
+        const r22 = await hl.send(orderAction([third], "na"), opts);
+        const s2 = statusAt(r22, 0);
         if (s2.error) out.push({ label: `one third at +2R ${px(hl, p.coin, lv.r2)} rejected: place it by hand`, error: s2.error });
-        else out.push({ label: `one third (${sz(hl, p.coin, lv.third)}) resting at +2R ${px(hl, p.coin, lv.r2)}`, res: r2 });
+        else out.push({ label: `one third (${sz(hl, p.coin, lv.third)}) resting at +2R ${px(hl, p.coin, lv.r2)}`, res: r22 });
       } catch (e) {
         out.push({ label: "one third at +2R FAILED, place it by hand", error: String(e.message || e) });
       }
@@ -4417,9 +4423,9 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
       const beDone = side2 === "LONG" ? st >= p.entry : st <= p.entry;
       if (K.kind === "BREAK") {
         const R = beDone ? null : Math.abs(p.entry - st), r = R ? (side2 === "LONG" ? mid - p.entry : p.entry - mid) / R : null;
-        const r2 = R ? side2 === "LONG" ? p.entry + 2 * R : p.entry - 2 * R : null;
+        const r22 = R ? side2 === "LONG" ? p.entry + 2 * R : p.entry - 2 * R : null;
         const thirdOn = orders.some((o) => o.coin === p.coin && o.ro && !o.trig);
-        if (r !== null && r >= 2 && !thirdOn) out.push({ ...base, level: "act", title: "Take a third at +2R", detail: `Price is ${r.toFixed(1)}R in profit. Pay yourself a third, then breakeven on the rest.`, ev: ["breakPlan", "disposition"], btn: { q: "third", price: r2, label: "Take a third" } });
+        if (r !== null && r >= 2 && !thirdOn) out.push({ ...base, level: "act", title: "Take a third at +2R", detail: `Price is ${r.toFixed(1)}R in profit. Pay yourself a third, then breakeven on the rest.`, ev: ["breakPlan", "disposition"], btn: { q: "third", price: r22, label: "Take a third" } });
         else if (r !== null && r >= 1) out.push({ ...base, level: "tighten", title: "Move the stop to breakeven", detail: `Price is ${r.toFixed(1)}R in profit. From here this trade should not turn into a loss.`, ev: ["breakPlan", "disposition"], btn: { q: "be", price: p.entry, label: "Breakeven" } });
         else if (beDone) {
           const sw = swing(p.coin);
@@ -4604,7 +4610,7 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
   };
   function summary(trades = []) {
     const wins = trades.filter((t) => t.net > 0), losses = trades.filter((t) => t.net < 0);
-    const sum = (a) => a.reduce((s, t) => s + t.net, 0), gw = sum(wins), gl = -sum(losses), net = sum(trades);
+    const sum2 = (a) => a.reduce((s, t) => s + t.net, 0), gw = sum2(wins), gl = -sum2(losses), net = sum2(trades);
     const days = byDay(trades), dl = Object.entries(days).map(([day, x]) => ({ day, net: x.net })).sort((a, b2) => a.day < b2.day ? -1 : 1);
     let peak = 0, run = 0, maxDD = 0, ws = 0, ls = 0, bestW = 0, bestL = 0;
     for (const t of [...trades].sort((a, b2) => a.close - b2.close)) {
@@ -4741,7 +4747,7 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
   }
   function tradeHealth({ side: side2, entry, mark, stop, c4, d, opened, kind, now = Date.now() }) {
     const L2 = side2 === "LONG", fav = (x) => L2 ? x : -x;
-    const pts = [];
+    const pts2 = [];
     let score = 0, broken = false;
     const R = stop !== null && stop !== void 0 && (L2 ? stop < entry : stop > entry) ? Math.abs(entry - stop) : null;
     const nowR = R ? fav(mark - entry) / R : null;
@@ -4757,54 +4763,54 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     if (last && prot && (L2 ? last.c < prot.p : last.c > prot.p)) {
       broken = true;
       score -= 3;
-      pts.push({ ok: false, text: `4H closed ${L2 ? "below the last swing low" : "above the last swing high"} (${fmt(prot.p)}): structure broken` });
+      pts2.push({ ok: false, text: `4H closed ${L2 ? "below the last swing low" : "above the last swing high"} (${fmt(prot.p)}): structure broken` });
     } else if (lastTwo.length === 2) {
       const rising = L2 ? lastTwo[1].p > lastTwo[0].p : lastTwo[1].p < lastTwo[0].p;
       score += rising ? 2 : 0;
-      pts.push({ ok: rising ? true : null, text: rising ? `4H ${L2 ? "higher lows" : "lower highs"} holding (last ${fmt(lastTwo[1].p)})` : `4H ${L2 ? "lows" : "highs"} not stepping ${L2 ? "up" : "down"} yet` });
+      pts2.push({ ok: rising ? true : null, text: rising ? `4H ${L2 ? "higher lows" : "lower highs"} holding (last ${fmt(lastTwo[1].p)})` : `4H ${L2 ? "lows" : "highs"} not stepping ${L2 ? "up" : "down"} yet` });
     }
     const ext = (L2 ? hi : lo).slice(-2);
     if (ext.length === 2) {
       const going = L2 ? ext[1].p > ext[0].p : ext[1].p < ext[0].p;
       score += going ? 1 : 0;
-      pts.push({ ok: going ? true : null, text: going ? `Making ${L2 ? "higher highs" : "lower lows"} on the 4H` : `No new 4H ${L2 ? "high" : "low"} past ${fmt(ext[0].p)} yet` });
+      pts2.push({ ok: going ? true : null, text: going ? `Making ${L2 ? "higher highs" : "lower lows"} on the 4H` : `No new 4H ${L2 ? "high" : "low"} past ${fmt(ext[0].p)} yet` });
     }
     const t = d && d.length >= 64 ? dtrend(d) : null;
     if (t) {
       const withT = L2 ? t.c > t.s50 && t.m1 > 0 : t.c < t.s50 && t.m1 < 0, against = L2 ? t.cdLong : t.cdShort;
       score += withT ? 1 : against ? -1 : 0;
-      pts.push({ ok: withT ? true : against ? false : null, text: withT ? "Daily trend is with the trade" : against ? "Daily trend is against the trade" : "Daily trend is mixed" });
+      pts2.push({ ok: withT ? true : against ? false : null, text: withT ? "Daily trend is with the trade" : against ? "Daily trend is against the trade" : "Daily trend is mixed" });
     }
     if (c4.length >= 25) {
       const e = ema(c4.slice(-60).map((x) => x.c), 20), up = L2 ? last.c > e : last.c < e;
       score += up ? 1 : -1;
-      pts.push({ ok: up, text: up ? "Price is on the right side of the 4H average" : "Price slipped back through the 4H average" });
+      pts2.push({ ok: up, text: up ? "Price is on the right side of the 4H average" : "Price slipped back through the 4H average" });
     }
     if (nowR !== null) {
       if (nowR >= 1) score += 1;
       else if (nowR <= -0.5) score -= 1;
-      pts.push({ ok: nowR >= 0.5 ? true : nowR <= -0.5 ? false : null, text: `${nowR >= 0 ? "+" : ""}${nowR.toFixed(1)}R now, best ${peakR >= 0 ? "+" : ""}${peakR.toFixed(1)}R` });
-    } else if (stop !== null && stop !== void 0) pts.push({ ok: true, text: "Stop is at breakeven or better: this trade can't lose from here" });
-    else pts.push({ ok: false, text: "No stop resting" });
+      pts2.push({ ok: nowR >= 0.5 ? true : nowR <= -0.5 ? false : null, text: `${nowR >= 0 ? "+" : ""}${nowR.toFixed(1)}R now, best ${peakR >= 0 ? "+" : ""}${peakR.toFixed(1)}R` });
+    } else if (stop !== null && stop !== void 0) pts2.push({ ok: true, text: "Stop is at breakeven or better: this trade can't lose from here" });
+    else pts2.push({ ok: false, text: "No stop resting" });
     if (giveback !== null && peakR !== null && peakR >= 1 && giveback > 0.6) {
       score -= 1;
-      pts.push({ ok: false, text: `Gave back ${Math.round(giveback * 100)}% of its best move` });
+      pts2.push({ ok: false, text: `Gave back ${Math.round(giveback * 100)}% of its best move` });
     }
     if (a4 && stop !== null && stop !== void 0 && R) {
       const room = Math.abs(mark - stop) / a4;
-      if (room < 0.5) pts.push({ ok: null, text: `Stop is ${room.toFixed(1)} of a normal 4H candle away: noise can reach it` });
+      if (room < 0.5) pts2.push({ ok: null, text: `Stop is ${room.toFixed(1)} of a normal 4H candle away: noise can reach it` });
     }
     if (opened) {
       const days = (now - opened) / 864e5;
       if (kind === "BREAK" && days > 7 && (nowR === null || nowR < 1)) {
         score -= 1;
-        pts.push({ ok: null, text: `${Math.round(days)} days in and not past +1R: stalling` });
+        pts2.push({ ok: null, text: `${Math.round(days)} days in and not past +1R: stalling` });
       }
     }
     const verdict2 = broken ? kind === "D20" ? "4H structure broken, D20 still holds" : "Structure broken" : score >= 4 ? "Strong" : score >= 2 ? "Healthy" : score >= 0 ? "Stalling" : "Weakening";
     const tone = broken ? kind === "D20" ? "warn" : "bad" : score >= 4 ? "good" : score >= 2 ? "ok" : score >= 0 ? "warn" : "bad";
     const rule = kind === "D20" ? "D20 ignores the 4H: hold to the daily 14-day exit or the stop." : kind === "BREAK" ? broken && R ? "BREAK rule: a 4H close beyond structure before breakeven means close it." : "BREAK rule: breakeven at +1R, a third at +2R, trail behind new 4H swings." : kind === "COPY" ? "Copy: hold while the mentor holds, keep risk at 5% or less." : "Off-plan: no tested exit. Keep the stop, risk 1% or less.";
-    return { verdict: verdict2, tone, score, nowR, peakR, giveback, points: pts, rule };
+    return { verdict: verdict2, tone, score, nowR, peakR, giveback, points: pts2, rule };
   }
   function fmt(x) {
     return Number(x.toPrecision(6)).toLocaleString("en-US", { maximumFractionDigits: 8 });
@@ -5379,6 +5385,35 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
   function decodeSession(s) {
     return { ...s, ctx: unpack(s.c || [], s.base), bars: unpack(s.b || [], s.base) };
   }
+  var TFS = [["m5", "5m"], ["h1", "1H"], ["h4", "4H"], ["dd", "Daily"]];
+  var BUCKET = { h1: (m) => Math.floor(m / 60), h4: (m) => Math.floor((m - 120) / 240), dd: () => 0 };
+  function htfCandles(s, tf, i) {
+    const flat = s[tf] || [], out = [];
+    for (let k = 0; k + 3 < flat.length; k += 4) out.push({ o: s.base + flat[k], h: s.base + flat[k + 1], l: s.base + flat[k + 2], c: s.base + flat[k + 3] });
+    const bk = BUCKET[tf];
+    if (!bk) return out;
+    let cur = out.length ? out[out.length - 1] : null, id = bk(565);
+    for (let k = 0; k < Math.min(i, s.bars.length); k++) {
+      const b2 = s.bars[k], nid = bk(570 + k * 5);
+      if (!cur || nid !== id) {
+        cur = { o: b2.o, h: b2.h, l: b2.l, c: b2.c };
+        out.push(cur);
+        id = nid;
+      } else {
+        cur.h = Math.max(cur.h, b2.h);
+        cur.l = Math.min(cur.l, b2.l);
+        cur.c = b2.c;
+      }
+    }
+    return out;
+  }
+  function dayTrend(s) {
+    const flat = s.dd || [], closes = [];
+    for (let k = 3; k < flat.length - 4; k += 4) closes.push(flat[k]);
+    if (closes.length < 10) return 0;
+    const last = closes[closes.length - 1], avg = closes.slice(-10).reduce((t, x) => t + x, 0) / 10, band = (s.a > 0 ? s.a : 40) * 0.5;
+    return last > avg + band ? 1 : last < avg - band ? -1 : 0;
+  }
   function stopPresets(a) {
     const r = (x) => Math.max(5, Math.round(x * (a > 0 ? a : 40) / 5) * 5);
     const p = [r(0.6), r(1.2), r(2)];
@@ -5441,7 +5476,7 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     const n = played.length, ready = n >= PLAY_MIN, gap = total - fade;
     let say;
     if (!ready) say = `${PLAY_MIN - n} more sessions to a verdict.`;
-    else if (gap > 1 && total > 0) say = `You are ${gap.toFixed(1)}R ahead of the alert on these days. Keep going: 100 sessions says more than 30.`;
+    else if (gap > 1 && total > 0) say = `You are ${gap.toFixed(1)}R ahead of the alert on these days. Luck can do that over ${n} sessions, so keep going to 100.`;
     else if (total > 0) say = "You made money, but no more than the alert did on the same days.";
     else say = "You are behind the alert on these days. For real money, take the alerts as they come.";
     return { n, wins, losses, sat, total, avg: n ? total / n : 0, fade, fadeDays, fadeTrades, ready, say };
@@ -5449,6 +5484,164 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
   function barClock(i) {
     const m = 570 + i * 5, hh = Math.floor(m / 60), mm = m % 60;
     return `${(hh + 11) % 12 + 1}:${String(mm).padStart(2, "0")} ${hh < 12 ? "am" : "pm"}`;
+  }
+
+  // src/playlesson.js
+  var PATTERN_MIN = 5;
+  var r2 = (v) => Math.round(v * 100) / 100;
+  var rT = (v) => (v > 0 ? "+" : v < 0 ? "-" : "") + Math.abs(v).toFixed(2) + "R";
+  var pts = (v) => Math.round(Math.abs(v)).toLocaleString("en-US");
+  var mean2 = (a) => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
+  var sum = (a) => a.reduce((s, x) => s + x, 0);
+  var did = (v) => v >= 0 ? `made ${rT(v)}` : `lost ${Math.abs(v).toFixed(2)}R`;
+  var clock = (m) => {
+    const hh = Math.floor(m / 60), mm = m % 60;
+    return `${(hh + 11) % 12 + 1}:${String(mm).padStart(2, "0")} ${hh < 12 ? "am" : "pm"}`;
+  };
+  var variant = (t, R, rr) => ({ ...t, R, rr, s: t.e - t.d * R, t: t.e + t.d * rr * R });
+  function diagnose(s, t, res) {
+    const alert = (s.ft || [])[0] || null;
+    if (!t) return { none: 1, f: s.f, al: alert ? { d: alert.d, m: alert.m } : null };
+    const bars = s.bars, a = s.a > 0 ? s.a : 40, d = t.d, e = t.e;
+    let mfe = 0, peak = t.i;
+    for (let k = t.i; k < bars.length; k++) {
+      const fav = (d > 0 ? bars[k].h - e : e - bars[k].l) / t.R;
+      if (fav > mfe) {
+        mfe = fav;
+        peak = k;
+      }
+    }
+    let dip = 0;
+    for (let k = t.i; k <= peak && k < bars.length; k++) dip = Math.max(dip, d > 0 ? e - bars[k].l : bars[k].h - e);
+    const held = runTrade(s, t, t.i).r, sps = stopPresets(a), si = sps.indexOf(t.R), ri = RR.indexOf(t.rr);
+    const wide = si >= 0 && si < sps.length - 1 ? { pts: sps[si + 1], r: r2(runTrade(s, variant(t, sps[si + 1], t.rr), t.i).r) } : null;
+    const big2 = ri >= 0 && ri < RR.length - 1 ? { rr: RR[ri + 1], r: r2(runTrade(s, variant(t, t.R, RR[ri + 1]), t.i).r) } : null;
+    const small = ri > 0 ? { rr: RR[ri - 1], r: r2(runTrade(s, variant(t, t.R, RR[ri - 1]), t.i).r) } : null;
+    const before = s.ctx.concat(bars.slice(0, t.i)), hi = Math.max(...before.map((x) => x.h)), lo = Math.min(...before.map((x) => x.l));
+    let set = "";
+    if (d < 0 && hi > s.pdh && e < s.pdh || d > 0 && lo < s.pdl && e > s.pdl) set = "fade";
+    else if (d > 0 && e > Math.max(s.pdh, s.onh) || d < 0 && e < Math.min(s.pdl, s.onl)) set = "break";
+    return { i: t.i, sp: t.R, rr: t.rr, ext: r2((e - s.base) * d / a), mfe: r2(mfe), dip: Math.round(dip), held: r2(held), wide, big: big2, small, set, side: alert ? alert.d === d ? "same" : "opp" : null, tr: dayTrend(s) * d, f: s.f, al: alert ? { d: alert.d, m: alert.m } : null };
+  }
+  var alertLine = (s, x) => {
+    const al = x.al;
+    if (!al || s.f == null) return "";
+    return `The alert went ${al.d > 0 ? "long" : "short"} at ${clock(al.m)} and ${did(s.f)}.`;
+  };
+  function lessonFor(s, entry) {
+    const x = entry.x || {}, pts3 = [];
+    if (entry.end === "none") {
+      if (s.f === void 0) return { head: "Sat out", points: ["No alert record for this day, so there is nothing fair to judge the skip against."] };
+      if (s.f == null) return { head: "Good skip", points: ["The alert had no trade either. Sitting out cost you nothing.", "No setup, no trade is a result. Most days have no alert."] };
+      if (s.f > 0) return { head: "A day worth trading", points: [alertLine(s, x), "Look back at the chart around that time. That is the setup with a tested edge: an old level gets run, then a candle closes back."].filter(Boolean) };
+      return { head: "Good skip", points: [`${alertLine(s, x)} Sitting out beat it.`, "The alert loses more often than it wins. Skipping is only a skill if you also catch its winners."] };
+    }
+    let head;
+    const stopName = `${x.sp} point stop`;
+    if (entry.end === "stop") {
+      if (x.wide && x.wide.r > 0 && x.mfe >= 1) {
+        head = "Stop too tight";
+        pts3.push(`Price went ${pts(x.dip)} points against you, then ${x.mfe.toFixed(1)}R your way. The ${x.wide.pts} point stop would have ${did(x.wide.r)}.`);
+      } else if (x.mfe < 0.5) {
+        head = "Wrong side";
+        pts3.push(`It never went your way by more than ${x.mfe.toFixed(1)}R. A wider stop would have lost too${x.wide ? ` (${rT(x.wide.r)})` : ""}.`);
+      } else {
+        head = "Stopped out";
+        pts3.push(`It went ${x.mfe.toFixed(1)}R your way at best, short of your ${x.rr}R target${x.small && x.small.r > 0 ? `. A ${x.small.rr}R target would have made ${rT(x.small.r)}` : ""}.`);
+      }
+    } else if (entry.end === "target") {
+      if (x.big && x.big.r > entry.r + 0.3) {
+        head = "Won, and it had more";
+        pts3.push(`Price went on to ${x.mfe.toFixed(1)}R. A ${x.big.rr}R target would have made ${rT(x.big.r)}.`);
+      } else {
+        head = "Clean win";
+        pts3.push(`Right target: ${x.rr}R was close to the best the day gave (${x.mfe.toFixed(1)}R)${x.big ? `. Reaching for ${x.big.rr}R would have ${did(x.big.r)}` : ""}.`);
+      }
+    } else if (entry.end === "hand") {
+      if (x.held > entry.r + 0.3) {
+        head = "Out too early";
+        pts3.push(`You closed at ${rT(entry.r)}. Holding to your stop or target would have ${did(x.held)}.`);
+      } else if (x.held < entry.r - 0.3) {
+        head = "Good exit";
+        pts3.push(`You closed at ${rT(entry.r)}. Holding would have ${did(x.held)}, so the exit saved you ${(entry.r - x.held).toFixed(1)}R.`);
+      } else {
+        head = "Exit made no difference";
+        pts3.push(`You closed at ${rT(entry.r)}. Holding would have ended at ${rT(x.held)}.`);
+      }
+    } else {
+      head = entry.r > 0 ? "Ran out of day, in profit" : "Ran out of day";
+      pts3.push(`Neither your ${stopName} nor your ${x.rr}R target was hit. The best it got was ${x.mfe.toFixed(1)}R${x.small && x.small.r > entry.r + 0.3 ? `. A ${x.small.rr}R target would have made ${rT(x.small.r)}` : ""}.`);
+    }
+    if (x.ext >= 1.5 && entry.r <= 0) pts3.push(`You got in after price had already run ${x.ext.toFixed(1)} normal candles your way from the open. Late entries pay for the move twice.`);
+    else if (x.set === "break" && entry.r <= 0) pts3.push("You traded a break beyond yesterday's and the overnight range. In our tests, trading with the break had no edge on NASDAQ intraday.");
+    else if (x.set === "fade") pts3.push(`You traded back inside after yesterday's ${entry.d < 0 ? "high" : "low"} was run. That is the idea behind the one NASDAQ setup that tested with an edge.`);
+    if (x.side === "opp" && s.f != null) pts3.push(`You took the other side from the alert. ${alertLine(s, x)}`);
+    else if (x.side === "same" && s.f != null) pts3.push(`Same side as the alert. ${alertLine(s, x)}`);
+    else if (s.f === null && x.i != null) pts3.push("The alert had no trade this day, so this one was all your read.");
+    return { head, points: pts3.slice(0, 3) };
+  }
+  function patterns(entries) {
+    const all = (entries || []).filter((e) => e && e.x), T = all.filter((e) => !e.x.none), items = [];
+    const add = (text, impact, n) => items.push({ text, impact: r2(impact), n });
+    const outs = T.filter((e) => e.end === "stop" && e.x.wide);
+    if (outs.length >= PATTERN_MIN) {
+      const saved = outs.filter((e) => e.x.wide.r > 0), gain = sum(outs.map((e) => e.x.wide.r - e.r));
+      if (saved.length / outs.length >= 0.4 && gain > 0) add(`${saved.length} of your ${outs.length} stop-outs would have won with the next stop size up. Your stops are too tight for this market.`, gain, outs.length);
+    }
+    const far = T.filter((e) => e.x.small && (e.end === "stop" || e.end === "close"));
+    if (far.length >= PATTERN_MIN) {
+      const gain = sum(far.map((e) => e.x.small.r - e.r)), n = far.filter((e) => e.x.small.r > e.r + 0.3).length;
+      if (n / far.length >= 0.4 && gain > 1) add(`${n} of ${far.length} trades that missed their target would have paid with the next target down. You are reaching too far.`, gain, far.length);
+    }
+    const wins = T.filter((e) => e.end === "target" && e.x.big);
+    if (wins.length >= PATTERN_MIN) {
+      const gain = sum(wins.map((e) => e.x.big.r - e.r)), n = wins.filter((e) => e.x.big.r > e.r + 0.3).length;
+      if (n / wins.length >= 0.5 && gain > 1) add(`${n} of your ${wins.length} target wins kept going to the next target up. You can ask for more on your winners.`, gain, wins.length);
+    }
+    const hand = T.filter((e) => e.end === "hand" && e.x.held != null);
+    if (hand.length >= PATTERN_MIN) {
+      const cost = sum(hand.map((e) => e.x.held - e.r));
+      if (Math.abs(cost) >= 1) add(cost > 0 ? `Closing by hand has cost you ${cost.toFixed(1)}R over ${hand.length} trades against holding. Let the stop and target do the work.` : `Closing by hand has saved you ${Math.abs(cost).toFixed(1)}R over ${hand.length} trades. Your exits are reading something.`, cost, hand.length);
+    }
+    const L2 = T.filter((e) => e.d > 0), Sh = T.filter((e) => e.d < 0);
+    if (L2.length >= PATTERN_MIN && Sh.length >= PATTERN_MIN) {
+      const a = mean2(L2.map((e) => e.r)), b2 = mean2(Sh.map((e) => e.r));
+      if (Math.abs(a - b2) >= 0.4) {
+        const bad = a < b2 ? "longs" : "shorts", worse = Math.min(a, b2), n = a < b2 ? L2.length : Sh.length;
+        if (worse < 0) add(`Your ${bad} average ${rT(worse)} over ${n} trades, your ${a < b2 ? "shorts" : "longs"} ${rT(Math.max(a, b2))}. Be slower to take ${bad}.`, -worse * n, n);
+      }
+    }
+    const withMove = T.filter((e) => e.x.ext >= 1.5), against = T.filter((e) => e.x.ext <= -1.5);
+    if (withMove.length >= PATTERN_MIN) {
+      const a = mean2(withMove.map((e) => e.r));
+      if (a < -0.1) add(`When price has already moved 1.5 normal candles your way before you enter, you average ${rT(a)} over ${withMove.length} trades${against.length >= PATTERN_MIN ? `. Against the move you average ${rT(mean2(against.map((e) => e.r)))}` : ""}. Stop chasing.`, -a * withMove.length, withMove.length);
+    }
+    const early = T.filter((e) => e.x.i <= 2), later = T.filter((e) => e.x.i > 2);
+    if (early.length >= PATTERN_MIN && later.length >= PATTERN_MIN) {
+      const a = mean2(early.map((e) => e.r)), b2 = mean2(later.map((e) => e.r));
+      if (a < b2 - 0.4 && a < 0) add(`Trades in the first 10 minutes average ${rT(a)} over ${early.length}. After that you average ${rT(b2)}. Let the open show its hand.`, -a * early.length, early.length);
+    }
+    const br = T.filter((e) => e.x.set === "break"), fd = T.filter((e) => e.x.set === "fade");
+    if (br.length >= PATTERN_MIN) {
+      const a = mean2(br.map((e) => e.r));
+      if (a < -0.1) add(`Trading breaks beyond yesterday's and the overnight range averages ${rT(a)} over ${br.length} trades${fd.length >= PATTERN_MIN ? `. Trading back inside after a run of yesterday's level averages ${rT(mean2(fd.map((e) => e.r)))}` : ""}.`, -a * br.length, br.length);
+    }
+    const wt = T.filter((e) => e.x.tr === 1), at = T.filter((e) => e.x.tr === -1);
+    if (wt.length >= PATTERN_MIN && at.length >= PATTERN_MIN) {
+      const a = mean2(wt.map((e) => e.r)), b2 = mean2(at.map((e) => e.r));
+      if (Math.abs(a - b2) >= 0.4 && Math.min(a, b2) < 0) {
+        const bad = a < b2 ? "with" : "against", n = a < b2 ? wt.length : at.length;
+        add(`${bad === "against" ? "Against" : "With"} the daily trend you average ${rT(Math.min(a, b2))} over ${n} trades, ${bad === "against" ? "with" : "against"} it ${rT(Math.max(a, b2))}. Check the Daily view before you pick a side.`, -Math.min(a, b2) * n, n);
+      }
+    }
+    const sat = all.filter((e) => e.x.none && e.f !== void 0);
+    if (sat.length >= PATTERN_MIN) {
+      const missed = sum(sat.map((e) => e.f || 0)), n = sat.filter((e) => e.f > 0).length;
+      if (missed >= 1) add(`On the ${sat.length} days you sat out, the alert made ${rT(missed)} (${n} winning days). You are skipping days that pay.`, missed, sat.length);
+      else if (missed <= -1) add(`On the ${sat.length} days you sat out, the alert lost ${Math.abs(missed).toFixed(1)}R. Your skips are reading something.`, missed, sat.length);
+    }
+    items.sort((p, q) => Math.abs(q.impact) - Math.abs(p.impact));
+    return { n: all.length, trades: T.length, items: items.slice(0, 3) };
   }
 
   // src/playchart.js
@@ -5933,9 +6126,9 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     const pct2 = (x) => eq > 0 ? ` <small>${(x / eq * 100).toFixed(1)}% of your account</small>` : "";
     const line2 = (t) => `<div class="win-r"><span><b>${h(t.coin.replace(/^xyz:/, ""))}</b> ${t.side.toLowerCase()} <small>${h(KIND_WORD[t.kind] || "Hand trade")} \xB7 held ${heldText(t)}</small></span><span class="good">${money3(t.net)}</span></div>`;
     if (w.fresh.length) {
-      const sum = w.fresh.reduce((s, t) => s + t.net, 0);
+      const sum2 = w.fresh.reduce((s, t) => s + t.net, 0);
       return `<div class="card wins hot"><div class="win-k">${h(w.milestone || (w.fresh.length > 1 ? `${w.fresh.length} new wins` : "New win"))}</div>
-      <div class="win-big good">${money3(sum)}${pct2(sum)}</div>${w.fresh.slice(0, 3).map(line2).join("")}
+      <div class="win-big good">${money3(sum2)}${pct2(sum2)}</div>${w.fresh.slice(0, 3).map(line2).join("")}
       ${w.month.n ? `<div class="row2">${w.month.wins} of ${w.month.n} trades won this month${w.streak >= 2 ? ` \xB7 ${w.streak} in a row` : ""}</div>` : ""}
       <button class="link" data-winsseen="1">Nice</button></div>`;
     }
@@ -6347,7 +6540,7 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     <div class="now">Now <b>${fmtN(mark)}</b>${nowR !== null ? ` \xB7 <b class="${up ? "good" : "bad"}">${nowR >= 0 ? "+" : "\u2212"}${Math.abs(nowR).toFixed(1)}R</b>` : " \xB7 stop is at or past your entry"}${tp && !locked && R > 0 ? ` \xB7 target pays ${(Math.abs(tp - p.entry) / R).toFixed(1)}R` : ""}</div></div>`;
   }
   function mcall(p, recs) {
-    const mine = (recs || []).filter((r2) => r2.coin === p.coin), act = mine.find((r2) => r2.level !== "hold"), r = act || mine[0];
+    const mine = (recs || []).filter((r3) => r3.coin === p.coin), act = mine.find((r3) => r3.level !== "hold"), r = act || mine[0];
     if (!r) return "";
     const kind = r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : "";
     if (!act) return `<div class="mcall hold"><div class="row1"><span><b>Coach:</b> ${h(r.title)}</span>${kind}</div></div>`;
@@ -6566,10 +6759,10 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     const under = mid && (side2 === "LONG" ? mid <= beAt : mid >= beAt);
     const losing = st !== null && !beDone;
     const R = losing ? Math.abs(p.entry - st) : null;
-    const r2 = R ? Number(roundPrice(side2 === "LONG" ? p.entry + 2 * R : p.entry - 2 * R, sz2)) : null;
+    const r22 = R ? Number(roundPrice(side2 === "LONG" ? p.entry + 2 * R : p.entry - 2 * R, sz2)) : null;
     return `<div class="quicks two">
     <button class="quick" data-quick="be" data-coin="${h(p.coin)}" data-price="${beAt}" ${beDone || under ? "disabled" : ""}>Breakeven<small>${beDone ? "stop already at or past entry" : under ? "not in profit yet" : "stop to " + fmtN(beAt)}</small></button>
-    ${kindOf(p, S.mentors ? S.mentors.rows : [], /* @__PURE__ */ new Set(), S.snap.orders, localDisc(), fillTags()).kind === "D20" ? "" : `<button class="quick" data-quick="third" data-coin="${h(p.coin)}" data-price="${r2 ?? ""}" ${r2 ? "" : "disabled"}>Third at +2R<small>${r2 ? "BREAK plan: limit " + fmtN(r2) : "needs a stop past entry"}</small></button>`}</div>`;
+    ${kindOf(p, S.mentors ? S.mentors.rows : [], /* @__PURE__ */ new Set(), S.snap.orders, localDisc(), fillTags()).kind === "D20" ? "" : `<button class="quick" data-quick="third" data-coin="${h(p.coin)}" data-price="${r22 ?? ""}" ${r22 ? "" : "disabled"}>Third at +2R<small>${r22 ? "BREAK plan: limit " + fmtN(r22) : "needs a stop past entry"}</small></button>`}</div>`;
   }
   async function loadSwing(coin, side2) {
     if (SW[coin] && Date.now() - SW[coin].t < 12e4) return;
@@ -6667,11 +6860,11 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     const hrs2 = (t.close - t.open) / 36e5;
     return hrs2 < 1 ? Math.max(1, Math.round(hrs2 * 60)) + " min" : hrs2 < 48 ? Math.round(hrs2) + " h" : Math.round(hrs2 / 24) + " days";
   };
-  function lineChart(pts) {
-    if (pts.length < 2) return `<div class="row2">Needs two closed trades.</div>`;
-    const W = 320, H5 = 110, vs = pts.map((p) => p.v), lo = Math.min(0, ...vs), hi = Math.max(0, ...vs), span = hi - lo || 1;
-    const x = (i) => (i / (pts.length - 1) * W).toFixed(1), y = (v) => (H5 - 6 - (v - lo) / span * (H5 - 12)).toFixed(1);
-    const line2 = pts.map((p, i) => `${x(i)},${y(p.v)}`).join(" "), col = vs[vs.length - 1] >= 0 ? "var(--good)" : "var(--bad)";
+  function lineChart(pts2) {
+    if (pts2.length < 2) return `<div class="row2">Needs two closed trades.</div>`;
+    const W = 320, H5 = 110, vs = pts2.map((p) => p.v), lo = Math.min(0, ...vs), hi = Math.max(0, ...vs), span = hi - lo || 1;
+    const x = (i) => (i / (pts2.length - 1) * W).toFixed(1), y = (v) => (H5 - 6 - (v - lo) / span * (H5 - 12)).toFixed(1);
+    const line2 = pts2.map((p, i) => `${x(i)},${y(p.v)}`).join(" "), col = vs[vs.length - 1] >= 0 ? "var(--good)" : "var(--bad)";
     return `<svg class="plot" viewBox="0 0 ${W} ${H5}" preserveAspectRatio="none" role="img" aria-label="Running total of closed trades"><polygon points="0,${y(0)} ${line2} ${W},${y(0)}" fill="${col}" opacity=".14"/><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/><polyline points="${line2}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
   }
   function barChart(rows) {
@@ -6852,7 +7045,7 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     const P2 = S.play || (S.play = { sess: [], next: 0, parts: null, loading: false, err: false });
     if (P2.loading || location.protocol === "file:" || P2.parts != null && P2.next >= P2.parts) return;
     P2.loading = true;
-    fetch(`play-${P2.next}.json`, { cache: "force-cache" }).then((r) => r.ok ? r.json() : null).then((j) => {
+    fetch(`play2-${P2.next}.json`, { cache: "force-cache" }).then((r) => r.ok ? r.json() : null).then((j) => {
       P2.loading = false;
       if (j && Array.isArray(j.sessions) && j.sessions.length) {
         P2.sess = P2.sess.concat(j.sessions);
@@ -6882,7 +7075,7 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
   function playFinish(st, res) {
     st.now.res = res;
     st.now.i = SESSION_BARS;
-    st.log[st.now.id] = { r: +res.r.toFixed(3), end: res.end, d: st.now.t ? st.now.t.d : 0 };
+    st.log[st.now.id] = { r: +res.r.toFixed(3), end: res.end, d: st.now.t ? st.now.t.d : 0, x: diagnose(st.s, st.now.t, res) };
     store.set("playLog", st.log);
     store.set("playNow", st.now);
   }
@@ -6909,7 +7102,9 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     const w = S.drillW || Math.min(window.innerWidth, 560) - 100, hh = Math.round(Math.min(380, Math.max(250, window.innerHeight * 0.4)));
     const lines = [{ p: s.pdh, cls: "k", label: "Yesterday high" }, { p: s.pdl, cls: "k", label: "Yesterday low" }, { p: s.pdc, cls: "k", label: "Yesterday close" }, { p: s.onh, cls: "k", label: "Overnight high" }, { p: s.onl, cls: "k", label: "Overnight low" }];
     if (t) lines.push({ p: t.e, cls: "e", label: "Entry" }, { p: t.s, cls: "s", label: "Stop" }, { p: t.t, cls: "t", label: "Target" });
-    const chart = `<div class="drillc">${sessionSvg(s.ctx.concat(s.bars.slice(0, i)), { w, h: hh, lines, open: s.ctx.length, room: res ? 0 : Math.min(10, SESSION_BARS - i) })}</div>`;
+    const tf = TFS.some((x) => x[0] === S.playTf) ? S.playTf : S.playTf = store.get("playTf", "m5"), m5 = tf === "m5" || !(s[tf] || []).length;
+    const tfs = `<div class="ptf">${TFS.map(([k, l]) => `<button data-ptf="${k}" class="${(m5 ? "m5" : tf) === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+    const chart = `${tfs}<div class="drillc">${m5 ? sessionSvg(s.ctx.concat(s.bars.slice(0, i)), { w, h: hh, lines, open: s.ctx.length, room: res ? 0 : Math.min(10, SESSION_BARS - i) }) : sessionSvg(htfCandles(s, tf, i), { w, h: hh, lines, room: 2 })}</div>`;
     const far = lines.filter((l) => l.cls === "k").map((l) => `${l.label} ${priceText(l.p)}`).join(" \xB7 ");
     const sps = stopPresets(s.a), spPts = sps[now.sp] ?? sps[1], rr = RR[now.rr] ?? RR[0];
     const head = `<div class="row1 phead"><span class="coin">NASDAQ \xB7 New York</span><span class="pclock">${res ? "4:00 pm" : barClock(i)}</span></div>`;
@@ -6920,6 +7115,7 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
       const sat = res.end === "none";
       body = `${chart}<div class="dres ${sat ? "" : res.r > 0 ? "good" : "bad"}"><b>${sat ? "No trade" : rTxt(res.r)}</b><span>${sat ? "You sat this one out." : `${res.r > 0 ? "Win" : "Loss"}. ${PLAY_END[res.end]}${res.end !== "close" && res.end !== "none" && res.at ? " at " + barClock(res.at) : ""}.`}</span></div>
       <div class="row2">${h(s.day)}. The day went ${moved >= 0 ? "up" : "down"} ${Math.round(Math.abs(moved)).toLocaleString("en-US")} points open to close, with a ${Math.round(range).toLocaleString("en-US")} point range. ${bench}</div>
+      ${lessonHtml(s, st.log[now.id])}
       <button class="primary" data-pnext="1">Next session</button>`;
     } else if (t) {
       const lr = liveR(t, px2);
@@ -6937,11 +7133,19 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
       <button class="ghost" data-pnone="1">No trade day</button>`;
     }
     const a = `${score}<div class="card drill">${head}${body}</div>`;
-    const b2 = `${fold("play-levels", "Levels for this day", `<div class="row2" style="padding:6px 2px">${h(far)}. Lines far from price stay off the chart.</div>`)}
-    <div class="meta">Real NASDAQ futures sessions, Jul 2024 to Dec 2026, in 5-minute candles. The date stays hidden until the session ends. One call a day: long, short or no trade. If a candle touches both your stop and your target, it counts as the stop. ${COST_TXT} The alert column is what the fade alert made on the same days.</div>${sc.n ? `<button class="ghost" data-preset="1">Reset my sessions</button>` : ""}`;
+    const pat = patterns(Object.values(st.log).map((e) => ({ ...e, f: e.x ? e.x.f : void 0 })));
+    const patCard = `<div class="card pats"><div class="row1"><span class="coin">Your patterns</span><span class="row2">${pat.n} session${pat.n === 1 ? "" : "s"}</span></div>
+    ${pat.items.length ? `<ul class="why kept">${pat.items.map((it) => `<li>${h(it.text)}</li>`).join("")}</ul><div class="row2">Biggest first. Small samples lie: treat these as leads until you have 50 sessions.</div>` : `<div class="row2">Nothing stands out yet. A pattern shows once you have ${PATTERN_MIN} calls of the same kind: stop-outs, hand closes, longs and shorts, late entries, days sat out.</div>`}</div>`;
+    const b2 = `${patCard}${fold("play-levels", "Levels for this day", `<div class="row2" style="padding:6px 2px">${h(far)}. Lines far from price stay off the chart.</div>`)}
+    <div class="meta">Real NASDAQ futures sessions, Jul 2024 to Dec 2026, in 5-minute candles. The date stays hidden until the session ends. One call a day: long, short or no trade. If a candle touches both your stop and your target, it counts as the stop. ${COST_TXT} The alert column is what the fade alert made on the same days. 1H, 4H and Daily show the bigger picture up to the candle you are on, never past it. Blind play averages about zero across all the sessions, so what you make is your read or luck. It takes about 100 sessions to tell them apart.</div>${sc.n ? `<button class="ghost" data-preset="1">Reset my sessions</button>` : ""}`;
     return { a, b: b2 };
   }
   var COST_TXT = "1.7 points of cost come off every trade.";
+  function lessonHtml(s, entry) {
+    if (!entry || !entry.x) return "";
+    const L2 = lessonFor(s, entry);
+    return `<div class="lesson"><span>Lesson</span><b>${h(L2.head)}</b><ul class="why kept">${L2.points.map((p) => `<li>${h(p)}</li>`).join("")}</ul></div>`;
+  }
   function playAct(fn) {
     const st = playState();
     if (!st.s) return;
@@ -7146,7 +7350,7 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.49.0";
+  var APP_V = "0.50.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -7224,16 +7428,16 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
       nextToast();
     }, 2600);
   }
-  function award(key, pts, msg) {
+  function award(key, pts2, msg) {
     if (G2.keys[key]) return;
     const before = lvlOf(G2.xp);
     G2.keys[key] = Date.now();
-    G2.xp += pts;
+    G2.xp += pts2;
     for (const k in G2.keys) if (Date.now() - G2.keys[k] > 30 * 864e5) delete G2.keys[k];
     store.set("game", G2);
     GS = {};
     const after = lvlOf(G2.xp);
-    xpToast(`<b>+${pts} XP</b> \xB7 ${h(msg)}`);
+    xpToast(`<b>+${pts2} XP</b> \xB7 ${h(msg)}`);
     if (after > before) xpToast(`<b>Level up: ${LEVELS[after][0]}</b> \xB7 keep stacking`);
   }
   function dayCheck() {
@@ -7554,6 +7758,11 @@ ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept l
       if (now.i >= SESSION_BARS) return playFinish(st, now.t ? { ...closeNow(now.t, priceAt(s, SESSION_BARS), SESSION_BARS), end: "close" } : noTrade(SESSION_BARS));
       store.set("playNow", now);
     })));
+    document.querySelectorAll("[data-ptf]").forEach((b2) => b2.addEventListener("click", () => {
+      S.playTf = b2.dataset.ptf;
+      store.set("playTf", S.playTf);
+      render();
+    }));
     document.querySelectorAll("[data-psp]").forEach((b2) => b2.addEventListener("click", () => playAct((st) => {
       st.now.sp = +b2.dataset.psp;
       store.set("playNow", st.now);
