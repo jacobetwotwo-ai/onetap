@@ -664,6 +664,37 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
 .holdl small{display:block;font:400 13px/1.4 var(--body);color:var(--muted);margin-top:8px}
 .holdl .link{padding:10px 0 0;margin:0;text-align:left}
 
+/* study hall (v0.48.0) */
+.seg.three.sub{margin:0 0 10px}.seg.three.sub button{font-size:14.5px;padding:9px 6px}
+.vd{flex:none;font:700 11px var(--body);letter-spacing:.05em;text-transform:uppercase;padding:4px 9px;border-radius:99px;background:var(--panel2);color:var(--ink2);white-space:nowrap}
+.vd.good{background:var(--good-soft);color:var(--good)}.vd.warn{background:var(--warn-soft);color:var(--warn)}.vd.bad{background:var(--bad-soft);color:var(--bad)}.vd.blue{background:var(--long-soft);color:var(--long)}
+.card.src{border-left:3px solid var(--line);gap:7px}.card.src.good{border-left-color:var(--good)}.card.src.warn{border-left-color:var(--warn)}.card.src.bad{border-left-color:var(--bad)}.card.src.blue{border-left-color:var(--long)}
+.card.src .row1,.sc .row1,.dscore .row1{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.card.src .learn{font:600 15px/1.35 var(--body);color:var(--ink)}
+ul.why{margin:0;padding:0;list-style:none;color:var(--muted);font-size:13.5px;display:flex;flex-direction:column;gap:4px}
+ul.why li{padding-left:13px;position:relative}ul.why li::before{content:"";position:absolute;left:1px;top:8px;width:5px;height:5px;border-radius:50%;background:var(--line)}
+ul.why.kept{color:var(--ink2);font-size:14.5px;padding:4px 2px 2px}ul.why.kept li::before{background:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.vchip{font:500 12.5px var(--body);padding:4px 9px;border-radius:8px;background:var(--panel2);color:var(--ink2);border-left:2px solid var(--line)}
+.vchip.good{border-left-color:var(--good)}.vchip.warn{border-left-color:var(--warn)}.vchip.bad{border-left-color:var(--bad);color:var(--muted)}
+.card.gate{border:1px solid rgba(212,175,55,.28)}.card.gate b{color:var(--accent);font:700 12px var(--body);letter-spacing:.08em;text-transform:uppercase}
+.sc{display:flex;flex-direction:column;gap:5px}.sc .coin{font:600 16px var(--display)}
+.sc .nums{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;font-size:14.5px;color:var(--ink2);font-variant-numeric:tabular-nums}.sc .nums b{font-weight:700}
+.sc .nums .sep{width:1px;height:12px;background:var(--line);margin:0 10px}.dim{color:var(--muted)}
+.dstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 6px}.dstats>div{background:var(--panel2);border-radius:12px;padding:10px 6px;text-align:center;display:flex;flex-direction:column;gap:2px}
+.dstats span{font:600 11px var(--body);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}.dstats b{font:700 20px var(--display);font-variant-numeric:tabular-nums}.dstats small{font-size:11.5px;color:var(--muted)}
+.dscore .hbar{height:4px;border-radius:4px;background:var(--panel2);overflow:hidden}.dscore .hbar i{display:block;height:100%;background:var(--accent)}
+.card.drill{gap:10px}.drillc{background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:4px 0}.drillc svg{display:block;margin:0 auto}
+.drillc line.u,.drillc rect.u,.drillc circle.u{stroke:var(--c-up);fill:var(--c-up)}.drillc line.d,.drillc rect.d,.drillc circle.d{stroke:var(--c-down);fill:var(--c-down)}
+.drillc line.u,.drillc line.d{stroke-width:1}.drillc .lv{stroke-width:1;stroke-dasharray:3 3;fill:none}.drillc .lv.e{stroke:rgba(255,255,255,.6)}.drillc .lv.s{stroke:var(--short)}
+.drillc .last{stroke:rgba(255,255,255,.28);stroke-width:1;stroke-dasharray:1 2}.drillc circle{stroke-width:0}.drillc .grid{stroke:rgba(255,255,255,.06);stroke-width:1}
+.drillc .ax{fill:var(--muted);font:500 10.5px var(--body);font-variant-numeric:tabular-nums}
+.drillc .tag{stroke:none}.drillc .tag.t-u{fill:var(--c-up)}.drillc .tag.t-d{fill:var(--c-down)}.drillc .tag.t-s{fill:var(--short)}.drillc .tag.t-e{fill:#d2d0ca}
+.drillc .tagt{fill:#fff;font:700 10.5px var(--body);font-variant-numeric:tabular-nums}.drillc .tag.t-e+.tagt,.drillc .tag.t-u+.tagt,.drillc .tag.t-d+.tagt{fill:#000}
+.drillc .far{font:600 11px var(--body)}.drillc .far.s{fill:var(--short)}.drillc .far.e{fill:var(--ink2)}
+.dplan{font-size:15px;color:var(--ink2);font-variant-numeric:tabular-nums}.dplan b.long{color:var(--long)}.dplan b.short{color:var(--short)}
+.dbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dbtns button{margin:0}
+.dres{display:flex;align-items:baseline;gap:10px}.dres b{font:800 30px/1 var(--display);font-variant-numeric:tabular-nums}.dres.good b{color:var(--good)}.dres.bad b{color:var(--bad)}.dres span{color:var(--ink2);font-size:14.5px}
+
 </style>
 </head>
 <body>
@@ -4759,10 +4790,10 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
         pts.push({ ok: null, text: `${Math.round(days)} days in and not past +1R: stalling` });
       }
     }
-    const verdict = broken ? kind === "D20" ? "4H structure broken, D20 still holds" : "Structure broken" : score >= 4 ? "Strong" : score >= 2 ? "Healthy" : score >= 0 ? "Stalling" : "Weakening";
+    const verdict2 = broken ? kind === "D20" ? "4H structure broken, D20 still holds" : "Structure broken" : score >= 4 ? "Strong" : score >= 2 ? "Healthy" : score >= 0 ? "Stalling" : "Weakening";
     const tone = broken ? kind === "D20" ? "warn" : "bad" : score >= 4 ? "good" : score >= 2 ? "ok" : score >= 0 ? "warn" : "bad";
     const rule = kind === "D20" ? "D20 ignores the 4H: hold to the daily 14-day exit or the stop." : kind === "BREAK" ? broken && R ? "BREAK rule: a 4H close beyond structure before breakeven means close it." : "BREAK rule: breakeven at +1R, a third at +2R, trail behind new 4H swings." : kind === "COPY" ? "Copy: hold while the mentor holds, keep risk at 5% or less." : "Off-plan: no tested exit. Keep the stop, risk 1% or less.";
-    return { verdict, tone, score, nowR, peakR, giveback, points: pts, rule };
+    return { verdict: verdict2, tone, score, nowR, peakR, giveback, points: pts, rule };
   }
   function fmt(x) {
     return Number(x.toPrecision(6)).toLocaleString("en-US", { maximumFractionDigits: 8 });
@@ -4839,6 +4870,391 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     for (const t of trades) rows.push([iso(t.open), iso(t.close), t.coin.replace(/^xyz:/, ""), t.side, t.kind || "", t.pnl.toFixed(2), t.fees.toFixed(2), t.net.toFixed(2)]);
     return rows.map((r) => r.join(",")).join("\n");
   }
+
+  // src/study.js
+  var BAR = { recentAvg: 0.15, longAvg: 0.05, recentN: 100, longN: 300, thin: 0.05 };
+  var enough = (p, min) => p.n == null ? !!p.big : p.n >= min;
+  function verdict(card) {
+    const ps = [card.recent, card.long].filter(Boolean);
+    if (!ps.length) return "UNTESTED";
+    if (ps.some((p) => !(p.avg > 0))) return "NONE";
+    if (card.control != null && Math.max(...ps.map((p) => p.avg)) - card.control < BAR.thin) return "NONE";
+    if (ps.some((p) => p.avg < BAR.thin)) return "NONE";
+    const r = card.recent, l = card.long;
+    if (r && l && !card.insample && r.avg >= BAR.recentAvg && l.avg >= BAR.longAvg && enough(r, BAR.recentN) && enough(l, BAR.longN)) return "EDGE";
+    return "THIN";
+  }
+  var VERDICTS = {
+    EDGE: { label: "Edge", cls: "good", say: "Clears the bar on recent and long-run data." },
+    THIN: { label: "Thin", cls: "warn", say: "Positive but small, short, or not yet proven on fresh data. Paper or small size." },
+    NONE: { label: "No edge", cls: "bad", say: "Zero or negative after costs, or no better than chance." },
+    UNTESTED: { label: "Untested", cls: "", say: "Nothing to judge yet." }
+  };
+  var RANK = { EDGE: 0, THIN: 1, NONE: 2, UNTESTED: 3 };
+  var GRADES = {
+    EDGE: { label: "Edge confirmed", cls: "good", learn: "Study it. A model taught here passed our test.", ok: true },
+    REBUILT: { label: "Idea held, rules did not", cls: "warn", learn: "Take the idea only. The rules as taught lost. Our rebuilt version passed.", ok: true },
+    VERIFIED: { label: "Verified results", cls: "blue", learn: "Copy, do not imitate. The results are real, the rules alone do not carry them.", ok: true },
+    UNPROVEN: { label: "Unproven", cls: "", learn: "Test before you study. No outside proof and nothing tested yet.", ok: false },
+    NOEDGE: { label: "No edge found", cls: "bad", learn: "Skip. No outside proof, and the rules failed on our data.", ok: false }
+  };
+  var PROOF = { onchain: "Results checked by us on-chain", third: "Results confirmed by an outside party", self: "Results are self-reported", none: "No results shown", own: "Our own tests" };
+  function sourceGrade(src, cards) {
+    const mine = (cards || []).filter((c) => (c.from || []).includes(src.id)).map((c) => ({ ...c, verdict: verdict(c) }));
+    const tested = mine.filter((c) => c.verdict !== "UNTESTED"), strong = src.proof === "onchain" || src.proof === "third";
+    let grade = "UNPROVEN";
+    if (tested.some((c) => c.verdict === "EDGE" && !c.derived)) grade = "EDGE";
+    else if (tested.some((c) => c.verdict === "EDGE" && c.derived)) grade = "REBUILT";
+    else if (strong) grade = "VERIFIED";
+    else if (tested.length) grade = "NOEDGE";
+    const why = [PROOF[src.proof] || PROOF.none];
+    if (src.sells) why.push("Sells a course or earns referral fees, so the teacher is paid whether or not the method works");
+    if (tested.length) {
+      const k = (v) => tested.filter((c) => c.verdict === v).length;
+      why.push(`${tested.length} model${tested.length === 1 ? "" : "s"} tested: ${k("EDGE")} edge, ${k("THIN")} thin, ${k("NONE")} no edge`);
+    } else why.push(src.norules ? "Shares no rules, so there is nothing to test" : "Nothing tested yet");
+    return { grade, ...GRADES[grade], why, cards: mine.sort((a, b2) => RANK[a.verdict] - RANK[b2.verdict]) };
+  }
+  function studyBoard(data) {
+    const cards = (data.cards || []).map((c) => ({ ...c, verdict: verdict(c) })).sort((a, b2) => RANK[a.verdict] - RANK[b2.verdict] || (b2.recent?.avg ?? b2.long?.avg ?? 0) - (a.recent?.avg ?? a.long?.avg ?? 0));
+    const order = ["EDGE", "REBUILT", "VERIFIED", "UNPROVEN", "NOEDGE"];
+    const sources = (data.sources || []).map((s) => ({ ...s, ...sourceGrade(s, data.cards) })).sort((a, b2) => order.indexOf(a.grade) - order.indexOf(b2.grade));
+    return { sources, cards, updated: data.updated };
+  }
+  var kbQueue = (cards) => (cards || []).filter((c) => verdict(c) === "EDGE" && !c.kb);
+  var mean = (a) => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
+  var DRILL_MIN = 50;
+  function drillScore(picks, drills) {
+    const done = (drills || []).filter((d) => picks && (picks[d.id] === "t" || picks[d.id] === "s"));
+    const took = done.filter((d) => picks[d.id] === "t"), skip = done.filter((d) => picks[d.id] === "s");
+    const avgAll = mean(done.map((d) => d.r)), avgTook = mean(took.map((d) => d.r)), avgSkipped = mean(skip.map((d) => d.r));
+    const per = took.length ? avgTook - avgAll : 0;
+    const n = done.length, ready = n >= DRILL_MIN;
+    let say;
+    if (!ready) say = `${DRILL_MIN - n} more to a verdict.`;
+    else if (!skip.length || Math.abs(per) < 0.05) say = "No difference from taking them all. Take every alert.";
+    else if (per > 0) say = `Your skips help: +${per.toFixed(2)}R a trade over taking them all. Keep skipping the same way, and keep scoring.`;
+    else say = `Your skips cost you ${Math.abs(per).toFixed(2)}R a trade. Take every alert.`;
+    return { n, took: took.length, skipped: skip.length, avgTook, avgSkipped, avgAll, lift: per, ready, say };
+  }
+  function nextDrill(drills, picks) {
+    const key = (id) => {
+      let h2 = 2166136261;
+      for (let i = 0; i < id.length; i++) {
+        h2 ^= id.charCodeAt(i);
+        h2 = Math.imul(h2, 16777619);
+      }
+      return (h2 ^ h2 >>> 15) >>> 0;
+    };
+    const order = (drills || []).slice().sort((a, b2) => key(a.id) - key(b2.id) || (a.id < b2.id ? -1 : 1));
+    return order.find((d) => !(picks && picks[d.id])) || null;
+  }
+
+  // src/studydata.js
+  var STUDY = {
+    updated: "2026-12-24",
+    sources: [
+      {
+        id: "house",
+        name: "Our own tests",
+        what: "Systems built and tested in this project",
+        proof: "own",
+        kept: ["Let winners run. Every faster exit on D20 cost growth.", "Total size and the 12% cap drive the result more than any entry.", "Test the reverse. If the opposite also passes, it is noise."]
+      },
+      {
+        id: "hl-mentors",
+        name: "Hyperliquid mentors",
+        what: "Five audited traders whose live positions we copy",
+        proof: "onchain",
+        kept: ["Copy them, do not imitate them. Their habits turned into rules made +0.06R.", "Copies when tracked traders agree did best, on a small sample.", "Audit every Sunday on months they were not picked on."]
+      },
+      {
+        id: "jadecap",
+        name: "JadeCap",
+        what: "Daily sweep on NASDAQ. Watch only",
+        proof: "onchain",
+        kept: ["His discretion is the edge. The sweep rules alone lost in 2025 to 2026."]
+      },
+      {
+        id: "candace",
+        name: "Candace Lau",
+        what: "NASDAQ sweep, then a 1m gap flips",
+        proof: "third",
+        kept: ["Taking every setup breaks even. What helps is a big higher-timeframe level.", "A daily dollar loss limit, sized up only on her best grade."]
+      },
+      {
+        id: "trullas",
+        name: "David Trullas",
+        what: "MACD divergence on NASDAQ futures",
+        proof: "third",
+        kept: ["His contest record is real, but the divergence rule adds nothing by itself."]
+      },
+      {
+        id: "richko",
+        name: "Rich Ko",
+        what: "Turtle soup and rejection blocks at 4H levels",
+        proof: "self",
+        kept: ["Old highs and lows that get swept and closed back through are worth trading.", "His 10 point stop and half-wick limit lose. Our version waits 2 minutes and uses the real wick."]
+      },
+      {
+        id: "ict",
+        name: "ICT concepts",
+        what: "Order blocks, gaps, breakers, sessions",
+        proof: "none",
+        kept: ["Only old swing highs and lows held up. Every other array lost by New York hour.", "No session or hour made the arrays work."]
+      },
+      {
+        id: "powell",
+        name: "Powell Trades",
+        what: "10 AM model and rejection blocks on NASDAQ",
+        proof: "self",
+        sells: true,
+        kept: ["Habits only, not an edge: pick the target first, few trades, stop after two losses.", "Size a funded account by its drawdown, not its headline number."]
+      },
+      { id: "reddit-ifvg", name: "Reddit gold IFVG post", what: "First 15m inverse gap in Asia on gold, 1 to 1", proof: "self", kept: [] },
+      {
+        id: "sonny",
+        name: "sonnyvaneskoo",
+        what: "An AI that studies ICT videos and paper trades",
+        proof: "self",
+        norules: true,
+        kept: ["The learning loop is worth copying. His own board showed no payouts yet."]
+      }
+    ],
+    cards: [
+      {
+        id: "d20",
+        name: "D20 daily breakout, 16 coins",
+        from: ["house"],
+        market: "Crypto",
+        status: "Live",
+        kb: true,
+        doc: "d20-four-hypotheses-test-2026-12-22",
+        recent: { avg: 0.42, big: true },
+        long: { avg: 0.42, big: true },
+        note: "About 22% winners. Leans on ZEC and SOL. 2026 alone was +0.11R."
+      },
+      {
+        id: "nq-fade",
+        name: "NASDAQ old-level fade",
+        from: ["house", "richko", "ict"],
+        derived: true,
+        market: "NASDAQ",
+        status: "Alerts from Dec 28",
+        kb: true,
+        doc: "nasdaq-fade-optimization-2026-12-24",
+        recent: { n: 166, avg: 0.2 },
+        long: { avg: 0.13, big: true },
+        note: "Half off at 2R, stop to entry. 41% won, about 1.5 trades a week."
+      },
+      {
+        id: "copies",
+        name: "Mentor copies",
+        from: ["hl-mentors"],
+        market: "Crypto",
+        status: "Live",
+        kb: true,
+        insample: true,
+        doc: "copies-only-vs-both-2026-12-22",
+        recent: { n: 98, avg: 0.47 },
+        note: "120 days, and the mentors were picked on those same days. Promising, not proven."
+      },
+      {
+        id: "candace-aplus",
+        name: "Candace Lau, A+ only",
+        from: ["candace"],
+        market: "NASDAQ",
+        status: "Lead",
+        doc: "candace-lau-test-2026-12-23",
+        recent: { n: 43, avg: 0.39 },
+        long: { n: 181, avg: 0.17 },
+        note: "Depends on how the grade is coded. Without its best 3 trades: +0.09R."
+      },
+      {
+        id: "break-btc",
+        name: "BREAK on BTC, 4H",
+        from: ["house"],
+        market: "Crypto",
+        status: "Live",
+        kb: true,
+        doc: "six-year-test-2026-12-13",
+        long: { n: 153, avg: 0.2 },
+        note: "Six years. Fair, small."
+      },
+      {
+        id: "gap-fade",
+        name: "NASDAQ opening gap fade",
+        from: ["house"],
+        market: "NASDAQ",
+        status: "Not live",
+        kb: true,
+        doc: "price-action-liquidity-test-2026-12-24",
+        recent: { avg: 0.11, big: true },
+        long: { avg: 0.1, big: true },
+        note: "47% won. Timing-sensitive: entering 3 minutes late lost recently."
+      },
+      {
+        id: "ict-breaker",
+        name: "15m breaker, 10 to 11 am",
+        from: ["ict"],
+        market: "NASDAQ",
+        status: "Left",
+        doc: "ict-arrays-by-ny-hour-2026-12-24",
+        recent: { avg: 0.13, big: true },
+        long: { avg: 0.05, big: true },
+        control: 0.07,
+        note: "Random levels made +0.07R, so little of it is the breaker."
+      },
+      {
+        id: "scalper-copies",
+        name: "Copying three scalpers",
+        from: ["hl-mentors"],
+        market: "Crypto",
+        status: "Paper to Jan 6",
+        insample: true,
+        doc: "scalper-test-2026-12-22",
+        recent: { n: 897, avg: 0.07 },
+        note: "About 50 days, entered 1 to 2 minutes late at real fees."
+      },
+      {
+        id: "break-gold",
+        name: "BREAK on gold, 4H",
+        from: ["house"],
+        market: "Gold",
+        status: "Paused",
+        kb: true,
+        doc: "gold-pause-and-scalper-paper-test-2026-12-22",
+        recent: { n: 24, avg: 0.01 },
+        note: "About zero at gold's real fee."
+      },
+      {
+        id: "pullback-4h",
+        name: "4H pullback in the daily trend",
+        from: ["house"],
+        market: "Crypto",
+        status: "Ruled out",
+        kb: true,
+        doc: "pullback-test-2026-12-13",
+        long: { n: 952, avg: 0.09 },
+        control: 0.06,
+        note: "Random entries with the trend made +0.06R. The trigger adds almost nothing."
+      },
+      {
+        id: "powell-rb",
+        name: "Powell rejection block entry",
+        from: ["powell"],
+        market: "NASDAQ",
+        status: "Ruled out",
+        kb: true,
+        doc: "powell-trades-10am-model-test-2026-12-24",
+        recent: { n: 240, avg: 0.07 },
+        long: { n: 1471, avg: 0.04 },
+        note: "Not different from zero in either period."
+      },
+      {
+        id: "candace-all",
+        name: "Candace Lau, every setup",
+        from: ["candace"],
+        market: "NASDAQ",
+        status: "Ruled out",
+        doc: "candace-lau-test-2026-12-23",
+        recent: { n: 584, avg: 0 },
+        note: "41% won, break-even."
+      },
+      {
+        id: "powell-limit",
+        name: "Powell 10 AM, limit at the open",
+        from: ["powell"],
+        market: "NASDAQ",
+        status: "Ruled out",
+        kb: true,
+        doc: "powell-trades-10am-model-test-2026-12-24",
+        recent: { n: 380, avg: -0.03 },
+        long: { n: 2432, avg: 0.01 },
+        note: "Price crosses back 70% of the time and holds 37%."
+      },
+      {
+        id: "richko-rb",
+        name: "Rich Ko rejection block, 10 point stop, 6R",
+        from: ["richko"],
+        market: "NASDAQ",
+        status: "Ruled out",
+        kb: true,
+        doc: "rich-ko-4h-15m-and-2025-2026-test-2026-12-23",
+        recent: { n: 71, avg: -0.04 },
+        long: { n: 525, avg: -0.17 },
+        note: "16% won."
+      },
+      {
+        id: "powell-guide",
+        name: "Powell 10 AM, his guide rules",
+        from: ["powell"],
+        market: "NASDAQ",
+        status: "Ruled out",
+        kb: true,
+        doc: "powell-trades-video-lessons-2026-12-24",
+        recent: { n: 294, avg: -0.05 },
+        long: { n: 1966, avg: 0.01 },
+        note: "19% won at 5R. 2025 was -0.37R, 2026 +0.37R."
+      },
+      {
+        id: "gold-ifvg",
+        name: "Gold Asia IFVG, 1 to 1",
+        from: ["reddit-ifvg"],
+        market: "Gold",
+        status: "Ruled out",
+        kb: true,
+        doc: "gold-asia-ifvg-reddit-test-2026-12-24",
+        recent: { n: 123, avg: -0.07 },
+        long: { n: 3627, avg: -0.14 },
+        note: "A coin flip minus costs. Flipping the direction lost the same."
+      },
+      {
+        id: "trullas-macd",
+        name: "Trullas MACD divergence, 15m",
+        from: ["trullas"],
+        market: "NASDAQ",
+        status: "Ruled out",
+        doc: "trullas-macd-divergence-test-2026-12-23",
+        recent: { n: 2702, avg: -0.08 },
+        note: "The same trade without MACD scored the same."
+      },
+      {
+        id: "ict-arrays",
+        name: "Every ICT array, pooled",
+        from: ["ict"],
+        market: "NASDAQ",
+        status: "Ruled out",
+        kb: true,
+        doc: "pd-arrays-test-2026-12-24",
+        recent: { n: 8250, avg: -0.1 },
+        note: "Order blocks, gaps, breakers and the rest at 6R."
+      },
+      {
+        id: "richko-all",
+        name: "Rich Ko, every setup as taught",
+        from: ["richko"],
+        market: "NASDAQ",
+        status: "Ruled out",
+        kb: true,
+        doc: "rich-ko-skip-rules-2026-12-23",
+        long: { n: 2130, avg: -0.17 },
+        note: "Three of his skips helped on NASDAQ only."
+      },
+      {
+        id: "jadecap-sweep",
+        name: "JadeCap daily sweep",
+        from: ["jadecap"],
+        market: "NASDAQ",
+        status: "Ruled out",
+        kb: true,
+        doc: "jadecap-breakdown-2026-12-22",
+        recent: { n: 257, avg: -0.35 },
+        long: { n: 2019, avg: 0.08 },
+        note: "Worked a little long ago, lost lately."
+      }
+    ]
+  };
 
   // src/ui.js
   var $ = (id) => document.getElementById(id);
@@ -6044,6 +6460,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return { top: cal + day, a: tiles + charts, b: reports };
   }
   function vLog() {
+    if ((S.statTab || store.get("statTab", "journal")) === "study") return { top: statSeg("study"), ...studyView() };
     if ((!S.fills || Date.now() - (S.fillsAt || 0) > 6e5) && !S.fillsLoading) loadFills();
     const eq = S.snap ? S.snap.equity : null;
     const trades = S.fills ? tradesFrom(S.fills) : [];
@@ -6062,12 +6479,120 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     const a = !S.fills ? `<div class="empty">${S.cfg.account ? "Reading your trades\u2026" : "Add your account in Setup."}</div>` : `${score}${decLine}<h3>Live results by system</h3>${rows || `<div class="card thin">No closed trades in 90 days.</div>`}<button class="ghost" id="csv">Export trades (CSV) for your accountant</button>`;
     const b2 = `${recent ? `<h3>Last closed trades</h3><div class="group">${recent}</div><div class="meta">Trades placed from this app or the server carry their system in the order. Anything else counts as a hand trade.</div>` : ""}${actions ? `<h3>App actions</h3><div class="group">${actions}</div>` : ""}`;
     const tab = (S.statTab || store.get("statTab", "journal")) === "game" ? "game" : "journal";
-    const seg = `<div class="seg" style="margin-bottom:6px">${[["journal", "Journal"], ["game", "Game"]].map(([k, l]) => `<button data-stab="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+    const seg = statSeg(tab);
     if (!S.fills) return { top: seg, a, b: "", stack: true };
     if (tab === "game") return { top: seg, a: gc.a, b: `${roadCard()}${gc.b}${score}${decLine}`, stack: true };
     const jv = journalView(trades);
     const sysFold = fold("systems", "Results by system \xB7 export", `${rows || `<div class="card thin">No closed trades in 90 days.</div>`}<button class="ghost" id="csv">Export trades (CSV) for your accountant</button><div class="meta">Trades placed from this app or the server carry their system in the order. Anything else counts as a hand trade.</div>`);
     return { top: seg + equityCard() + splitCard(trades) + goalCard(trades) + weekCard(false) + jv.top, a: exitsCard() + jv.a, b: fold("reports", "Reports \xB7 where it was won and lost", jv.b, window.innerWidth >= 600) + sysFold, stack: true };
+  }
+  function statSeg(tab) {
+    return `<div class="seg three">${[["journal", "Journal"], ["game", "Game"], ["study", "Study"]].map(([k, l]) => `<button data-stab="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+  }
+  var rTxt = (v) => (v > 0 ? "+" : v < 0 ? "-" : "") + Math.abs(v).toFixed(2) + "R";
+  var perTxt = (p, label) => p ? `<span>${label} <b class="${p.avg >= BAR.thin ? "good" : p.avg <= 0 ? "bad" : ""}">${rTxt(p.avg)}</b>${p.n ? ` <span class="dim">(${p.n.toLocaleString("en-US")})</span>` : ""}</span>` : "";
+  function studyView() {
+    const B = studyBoard(S.study || STUDY), sub = S.studyTab || store.get("studyTab", "sources");
+    const seg = `<div class="seg three sub">${[["sources", "Sources"], ["cards", "Scorecards"], ["drills", "Drills"]].map(([k, l]) => `<button data-sstab="${k}" class="${sub === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+    const v = sub === "cards" ? studyCards(B) : sub === "drills" ? studyDrills() : studySources(B);
+    return { a: seg + v.a, b: v.b || "", stack: true };
+  }
+  function studySources(B) {
+    const ok = B.sources.filter((s) => s.ok).length;
+    const card = (s) => `<div class="card src ${s.cls}"><div class="row1"><span class="coin">${h(s.name)}</span><span class="vd ${s.cls}">${h(s.label)}</span></div>
+    <div class="row2">${h(s.what)}</div><div class="learn">${h(s.learn)}</div>
+    <ul class="why">${s.why.map((w) => `<li>${h(w)}</li>`).join("")}</ul>
+    ${s.cards.length ? `<div class="chips">${s.cards.map((c) => `<span class="vchip ${VERDICTS[c.verdict].cls}">${h(c.name)}${c.derived ? " (rebuilt)" : ""}</span>`).join("")}</div>` : ""}
+    ${(s.kept || []).length ? fold("src-" + s.id, s.ok ? "What we kept" : "Habits worth keeping, not an edge", `<ul class="why kept">${s.kept.map((k) => `<li>${h(k)}</li>`).join("")}</ul>`) : ""}</div>`;
+    const pass = B.sources.filter((s) => s.ok), fail2 = B.sources.filter((s) => !s.ok);
+    const a = `<div class="card thin gate"><b>The gate</b><div>Nothing gets studied until it passes one of two checks: results proven by someone other than the teacher, or a model that clears ${rTxt(BAR.recentAvg)} a trade on our own data.</div><div class="row2">${ok} of ${B.sources.length} sources pass.</div></div>
+    <h3>Learn from</h3>${pass.map(card).join("")}`;
+    const b2 = `<h3>Not yet, or not at all</h3>${fail2.map(card).join("")}<div class="card quiet">To add a source, send your coach the link in chat. It gets the proof check and a test on real data before a single lesson is kept.</div>`;
+    return { a, b: b2 };
+  }
+  function studyCards(B) {
+    const names = Object.fromEntries(B.sources.map((s) => [s.id, s.name]));
+    const row = (c) => `<div class="sc"><div class="row1"><span class="coin">${h(c.name)}</span><span class="vd ${VERDICTS[c.verdict].cls}">${VERDICTS[c.verdict].label}</span></div>
+    <div class="nums">${[perTxt(c.recent, "Recent"), perTxt(c.long, "Long run"), c.control != null ? `<span>Chance <b>${rTxt(c.control)}</b></span>` : ""].filter(Boolean).join('<span class="sep"></span>')}</div>
+    <div class="row2">${h(c.from.map((f) => names[f] || f).join(", "))}${c.status ? " \xB7 " + h(c.status) : ""}${c.insample ? " \xB7 picked on the same window" : ""}</div>${c.note ? `<div class="row2">${h(c.note)}</div>` : ""}</div>`;
+    const grp = (v) => B.cards.filter((c) => c.verdict === v);
+    const q = kbQueue(B.cards);
+    const a = `<div class="card thin gate"><b>The bar</b><div>${rTxt(BAR.recentAvg)} a trade after costs on recent data, still positive over the long run, ${BAR.recentN}+ recent trades. Set once, never moved after a result.</div></div>
+    ${q.length ? `<div class="note warn"><div><b>Proven, not written down yet</b>${h(q.map((c) => c.name).join(", "))}. Ask your coach to add it to the knowledge base.</div></div>` : ""}
+    <h3>Edge \xB7 ${grp("EDGE").length}</h3><div class="group">${grp("EDGE").map(row).join("") || `<div class="row2">None yet.</div>`}</div>
+    <h3>Thin \xB7 ${grp("THIN").length}</h3><div class="group">${grp("THIN").map(row).join("")}</div>`;
+    const b2 = `${fold("sc-none", `No edge \xB7 ${grp("NONE").length}`, `<div class="group">${grp("NONE").map(row).join("")}</div>`, window.innerWidth >= 600)}
+    <div class="meta">Average result per trade in R (1R = the amount risked), after costs. Trade counts in brackets. ${q.length ? "" : "Every proven edge is in the knowledge base. "}Updated ${h(B.updated || "")}. Test results are history, not a forecast.</div>`;
+    return { a, b: b2 };
+  }
+  var drillCandles = (flat, e) => {
+    const out = [];
+    for (let i = 0; i + 3 < flat.length; i += 4) out.push({ o: e + flat[i] / 4, h: e + flat[i + 1] / 4, l: e + flat[i + 2] / 4, c: e + flat[i + 3] / 4 });
+    return out;
+  };
+  var DRILL_END = { stop: "Stopped out", even: "Half came off at 2R, the rest came back to entry", target: "Full target", time: "Closed at 4:50 pm New York" };
+  function loadDrills() {
+    if (S.drills || S.drillsLoading || location.protocol === "file:") return;
+    S.drillsLoading = true;
+    fetch("drills.json", { cache: "force-cache" }).then((r) => r.ok ? r.json() : null).then((j) => {
+      S.drillsLoading = false;
+      if (j && Array.isArray(j.drills) && j.drills.length) S.drills = j.drills;
+      else S.drillsErr = true;
+      if (!typing() && !S.busy) render();
+    }).catch(() => {
+      S.drillsLoading = false;
+      S.drillsErr = true;
+      if (!typing() && !S.busy) render();
+    });
+  }
+  function studyDrills() {
+    if (!S.drills) {
+      loadDrills();
+      return { a: `<div class="empty">${S.drillsErr || location.protocol === "file:" ? "Drills need a connection. Open the app online and try again." : "Loading drills\u2026"}</div>` };
+    }
+    const picks = store.get("drillPicks", {}), sc = drillScore(picks, S.drills);
+    const shown = S.drillShown && S.drills.find((d2) => d2.id === S.drillShown.id), d = shown || nextDrill(S.drills, picks);
+    const w = S.drillW || Math.min(window.innerWidth, 560) - 100, hh = Math.round(Math.min(340, Math.max(230, window.innerHeight * 0.36)));
+    const stat = (l, v, n) => `<div><span>${l}</span><b class="${n ? v > 5e-3 ? "good" : v < -5e-3 ? "bad" : "" : "dim"}">${n ? rTxt(v) : "\u2013"}</b><small>${n} trade${n === 1 ? "" : "s"}</small></div>`;
+    const score = `<div class="card dscore"><div class="row1"><span class="coin">Your calls</span><span class="row2">${sc.n} of ${S.drills.length}</span></div>
+    <div class="dstats">${stat("Your takes", sc.avgTook, sc.took)}${stat("Taking all", sc.avgAll, sc.n)}${stat("Your skips", sc.avgSkipped, sc.skipped)}</div>
+    <div class="hbar"><i style="width:${Math.min(100, sc.n / DRILL_MIN * 100).toFixed(0)}%"></i></div><div class="row2">${h(sc.say)}</div></div>`;
+    if (!d) return { a: `${score}<div class="card thin">You have answered every drill. Reset to go again, in the same shuffled order.</div><button class="ghost" data-drillreset="1">Reset my drill answers</button>` };
+    const side2 = d.d > 0 ? "LONG" : "SHORT", risk = Math.abs(d.e - d.s), before = drillCandles(d.b, d.e);
+    let body;
+    if (shown) {
+      const all = before.concat(drillCandles(d.a, d.e)), took = S.drillShown.pick === "t", right = took ? d.r > 0 : d.r <= 0;
+      body = `<div class="drillc">${miniSvg(all, { entry: d.e, stop: d.s, w, h: hh, big: true })}</div>
+      <div class="dres ${d.r > 0 ? "good" : "bad"}"><b>${rTxt(d.r)}</b><span>${DRILL_END[d.end] || ""}</span></div>
+      <div class="row2">You ${took ? "took" : "skipped"} it. ${right ? took ? "Good take." : "Good skip." : took ? "A loss you took. That is part of it." : "You skipped a winner."} ${h(d.day)}, ${h(d.at)} New York.</div>
+      <button class="primary" data-drillnext="1">Next</button>`;
+    } else {
+      body = `<div class="drillc">${miniSvg(before, { entry: d.e, stop: d.s, w, h: hh, big: true })}</div>
+      <div class="row2">NASDAQ, 15m candles, ${h(d.at)} New York. An old level was swept and a candle closed back.</div>
+      <div class="dplan"><b class="${d.d > 0 ? "long" : "short"}">${side2}</b> at ${priceText(d.e)} \xB7 stop ${priceText(d.s)} (${priceText(risk)} points) \xB7 half off at 2R, rest at 6R or 4:50 pm</div>
+      <div class="dbtns"><button class="primary" data-drill="t">Take</button><button class="ghost" data-drill="s">Skip</button></div>`;
+    }
+    const a = `${score}<div class="card drill">${body}</div>`;
+    const b2 = `<div class="meta">Real alerts the live rules would have sent, Aug 2024 to Oct 2026, market holidays left out. The order is shuffled and the date stays hidden until you answer. Taking every one made ${rTxt(S.drills.reduce((t, x) => t + x.r, 0) / S.drills.length)} a trade. The drill tests whether your skips beat that.</div>${sc.n ? `<button class="ghost" data-drillreset="1">Reset my drill answers</button>` : ""}`;
+    return { a, b: b2 };
+  }
+  function loadStudy() {
+    const pick = (j) => {
+      if (j && Array.isArray(j.cards) && Array.isArray(j.sources) && String(j.updated || "") >= STUDY.updated && String(j.updated || "") >= String((S.study || {}).updated || "")) {
+        S.study = j;
+        return true;
+      }
+      return false;
+    };
+    pick(store.get("studyData", null));
+    if (location.protocol !== "https:") return;
+    fetch("study.json?x=" + Date.now(), { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((j) => {
+      if (pick(j)) {
+        store.set("studyData", j);
+        if (!typing() && !S.busy && route() === "log") render();
+      }
+    }).catch(() => {
+    });
   }
   var utc12 = (ms) => new Date(ms).toISOString().replace(/[-:T]/g, "").slice(0, 12);
   function pfmt(m, v) {
@@ -6249,7 +6774,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.47.1";
+  var APP_V = "0.48.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -6630,6 +7155,42 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
       S.result = null;
       if (b2.dataset.go === "status") refresh();
       go(b2.dataset.go);
+    }));
+    {
+      const dc = document.querySelector(".drillc");
+      if (dc && dc.clientWidth > 120 && Math.abs(dc.clientWidth - (S.drillW || 0)) > 2) {
+        S.drillW = dc.clientWidth;
+        setTimeout(render, 0);
+      }
+    }
+    document.querySelectorAll("[data-sstab]").forEach((b2) => b2.addEventListener("click", () => {
+      S.studyTab = b2.dataset.sstab;
+      store.set("studyTab", S.studyTab);
+      S.drillShown = null;
+      render();
+    }));
+    document.querySelectorAll("[data-drill]").forEach((b2) => b2.addEventListener("click", () => {
+      const picks = store.get("drillPicks", {}), d = nextDrill(S.drills || [], picks);
+      if (!d) return;
+      picks[d.id] = b2.dataset.drill;
+      store.set("drillPicks", picks);
+      S.drillShown = { id: d.id, pick: b2.dataset.drill };
+      render();
+    }));
+    document.querySelectorAll("[data-drillnext]").forEach((b2) => b2.addEventListener("click", () => {
+      S.drillShown = null;
+      render();
+      window.scrollTo(0, 0);
+    }));
+    document.querySelectorAll("[data-drillreset]").forEach((b2) => b2.addEventListener("click", () => {
+      if (b2.dataset.sure) {
+        store.del("drillPicks");
+        S.drillShown = null;
+        render();
+      } else {
+        b2.dataset.sure = "1";
+        b2.textContent = "Tap again to clear your answers";
+      }
     }));
     document.querySelectorAll("[data-stab]").forEach((b2) => b2.addEventListener("click", () => {
       S.statTab = b2.dataset.stab;
@@ -7252,6 +7813,7 @@ button.ghost{height:auto;min-height:50px;padding:12px 14px}
   }
   var start = (d) => {
     loadMentorList();
+    loadStudy();
     setTimeout(() => checkUpdate(true), 1500);
     setInterval(() => checkUpdate(false), 10 * 6e4);
     if (d && d.ticket) S.ticket = d.ticket;
