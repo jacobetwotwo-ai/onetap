@@ -761,6 +761,10 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
 /* v0.57: +5, +15 and the rest always in one row */
 .dbtns.four{grid-template-columns:1fr 1.05fr 1.3fr 1.1fr;gap:6px}.card.play .dbtns.four button{font-size:14px;padding:11px 0;white-space:nowrap}.card.play .dbtns.four button.sure{border-color:var(--warn);color:var(--warn)}
 .dbtns.three.even{grid-template-columns:1fr 1fr 1fr}.card.play .dbtns.three.even button{font-size:15px;padding:12px 2px}
+/* v0.58: Levels drill. A marked-off zone for candles too new to count, and a 15m chart that slides sideways */
+.drillc .zone{fill:rgba(255,255,255,.045);stroke:none}.drillc .zonel{stroke:rgba(255,255,255,.3);stroke-width:1;stroke-dasharray:3 3}.drillc .zonet{fill:var(--muted);font:600 9.5px var(--body);letter-spacing:.04em;text-transform:uppercase}
+.lvc.wide{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none}.lvc.wide::-webkit-scrollbar{display:none}.lvc.wide svg{margin:0}
+.ptf.lvtf{grid-template-columns:repeat(2,1fr);min-width:112px}.ptf.lvtf button{padding:6px 10px}
 
 </style>
 </head>
@@ -6085,7 +6089,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
       for (const t of a) t.y += d;
     }
   }
-  function sessionSvg(candles, { w = 340, h: h2 = 260, lines = [], open = -1, room = 0, marks = [] } = {}) {
+  function sessionSvg(candles, { w = 340, h: h2 = 260, lines = [], open = -1, room = 0, marks = [], shade = 0, shadeLabel = "" } = {}) {
     let c = (candles || []).filter((x) => x && x.h > 0);
     if (c.length < 1) return "";
     w = Math.max(160, Math.round(w));
@@ -6123,6 +6127,10 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
       const yy = Y(t) + 0.5;
       s += `<line class="grid" x1="0" x2="${plotW}" y1="${yy}" y2="${yy}"/>`;
       if (!busy.some((b2) => Math.abs(b2 - yy) < 13)) s += `<text class="ax" x="${w - 2}" y="${yy + 3.5}" text-anchor="end">${priceText(t)}</text>`;
+    }
+    if (shade > 0 && shade < c.length) {
+      const x0 = Math.floor((c.length - shade) * step), x1 = Math.min(plotW, Math.ceil((c.length + room) * step));
+      s += `<rect class="zone" x="${x0}" y="${top - 8}" width="${Math.max(0, x1 - x0)}" height="${bot - top + 14}"/><line class="zonel" x1="${x0 + 0.5}" x2="${x0 + 0.5}" y1="${top - 8}" y2="${bot + 6}"/>${shadeLabel ? `<text class="zonet" x="${x0 + 5}" y="${bot + 2}">${shadeLabel}</text>` : ""}`;
     }
     const oi = open - cut;
     if (oi > 0 && oi < c.length + room) {
@@ -6188,13 +6196,29 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
   // src/levels.js
   var LV_MIN_AGE = 19;
   var LV_REACH = 10;
-  var LV_PASS = 0.6;
+  var LV_PASS = 0.75;
   var LV_TOL = 0.3;
-  var LV_BENCH = { right: 0.97, finds: 0.7 };
-  var drillChart = (s) => htfCandles(s, "h1", 0);
+  var LV_BENCH = { right: 0.97, finds: 0.87 };
+  var LV_NEW = { h1: LV_MIN_AGE, m15: LV_MIN_AGE * 4 };
+  function drillChart(s, view = "h1") {
+    if (view !== "m15") return htfCandles(s, "h1", 0);
+    const f = s.q15 || [], out = [];
+    for (let k = 0; k + 3 < f.length; k += 4) out.push({ o: s.base + f[k], h: s.base + f[k + 1], l: s.base + f[k + 2], c: s.base + f[k + 3] });
+    return out;
+  }
+  var has15 = (s) => Array.isArray(s.q15) && s.q15.length >= 80;
   function levelKey(s, c) {
-    const a = s.a > 0 ? s.a : 40, out = [];
-    for (const z of (s.levels || []).filter((z2) => z2.w == null && z2.age <= (c.length - 1) * 4).sort((x, y) => y.tf - x.tf)) if (!out.some((o) => o.d === z.d && Math.abs(o.L - z.L) < LV_TOL * a)) out.push({ L: z.L, d: z.d, tf: z.tf, name: levelName(z) });
+    const a = s.a > 0 ? s.a : 40, out = [], n = c.length;
+    const turn = (z) => {
+      for (let k = 1; k < n - 1; k++) {
+        const v = z.d < 0 ? c[k].h : c[k].l;
+        if (Math.abs(v - z.L) > LV_TOL * a) continue;
+        const beats = (x) => z.d < 0 ? x.h >= v : x.l <= v;
+        if (!beats(c[k - 1]) && !beats(c[k + 1])) return true;
+      }
+      return false;
+    };
+    for (const z of (s.levels || []).filter((z2) => z2.w == null && z2.age <= (c.length - 1) * 4).sort((x, y) => y.tf - x.tf)) if (!out.some((o) => o.d === z.d && Math.abs(o.L - z.L) < LV_TOL * a)) out.push({ L: z.L, d: z.d, tf: z.tf, name: levelName(z), on1h: z.tf >= 60 || turn(z) });
     return out.sort((x, y) => y.L - x.L);
   }
   function snapMark(c, k, price, per = 0, reach = 1) {
@@ -6205,14 +6229,14 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     }
     return best ? { k: best.k, d: best.d, L: best.L } : null;
   }
-  function whyNot(s, c, m) {
+  function whyNot(s, c, m, minAge) {
     const a = s.a > 0 ? s.a : 40, n = c.length;
     for (let j = m.k + 1; j < n; j++) if (m.d < 0 ? c[j].h >= m.L : c[j].l <= m.L) return { kind: "touched", text: `Price traded back ${m.d < 0 ? "up" : "down"} to it ${j - m.k} candle${j - m.k === 1 ? "" : "s"} later, so it is used up.` };
-    if (n - 1 - m.k < LV_MIN_AGE) return { kind: "new", text: "Too new. A level has to be a full session old before the alert uses it." };
+    if (n - 1 - m.k < minAge) return { kind: "new", text: "Too new. A level has to be a full session old before the alert uses it. It sits in the shaded part of the chart." };
     if (Math.abs(m.L - s.base) > LV_REACH * a) return { kind: "far", text: "Untouched, but more than 10 normal candles from price. The alert leaves it out today." };
     return { kind: "other", text: "Untouched and old enough, but not a turning point on the alert's charts." };
   }
-  function judgeMarks(s, c, marks) {
+  function judgeMarks(s, c, marks, c15) {
     const a = s.a > 0 ? s.a : 40, key = levelKey(s, c), used = /* @__PURE__ */ new Set(), hits = [], wrong = [], neutral = [];
     for (const m of marks) {
       let bi = -1, bd = Infinity;
@@ -6230,17 +6254,17 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
         }
         continue;
       }
-      const w = whyNot(s, c, m);
+      const on15 = m.v === "m15" && c15 && c15.length, w = whyNot(s, on15 ? c15 : c, m, on15 ? LV_NEW.m15 : LV_NEW.h1);
       (w.kind === "far" ? neutral : wrong).push({ ...m, why: w.text, kind: w.kind });
     }
-    const found = key.filter((_, i) => used.has(i)), missed = key.filter((_, i) => !used.has(i));
-    return { key, hits, wrong, neutral, found, missed };
+    const big2 = (z) => z.on1h, got = (z, i) => used.has(i);
+    return { key, hits, wrong, neutral, found: key.filter((z, i) => big2(z) && got(z, i)), missed: key.filter((z, i) => big2(z) && !got(z, i)), found15: key.filter((z, i) => !big2(z) && got(z, i)), missed15: key.filter((z, i) => !big2(z) && !got(z, i)) };
   }
   function levelStats(stat) {
-    const n = stat.n || 0, total = stat.total || 0, found = stat.found || 0, wrong = stat.wrong || 0, pct2 = total ? found / total : 0, perChart = n ? wrong / n : 0;
+    const n = stat.n || 0, total = stat.total || 0, found = stat.found || 0, wrong = stat.wrong || 0, t15 = stat.t15 || 0, f15 = stat.f15 || 0, pct2 = total ? found / total : 0, pct15 = t15 ? f15 / t15 : 0, perChart = n ? wrong / n : 0;
     const ready = n >= 10 && pct2 >= LV_PASS && perChart <= 1;
-    const say = !n ? "Mark a chart to start." : n < 10 ? `${10 - n} more chart${10 - n === 1 ? "" : "s"} for a read on your eye.` : ready ? "You are finding them. Use this eye in Play with the coach off." : pct2 < LV_PASS ? "You are missing levels. Start at the right edge and look left for every high and low nothing has come back to." : "Too many false marks. Check each one: has anything to its right traded back to it, and is it a day old?";
-    return { n, total, found, wrong, pct: pct2, perChart, ready, say };
+    const say = !n ? "Mark a chart to start." : n < 10 ? `${10 - n} more chart${10 - n === 1 ? "" : "s"} for a read on your eye.` : ready ? "You are finding them. Use this eye in Play with the coach off." : pct2 < LV_PASS ? "You are missing levels. Start left of the shaded part and look for every high and low nothing has come back to." : "Too many false marks. Check each one: has anything to its right traded back to it, and is it left of the shaded part?";
+    return { n, total, found, wrong, t15, f15, pct: pct2, pct15, perChart, ready, say };
   }
 
   // src/ui.js
@@ -7536,9 +7560,9 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     });
   }
   function pathCard() {
-    const lv = levelStats(store.get("lvStat", {})), P2 = S.play, sc = P2 && P2.sess ? playScore(store.get("playLog", {}), P2.sess) : null, dz = P2 && P2.sess ? discretion(store.get("playLog", {}), P2.sess) : null;
+    const lv = levelStats(store.get("lvStat2", {})), P2 = S.play, sc = P2 && P2.sess ? playScore(store.get("playLog", {}), P2.sess) : null, dz = P2 && P2.sess ? discretion(store.get("playLog", {}), P2.sess) : null;
     const steps = [
-      { name: "Find the levels", need: "10 charts, 6 in 10 levels found", have: lv.n ? `${lv.n} chart${lv.n === 1 ? "" : "s"}, ${(lv.pct * 100).toFixed(0)}% found` : "not started", done: lv.ready, go: "levels" },
+      { name: "Find the levels", need: "10 charts, 3 in 4 of the 1H chart's levels found", have: lv.n ? `${lv.n} chart${lv.n === 1 ? "" : "s"}, ${(lv.pct * 100).toFixed(0)}% found` : "not started", done: lv.ready, go: "levels" },
       { name: "Trade the setup with the coach", need: "20 sessions with the coach on", have: sc ? `${sc.coachN} session${sc.coachN === 1 ? "" : "s"}` : "", done: !!sc && sc.coachN >= 20, go: "play" },
       { name: "Trade it on your own", need: "20 sessions coach off: 3 of 4 setups caught, 3 of 4 no trade days sat out", have: sc ? `${sc.soloN} session${sc.soloN === 1 ? "" : "s"}, ${sc.soloCaught} of ${sc.soloSetups} caught, ${sc.soloQuietOk} of ${sc.soloQuiet} sat out` : "", done: !!sc && sc.soloN >= 20 && sc.soloSetups >= 4 && sc.soloCaught / sc.soloSetups >= 0.75 && sc.soloQuiet >= 4 && sc.soloQuietOk / sc.soloQuiet >= 0.75, go: "play" },
       { name: "Prove your discretion", need: "50 days you differed from the rules, ahead by more than luck", have: dz ? `${dz.k} day${dz.k === 1 ? "" : "s"}, ${dz.total >= 0 ? "+" : ""}${dz.total.toFixed(1)}R` : "", done: !!dz && dz.k >= 50 && dz.verdict === "adding", go: "play" }
@@ -7553,31 +7577,38 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     if (!S.pool || !S.pool.sess.length) loadPool();
     const P2 = S.pool;
     if (!P2 || !P2.sess.length) return { a: `<div class="empty">${P2 && P2.err ? "The charts could not be loaded. Check your connection and reopen the app." : "Loading charts\u2026"}</div>` };
-    const at = store.get("lvAt", 0) % P2.sess.length, raw = P2.sess[at], s = decodeSession(raw), c = drillChart(s);
-    if (!S.lvd || S.lvd.id !== raw.id) S.lvd = { id: raw.id, marks: [], res: null };
-    const D5 = S.lvd, st = levelStats(store.get("lvStat", {}));
-    const w = S.drillW || Math.min(window.innerWidth, 560) - 100, hh = Math.round(Math.min(420, Math.max(240, window.innerHeight - bottomNav() - 330)));
-    let lines, note, btns;
+    const at = store.get("lvAt", 0) % P2.sess.length, raw = P2.sess[at], s = decodeSession(raw), ok15 = has15(s);
+    if (!S.lvd || S.lvd.id !== raw.id) S.lvd = { id: raw.id, marks: [], res: null, view: "h1" };
+    const D5 = S.lvd, view = ok15 && D5.view === "m15" ? "m15" : "h1", c = drillChart(s, view), st = levelStats(store.get("lvStat2", {}));
+    const wide = view === "m15", box = S.drillW || Math.min(window.innerWidth, 560) - 100, w = wide ? Math.max(box, 3 * (c.length + 2) + 54) : box, hh = Math.round(Math.min(420, Math.max(240, window.innerHeight - bottomNav() - 330)));
+    let lines, note, btns, arrows = [];
     if (D5.res) {
-      const r = D5.res;
-      lines = [...r.found.map((z) => ({ p: z.L, cls: "k", label: z.name + ", found" })), ...r.missed.map((z) => ({ p: z.L, cls: "k", label: z.name + ", missed" })), ...r.wrong.map((m) => ({ p: m.L, cls: "s", label: "Not a level" })), ...r.neutral.map((m) => ({ p: m.L, cls: "kr", label: "too far" }))];
-      const head = !r.key.length ? r.wrong.length ? "There were no levels on this chart." : "Right: no levels on this chart." : `You found ${r.found.length} of ${r.key.length}.${r.wrong.length ? ` ${r.wrong.length} mark${r.wrong.length === 1 ? " was" : "s were"} not a level.` : r.found.length === r.key.length ? " Clean." : ""}`;
-      const small = r.missed.filter((z) => z.tf < 60).length, names = r.missed.map((z) => `${z.name} ${priceText(z.L)}`).join(", ");
+      const r = D5.res, n1 = r.found.length + r.missed.length, n15 = r.found15.length + r.missed15.length, tol = Math.max(1.5, (s.a || 40) * 0.02);
+      for (const z of r.key) {
+        let at2 = -1;
+        for (let k = 0; k < c.length - LV_NEW[view] + 4; k++) if (Math.abs((z.d < 0 ? c[k].h : c[k].l) - z.L) <= tol) at2 = k;
+        if (at2 >= 0) arrows.push({ i: at2, p: z.L, d: z.d, cls: "al" });
+      }
+      lines = [...r.found.map((z) => ({ p: z.L, cls: "k", label: z.name + ", found" })), ...r.missed.map((z) => ({ p: z.L, cls: "k", label: z.name + ", missed" })), ...r.found15.map((z) => ({ p: z.L, cls: "k", label: z.name + ", found" })), ...r.missed15.map((z) => ({ p: z.L, cls: "kr", label: "15m turn" })), ...r.wrong.map((m) => ({ p: m.L, cls: "s", label: "Not a level" })), ...r.neutral.map((m) => ({ p: m.L, cls: "kr", label: "too far" }))];
+      const head = !n1 ? r.wrong.length ? "No levels show on the 1H chart here." : "Right: no levels show on the 1H chart here." : `You found ${r.found.length} of the ${n1} that show on the 1H chart.${r.wrong.length ? ` ${r.wrong.length} mark${r.wrong.length === 1 ? " was" : "s were"} not a level.` : r.found.length === n1 ? " Clean." : ""}`;
       const why = [...r.wrong.slice(0, 4).map((m) => `${priceText(m.L)} ${m.d < 0 ? "high" : "low"}: ${m.why}`), ...r.neutral.slice(0, 2).map((m) => `${priceText(m.L)} ${m.d < 0 ? "high" : "low"}: ${m.why}`)];
-      if (r.missed.length) why.push(`Missed: ${names}. The gold lines show them. ${small === r.missed.length ? "These are small 15-minute turns inside the move, the hard ones. Scan for every step nothing has come back to." : "From the right edge, look left: nothing since has traded back to them."}`);
-      note = `<div class="dres ${r.key.length && r.found.length === r.key.length && !r.wrong.length ? "good" : ""}"><b>${r.key.length ? `${r.found.length}/${r.key.length}` : "0"}</b><span>${h(head)}</span></div>${why.length ? `<ul class="why kept">${why.map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : ""}`;
+      if (r.missed.length) why.push(`Missed: ${r.missed.map((z) => `${z.name} ${priceText(z.L)}`).join(", ")}. The gold lines show them. From the edge of the shaded part, look left: nothing since has traded back to them.`);
+      if (n15) why.push(`${n15} more ${n15 === 1 ? "is a small 15-minute turn" : "are small 15-minute turns"} (${[...r.found15, ...r.missed15].map((z) => priceText(z.L)).join(", ")})${r.found15.length ? `, and you found ${r.found15.length}` : ""}. ${n15 === 1 ? "It does" : "They do"} not show on 1H candles, so ${n15 === 1 ? "it is" : "they are"} scored apart.${ok15 ? " Tap 15m: a gold arrow marks the candle that made " + (n15 === 1 ? "it." : "each.") : ""}`);
+      note = `<div class="dres ${n1 && r.found.length === n1 && !r.wrong.length ? "good" : ""}"><b>${n1 ? `${r.found.length}/${n1}` : "0"}</b><span>${h(head)}</span></div>${why.length ? `<ul class="why kept">${why.map((x) => `<li>${h(x)}</li>`).join("")}</ul>` : ""}`;
       btns = `<button class="primary" data-lvnext="1">Next chart</button>`;
     } else {
       lines = D5.marks.map((m) => ({ p: m.L, cls: "e", label: "Mark" }));
-      note = `<div class="pcoach idle">Tap each high and low you think the alert carries into today: old turning points that price has not come back to. Tap a mark again to remove it. ${D5.marks.length ? `${D5.marks.length} marked.` : "If there are none, check with no marks."}</div>`;
+      note = `<div class="pcoach idle">${wide ? "The small steps: tap each 15-minute high or low left of the shaded part that nothing since has come back to. Slide the chart sideways to look back, or right to see 8:00." : `Tap each old high and low that price has not come back to. The shaded part is too new to count.${ok15 ? " Big ones show here. Switch to 15m for the small steps." : ""}`} ${D5.marks.length ? `${D5.marks.length} marked. Tap a mark to remove it.` : "If there are none, check with no marks."}</div>`;
       btns = `<div class="dbtns"><button class="primary" data-lvcheck="1">Check</button><button class="ghost" data-lvclear="1">Clear</button></div>`;
     }
-    const a = `<div class="pline"><span>Find the levels \xB7 chart ${at + 1} of ${P2.sess.length}</span><span class="row2">8:00 am, 1-hour candles</span></div>
-    <div class="card drill play"><div class="drillc lvc ${D5.res ? "" : "tap"}">${sessionSvg(c, { w, h: hh, lines, room: 2 })}</div>${note}${btns}</div>`;
+    const tfs = ok15 ? `<div class="ptf lvtf">${[["h1", "1H"], ["m15", "15m"]].map(([k, l]) => `<button data-lvview="${k}" class="${view === k ? "on" : ""}">${l}</button>`).join("")}</div>` : `<span class="row2">1-hour candles</span>`;
+    const a = `<div class="pline"><span>Chart ${at + 1} of ${P2.sess.length} \xB7 8:00 am</span>${tfs}</div>
+    <div class="card drill play"><div class="drillc lvc ${D5.res ? "" : "tap"} ${wide ? "wide" : ""}">${sessionSvg(c, { w, h: hh, lines, room: 2, shade: LV_NEW[view], shadeLabel: "too new", marks: arrows })}</div>${note}${btns}</div>`;
+    const pc = (x) => (x * 100).toFixed(0) + "%";
     const score = `<div class="card dscore"><div class="row1"><span class="coin">Your eye</span><span class="row2">${st.n} chart${st.n === 1 ? "" : "s"}</span></div>
-    <div class="dstats"><div><span>Levels found</span><b class="${st.n >= 10 ? st.pct >= 0.6 ? "good" : "bad" : ""}">${st.total ? (st.pct * 100).toFixed(0) + "%" : "\u2013"}</b><i>${st.found} of ${st.total}</i></div><div><span>False marks</span><b class="${st.n >= 10 ? st.perChart <= 1 ? "good" : "bad" : ""}">${st.n ? st.perChart.toFixed(1) : "\u2013"}</b><i>a chart</i></div><div><span>Simple rule</span><b>${(LV_BENCH.finds * 100).toFixed(0)}%</b><i>found, ${(LV_BENCH.right * 100).toFixed(0)}% right</i></div></div>
+    <div class="dstats"><div><span>On the 1H chart</span><b class="${st.n >= 10 ? st.pct >= LV_PASS ? "good" : "bad" : ""}">${st.total ? pc(st.pct) : "\u2013"}</b><i>${st.found} of ${st.total} found</i></div><div><span>15m turns</span><b>${st.t15 ? pc(st.pct15) : "\u2013"}</b><i>${st.f15} of ${st.t15}, extra</i></div><div><span>False marks</span><b class="${st.n >= 10 ? st.perChart <= 1 ? "good" : "bad" : ""}">${st.n ? st.perChart.toFixed(1) : "\u2013"}</b><i>a chart</i></div></div>
     <div class="hbar"><i style="width:${Math.min(100, st.n / 10 * 100).toFixed(0)}%"></i></div><div class="row2">${h(st.say)}</div></div>`;
-    const how = `<div class="row2" style="padding:6px 2px"><b>The simple rule</b><br>1. Start at the right edge, where price is now, and look left.<br>2. A high counts if nothing to its right has traded back up to it. A low counts if nothing since has traded back down to it.<br>3. It should be a turning point: the candles each side stop short of it.<br>4. It has to be about a day old. Skip the last 20 or so candles.<br>5. Far away ones do not matter today: more than 10 normal candles from price is left out.<br><br>Across all 594 sessions that rule is right 97 times in 100 and finds 7 of every 10 of the alert's levels. The rest are small 15-minute turns inside a staircase move, so beating 70% takes a careful scan.<br><br>The answers are the alert's own levels, from the same code that sends your texts. A mark within a third of a normal candle of a level counts.</div>`;
+    const how = `<div class="row2" style="padding:6px 2px"><b>What counts as a level</b><br>A turning point on the 15-minute, 1-hour or 4-hour chart that price has not traded back to for about a day. All three kinds are on the alert's list.<br><br><b>Why the 15-minute ones stay</b><br>About 4 setups in 10 come off a 4H turn, about 4 in 10 off a 15-minute turn that the bigger charts do not show, and the rest off a 1H turn. In tests each kind paid about the same. Using only the 1H and 4H ones cut the trades by a third and the total made by more.<br><br><b>The simple rule, on the 1H chart</b><br>1. Start at the left edge of the shaded part and look left. Anything inside the shaded part is under a day old and does not count yet.<br>2. A high counts if nothing to its right has traded back up to it. A low counts if nothing since has traded back down to it.<br>3. It should be a turning point: the candles each side stop short of it.<br>4. Far away ones do not matter today: more than 10 normal candles from price is left out.<br><br>Across all 594 sessions that rule is right ${pc(LV_BENCH.right)} of the time and finds ${pc(LV_BENCH.finds)} of the levels the 1H chart can show. That is the score to beat, and ${pc(LV_PASS)} passes.<br><br><b>The 15-minute turns</b><br>Small pullbacks inside a strong move that price never came back to. They do not show on 1H candles, so they are scored apart and do not count against you. Switch to 15m to find them: the same rule, on smaller steps. The alert texts you every level each morning either way.<br><br>The answers are the alert's own levels, from the same code that sends your texts. A mark within a third of a normal candle of a level counts.</div>`;
     return { a, b: `${score}${pathCard()}${fold("lv-how", "How to spot a level", how, true)}${st.n ? `<button class="ghost" data-lvreset="1">Reset my score</button>` : ""}` };
   }
   function studyDrills() {
@@ -7664,7 +7695,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     const P2 = S.pool || (S.pool = { sess: [], k: PLAY_PARTS - 1, loading: false, err: false });
     if (P2.loading || location.protocol === "file:" || P2.k < PLAY_PARTS / 2) return;
     P2.loading = true;
-    fetch(`play3-${P2.k}.json`, { cache: "force-cache" }).then((r) => r.ok ? r.json() : null).then((j) => {
+    fetch(`play3-${P2.k}.json?d=2`, { cache: "force-cache" }).then((r) => r.ok ? r.json() : null).then((j) => {
       P2.loading = false;
       if (j && Array.isArray(j.sessions) && j.sessions.length) {
         P2.sess = P2.sess.concat(j.sessions);
@@ -8052,7 +8083,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.57.0";
+  var APP_V = "0.58.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -8474,6 +8505,14 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
       store.set("playNow", now);
     })));
     {
+      const box = document.querySelector(".lvc.wide");
+      if (box) {
+        const zl = box.querySelector(".zonel"), zx = zl ? +zl.getAttribute("x1") : box.scrollWidth;
+        box.scrollLeft = S.lvScroll == null ? Math.max(0, zx - box.clientWidth * 0.72) : S.lvScroll;
+        box.addEventListener("scroll", () => {
+          S.lvScroll = box.scrollLeft;
+        }, { passive: true });
+      }
       const sv = document.querySelector(".lvc.tap svg");
       if (sv) sv.addEventListener("click", (ev) => {
         const D5 = S.lvd;
@@ -8484,16 +8523,23 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
         if (x > plotW) return;
         const P2 = S.pool, raw = P2 && P2.sess && P2.sess.find((q) => q.id === D5.id);
         if (!raw) return;
-        const c = drillChart(decodeSession(raw)), k = Math.max(0, Math.min(c.length - 1, Math.floor(x / step) + cut)), price = vmin + (bot - y) / (bot - top) * (vmax - vmin), m = snapMark(c, k, price, (vmax - vmin) / (bot - top) * step, 2);
+        const s = decodeSession(raw), view = has15(s) && D5.view === "m15" ? "m15" : "h1", c = drillChart(s, view), k = Math.max(0, Math.min(c.length - 1, Math.floor(x / step) + cut)), price = vmin + (bot - y) / (bot - top) * (vmax - vmin), m = snapMark(c, k, price, (vmax - vmin) / (bot - top) * step, view === "m15" ? 4 : 2);
         if (!m) return;
         const Y = (v) => bot - (v - vmin) / (vmax - vmin) * (bot - top);
         if (Math.abs(Y(m.L) - y) > 34) return;
-        const i = D5.marks.findIndex((q) => q.k === m.k && q.d === m.d);
+        m.v = view;
+        const i = D5.marks.findIndex((q) => q.d === m.d && Math.abs(q.L - m.L) < 0.5);
         if (i >= 0) D5.marks.splice(i, 1);
-        else if (D5.marks.length < 12) D5.marks.push(m);
+        else if (D5.marks.length < 16) D5.marks.push(m);
         render();
       });
     }
+    document.querySelectorAll("[data-lvview]").forEach((b2) => b2.addEventListener("click", () => {
+      if (!S.lvd || S.lvd.view === b2.dataset.lvview) return;
+      S.lvd.view = b2.dataset.lvview;
+      S.lvScroll = null;
+      render();
+    }));
     document.querySelectorAll("[data-dmode]").forEach((b2) => b2.addEventListener("click", () => {
       store.set("drillMode", b2.dataset.dmode);
       S.drillShown = null;
@@ -8541,9 +8587,11 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
       if (!raw || D5.res) return;
       dose("lv");
       const s = decodeSession(raw);
-      D5.res = judgeMarks(s, drillChart(s), D5.marks);
-      const st = store.get("lvStat", {});
-      store.set("lvStat", { n: (st.n || 0) + 1, found: (st.found || 0) + D5.res.found.length, total: (st.total || 0) + D5.res.key.length, wrong: (st.wrong || 0) + D5.res.wrong.length });
+      D5.res = judgeMarks(s, drillChart(s), D5.marks, has15(s) ? drillChart(s, "m15") : null);
+      D5.view = "h1";
+      S.lvScroll = null;
+      const st = store.get("lvStat2", {}), r = D5.res;
+      store.set("lvStat2", { n: (st.n || 0) + 1, found: (st.found || 0) + r.found.length, total: (st.total || 0) + r.found.length + r.missed.length, wrong: (st.wrong || 0) + r.wrong.length, f15: (st.f15 || 0) + r.found15.length, t15: (st.t15 || 0) + r.found15.length + r.missed15.length });
       render();
       playFocus();
     }));
@@ -8556,6 +8604,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     document.querySelectorAll("[data-lvnext]").forEach((b2) => b2.addEventListener("click", () => {
       store.set("lvAt", store.get("lvAt", 0) + 1);
       S.lvd = null;
+      S.lvScroll = null;
       render();
       playFocus();
     }));
@@ -8565,7 +8614,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
         b2.textContent = "Tap again to reset";
         return;
       }
-      store.del("lvStat");
+      store.del("lvStat2");
       render();
     }));
     document.querySelectorAll("[data-pcoach]").forEach((b2) => b2.addEventListener("click", () => {
