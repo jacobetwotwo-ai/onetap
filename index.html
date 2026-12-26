@@ -779,6 +779,13 @@ details.card.lbday>summary{flex-direction:row;align-items:center;justify-content
 .edticket{display:flex;flex-direction:column;gap:9px}.edside{display:grid;grid-template-columns:1fr 1fr;gap:8px}.edside button{margin:0;padding:11px;border-radius:12px;border:1px solid var(--line);background:none;color:var(--ink2);font:700 16px var(--body)}.edside button.on.long{background:var(--long);border-color:var(--long);color:#fff}.edside button.on.short{background:var(--short);border-color:var(--short);color:#fff}
 .edrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}.edrow label{display:flex;flex-direction:column;gap:4px;font:600 12px var(--body);color:var(--muted);min-width:0}.edrow input{width:100%;box-sizing:border-box;font:700 19px var(--display);padding:10px 11px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font-variant-numeric:tabular-nums}
 .edticket>button.primary{margin:0}.pco:not(button){border:0;color:var(--muted);font:600 12.5px var(--body)}
+/* v0.60: the page itself never scrolls. #app is the scrolling area and the dock sits in a box of its own outside it.
+   On iPhone a dock fixed to a scrolling page can drift up mid-screen during a scroll; with nothing scrolling behind it, it has nowhere to go. */
+html,body{height:100%;overflow:hidden}
+body{position:relative;height:100dvh}
+#app{position:absolute;top:0;bottom:0;left:0;right:0;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
+#dock{position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;z-index:5}
+#dock .tabbar{position:absolute;pointer-events:auto}
 
 </style>
 </head>
@@ -6778,15 +6785,29 @@ ${link}` : ""}`;
     const net = S.cfg.net === "testnet" ? `<span class="pill test${off}"><span class="dot"></span>Testnet</span>` : `<span class="pill${off}"><span class="dot"></span>Mainnet</span>`;
     const dry = S.cfg.dry ? `<span class="pill dry">Dry run</span>` : "";
     const re = S.err ? readError() : null;
-    $("app").innerHTML = `
+    const app = $("app"), keepY = app.scrollTop;
+    app.innerHTML = `
     <header class="top"><div><div class="brand">One tap</div><div class="sub"><span class="chip">${h(LEVELS[lvlOf(G2.xp)][0])}${G2.streak ? " \xB7 " + G2.streak + "-day" : ""}</span>${S.cfg.net === "testnet" || S.err ? net : ""}${dry}<span class="ver">v${APP_V}</span></div></div>
       <button class="icon-btn" id="refresh" aria-label="Refresh">${ICONS.refresh}</button></header>
     <main class="${animate ? "in" : ""}">${prob && r !== "setup" ? `<div class="note warn"><div>${h(prob)}</div></div>` : ""}${re ? `<div class="note bad"><div><b>${h(re[0])}</b>${h(re[1])}</div></div>` : ""}
-    ${cols({ status: vStatus, scan: vScan, ticket: vTicket, confirm: vConfirm, manage: vManage, setup: vSetup, log: vLog }[r]())}</main>
-    <nav class="tabbar">${["status", "ticket", "manage", "log", "setup"].map((n) => {
+    ${cols({ status: vStatus, scan: vScan, ticket: vTicket, confirm: vConfirm, manage: vManage, setup: vSetup, log: vLog }[r]())}</main>`;
+    let dock = $("dock");
+    if (!dock) {
+      dock = document.createElement("div");
+      dock.id = "dock";
+      document.body.appendChild(dock);
+    }
+    const dockHtml = `<nav class="tabbar">${["status", "ticket", "manage", "log", "setup"].map((n) => {
       const k = n === "manage" && S.snap ? S.snap.positions.length : 0;
       return `<button data-go="${n}" class="${TAB_OF[r] === n ? "on" : ""}" aria-label="${LABEL[n]}${k ? ", " + k + " open" : ""}"><i class="tic">${ICONS[n]}${k ? `<b class="bdg">${k}</b>` : ""}</i><span>${LABEL[n]}</span></button>`;
     }).join("")}</nav>`;
+    if (S.dockHtml !== dockHtml) {
+      dock.innerHTML = dockHtml;
+      S.dockHtml = dockHtml;
+      S.dockBound = false;
+    }
+    if (animate) app.scrollTop = 0;
+    else if (app.scrollTop !== keepY) app.scrollTop = keepY;
     for (const [id, v] of Object.entries(keep)) {
       const el = $(id);
       if (el && !el.dataset.fresh) {
@@ -8272,11 +8293,12 @@ ${link}` : ""}`;
     const r = tb.getBoundingClientRect();
     return r.width > window.innerWidth * 0.6 ? Math.round(window.innerHeight - r.top) : 0;
   }
+  var scroller = () => $("app") || document.scrollingElement || document.documentElement;
   function playFocus() {
     const c = document.querySelector(".card.play");
     if (!c) return;
-    const r = c.getBoundingClientRect();
-    if (r.top < 0 || r.bottom > window.innerHeight - bottomNav()) window.scrollTo(0, Math.max(0, window.scrollY + r.top - 34));
+    const r = c.getBoundingClientRect(), sc = scroller();
+    if (r.top < 0 || r.bottom > window.innerHeight - bottomNav()) sc.scrollTop = Math.max(0, sc.scrollTop + r.top - 34);
   }
   var COST_TXT = "1.7 points of cost come off every trade.";
   function lessonHtml(s, entry) {
@@ -8491,7 +8513,7 @@ ${link}` : ""}`;
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.59.0";
+  var APP_V = "0.60.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -8868,11 +8890,26 @@ ${link}` : ""}`;
     await refresh();
   }
   function bind() {
-    document.querySelectorAll("[data-go]").forEach((b2) => b2.addEventListener("click", () => {
-      S.result = null;
-      if (b2.dataset.go === "status") refresh();
-      go(b2.dataset.go);
-    }));
+    {
+      const goTo = (b2) => b2.addEventListener("click", () => {
+        S.result = null;
+        if (b2.dataset.go === "status") refresh();
+        go(b2.dataset.go);
+      });
+      document.querySelectorAll("#app [data-go]").forEach(goTo);
+      if (!S.dockBound) {
+        document.querySelectorAll("#dock [data-go]").forEach(goTo);
+        S.dockBound = true;
+      }
+    }
+    if (!S.vvBound) {
+      S.vvBound = true;
+      const settle = () => {
+        if (!typing() && (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop)) window.scrollTo(0, 0);
+      };
+      if (window.visualViewport) window.visualViewport.addEventListener("resize", () => setTimeout(settle, 80));
+      document.addEventListener("focusout", () => setTimeout(settle, 150));
+    }
     {
       const dc = document.querySelector(".drillc");
       if (dc && dc.clientWidth > 120 && Math.abs(dc.clientWidth - (S.drillW || 0)) > 2) {
@@ -9171,7 +9208,7 @@ ${link}` : ""}`;
     document.querySelectorAll("[data-drillnext]").forEach((b2) => b2.addEventListener("click", () => {
       S.drillShown = null;
       render();
-      window.scrollTo(0, 0);
+      scroller().scrollTop = 0;
     }));
     document.querySelectorAll("[data-drillreset]").forEach((b2) => b2.addEventListener("click", () => {
       if (b2.dataset.sure) {
