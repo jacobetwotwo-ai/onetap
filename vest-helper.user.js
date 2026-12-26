@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Vest one-tap helper (NASDAQ alerts)
 // @namespace    https://jacobetwotwo-ai.github.io/onetap/
-// @version      1.1.0
+// @version      1.1.1
 // @description  Fills Vest's order ticket from your own NASDAQ alert link and shows which button to press. It never presses Buy or Sell.
 // @match        https://next.vestmarkets.com/*
 // @run-at       document-start
@@ -30,6 +30,15 @@
     return a >= -1 && a <= VEST.fresh;
   };
   var money = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function stopLoss(lines, d) {
+    for (const x of lines) {
+      const m = /([+-])\$([\d,]+(?:\.\d+)?)/.exec(x.text || "");
+      if (!m) continue;
+      const w = /\b(long|short)\b/i.exec(x.text) || /-(long|short)$/.exec(x.id || ""), sd = w ? w[1].toLowerCase() === "long" ? 1 : -1 : d;
+      if (sd === d === (m[1] === "-")) return parseFloat(m[2].replace(/,/g, ""));
+    }
+    return NaN;
+  }
 
   // helper/vest-helper.src.js
   var KEY = "vh-ticket";
@@ -109,12 +118,12 @@
     await sleep(500);
     document.activeElement && document.activeElement.blur();
     await sleep(300);
-    const est = document.querySelector('[data-testid^="tpsl-est-sl"]'), lost = est ? parseFloat((/-\$([\d,.]+)/.exec(est.innerText) || [])[1]?.replace(/,/g, "")) : NaN;
+    const lost = stopLoss([...document.querySelectorAll('[data-testid^="tpsl-est-sl"]')].map((e) => ({ id: e.dataset.testid, text: e.innerText })), T.d);
     return [
       ["Market order on " + VEST.market, state("ordertype-tab-market") === "active" && location.pathname.endsWith("/" + VEST.market)],
       [`Size ${T.u} ${VEST.market}`, same(val("size-input"), T.u) && q("size-unit-select").innerText.includes(VEST.market)],
       [`Stop loss ${money(T.sl)}`, same(val("tpsl-input-sl"), T.sl)],
-      [`Final target ${money(T.tp)}`, same(val("tpsl-input-tp"), T.tp)],
+      [`${T.h > 0 ? "Final target" : "Take profit"} ${money(T.tp)}`, same(val("tpsl-input-tp"), T.tp)],
       [isNaN(lost) ? "Vest shows no loss figure for the stop" : `Vest says the stop loses $${money(lost)} (alert: about $${T.r})`, !isNaN(lost) && Math.abs(lost - T.r) <= 0.35 * T.r]
     ];
   }
@@ -203,7 +212,7 @@ body[data-vh="L"] [data-testid="submit-long"],body[data-vh="S"] [data-testid="su
   var save = (T, step) => sessionStorage.setItem(KEY, JSON.stringify({ T, step }));
   var loggedOut = () => [...document.querySelectorAll("button")].some((x) => x.innerText.trim() === "Log In");
   async function stepOne(T) {
-    const head = `${T.test ? "TEST: " : ""}NASDAQ ${side(T.d)}, step 1 of 2`;
+    const head = `${T.test ? "TEST: " : ""}NASDAQ ${side(T.d)}${T.h > 0 ? ", step 1 of 2" : ""}`;
     if (!location.pathname.endsWith("/" + VEST.market)) return panel("bad", head, [], "This isn't the NASDAQ page. Click the link in Telegram again.", [["Close", close]]);
     if (!T.test && localStorage.getItem("vh-done-" + T.t)) return stepOneDone(T);
     if (!T.test && !isFresh(T, Date.now())) {
@@ -231,6 +240,10 @@ body[data-vh="L"] [data-testid="submit-long"],body[data-vh="S"] [data-testid="su
     }, true], ["Close", close]] : [["Close", close]], T.h > 0 ? "The stop and the final target go in with this order." : "The stop and the take profit go in with this order. Nothing else to place.");
   }
   function stepOneDone(T) {
+    if (!(T.h > 0)) {
+      guard("X");
+      return panel("", `NASDAQ ${side(T.d)}`, [], "You already marked this order as placed. Check Positions shows your trade. Nothing else to place.", [["Close", close]]);
+    }
     localStorage.setItem("vh-done-" + T.t, "1");
     save(T, 2);
     guard("X");

@@ -5774,9 +5774,9 @@ body{position:relative;height:100dvh}
         status: "Alerts from Dec 28",
         kb: true,
         doc: "nasdaq-fade-optimization-2026-12-24",
-        recent: { n: 166, avg: 0.2 },
-        long: { avg: 0.13, big: true },
-        note: "Half off at 2R, stop to entry. 41% won, about 1.5 trades a week."
+        recent: { n: 401, avg: 0.3 },
+        long: { avg: 0.19, big: true },
+        note: "Stop to entry at 2R, all of it at 8R. About 23% win, about 1.2 trades a week. Recent is May 2020 to Dec 2026, entered exactly on time; a minute later costs a good part of it."
       },
       {
         id: "copies",
@@ -6204,7 +6204,7 @@ body{position:relative;height:100dvh}
     if (u.k === "rules") return `By the rules: the ${lv} was run and a 15-minute candle closed back ${side2} it at ${clock2(u.m)}. This is the tested setup. It wins about 4 times in 10 and still pays.`;
     if (u.k === "stop") return `Right setup, but your stop sat inside the wick. The tested stop goes just past the wick at ${n03(u.w)}.`;
     if (u.k === "skip") return `A candle closed back at ${clock2(u.m)}, but ${u.tk === 3 ? "price had already run back past the stop" : `the stop was too ${u.tk === 1 ? "tight" : "wide"}`} two minutes later. The alert cancels these.`;
-    if (u.k === "late") return `The setup closed back at ${clock2(u.m)}. You got in ${u.late} minutes later. On these days the setup made +0.29R taken at once, +0.19R five minutes late and about zero ten minutes late.`;
+    if (u.k === "late") return `The setup closed back at ${clock2(u.m)}. You got in ${u.late} minutes later. On these days the setup made +0.31R at the alert's price, +0.19R a minute later and about zero five minutes late.`;
     if (u.k === "opp") return `A setup closed back at ${clock2(u.m)} for a ${entry.d < 0 ? "long" : "short"}. You took the other side, which lost 0.13R a trade on these days.`;
     if (u.k === "early") return `The ${lv} had been run, but no 15-minute candle had closed back ${side2} it yet. The close back is the trigger, so this was early.`;
     if (u.k === "noon") return "You got in after noon. The setup was only tested from 8:00 to 12:00.";
@@ -6664,7 +6664,7 @@ ${link}` : ""}`;
   function entryVerdict(g) {
     if (g.late) return { head: "Too late", text: `${clockText(g.secs)}. The text says get in within 3 minutes or skip it. Past that the tested edge is mostly gone.` };
     if (g.errs.length) return { head: g.errs.length === 1 ? "One mistake" : `${g.errs.length} mistakes`, text: `${clockText(g.secs)}. Speed only counts when the ticket is right.` };
-    return g.fast ? { head: "Clean and fast", text: `${clockText(g.secs)}. That is on time. Entered on time the trade made +0.29R in tests, five minutes late +0.19R, ten minutes late +0.04R.` } : { head: "Clean", text: `${clockText(g.secs)}. Right, and inside the 3 minutes. Under 1:30 is the goal: every minute after the text costs a little.` };
+    return g.fast ? { head: "Clean and fast", text: `${clockText(g.secs)}. That is on time. In tests the trade made +0.31R at the alert's price, +0.19R a minute later and about zero five minutes late.` } : { head: "Clean", text: `${clockText(g.secs)}. Right, and inside the 3 minutes. Under 1:30 is the goal: every minute after the text costs a little.` };
   }
   function addRun(stat, g) {
     const s = { n: 0, clean: 0, streak: 0, best: 0, times: [], side: 0, size: 0, stop: 0, late: 0, limN: 0, limOk: 0, ...stat || {} };
@@ -6741,7 +6741,7 @@ ${link}` : ""}`;
     // characters of payload, so the text stays well inside Telegram's limit
     gap: { min: 1, stop: 1.5, open: 570, end: 720, far: 0.1, tries: 30 },
     // the tested gap rule: 1+ normal candle from yesterday's 4 pm close, stop 1.5 candles, out at that close, the stop or noon
-    tested: { fade: 0.19, gap: 0.1, sd: 1.69 },
+    tested: { fade: 0.19, gap: 0.1, sd: 2.49 },
     // R a trade in the tests, and how much one fade trade swings
     url: "https://jacobetwotwo-ai.github.io/onetap/"
   };
@@ -6820,7 +6820,7 @@ ${link}` : ""}`;
     const n = rows.length, paper = sum2(rows.map((r) => r.paper)), band = 2 * T.sd * Math.sqrt(Math.max(1, n)), exp = n * T.fade;
     const you = sum2(logged.map((r) => r.res.r)), paperLogged = sum2(logged.map((r) => r.paper)), late = sum2(took.map((r) => Math.max(0, r.res.slipR))), missR = sum2(missed.map((r) => r.paper)), skipR = sum2(skipped.map((r) => r.paper));
     const verdict2 = n < 5 ? "early" : paper < exp - band ? "below" : paper > exp + band ? "above" : "normal";
-    const say = !n ? "No alert trade yet. About one a week is normal." : verdict2 === "early" ? `${n} trade${n === 1 ? "" : "s"} so far. Too few to judge: one trade swings about 1.7R either way.` : verdict2 === "below" ? `Below what luck explains for ${n} trades. Worth a pause and a re-test before more money.` : verdict2 === "above" ? `Running hot: better than the tests over ${n} trades. Don't raise size on that alone.` : `Inside the normal range for ${n} trades (the tests say about ${rText(exp)}, give or take ${band.toFixed(1)}R).`;
+    const say = !n ? "No alert trade yet. About one a week is normal." : verdict2 === "early" ? `${n} trade${n === 1 ? "" : "s"} so far. Too few to judge: one trade swings about 2.5R either way.` : verdict2 === "below" ? `Below what luck explains for ${n} trades. Worth a pause and a re-test before more money.` : verdict2 === "above" ? `Running hot: better than the tests over ${n} trades. Don't raise size on that alone.` : `Inside the normal range for ${n} trades (the tests say about ${rText(exp)}, give or take ${band.toFixed(1)}R).`;
     const r22 = (v) => `${v >= 0 ? "+" : "-"}${Math.abs(v).toFixed(2)}R`;
     const gapR = sum2(gaps.map((x) => x.g.r)), gn = gaps.length, gapSay = !gn ? "No gap trade yet. About three a week is normal." : gn < 100 ? `${gn} paper trade${gn === 1 ? "" : "s"}, ${r22(gapR / gn)} each. It needs 100 at +0.15R or better before any money.` : gapR / gn >= 0.15 ? `Over ${gn} paper trades it made ${r22(gapR / gn)} each. That clears the bar: worth a real test plan.` : `Over ${gn} paper trades it made ${r22(gapR / gn)} each. Under the +0.15R bar: stays on paper.`;
     return { rows, gaps, n, paper, exp, band, verdict: verdict2, say, logged: logged.length, unlogged: rows.filter((r) => !r.res), you, paperLogged, late, missN: missed.length, missR, skipN: skipped.length, skipR, tookN: took.length, gapN: gn, gapR, gapSay, mornings: days.length };
@@ -6830,9 +6830,9 @@ ${link}` : ""}`;
     if (!res) return { head: "Not logged yet", points: [...pts2, "Say what you did so this morning counts."] };
     if (mine.act === "took") {
       const slip = res.slipR * R;
-      if (slip > 0.1 * R) return { head: "In, but late", points: [...pts2, `Your fill was ${Math.round(slip)} points worse than the alert price. That cost ${res.slipR.toFixed(2)}R, about ${usd2(res.slipR)}. You made ${rText(res.r)}.`, "The price moves fast in the minutes after the text. In tests the same trade made +0.29R entered on time, +0.19R five minutes late and +0.04R ten minutes late."] };
+      if (slip > 0.1 * R) return { head: "In, but late", points: [...pts2, `Your fill was ${Math.round(slip)} points worse than the alert price. That cost ${res.slipR.toFixed(2)}R, about ${usd2(res.slipR)}. You made ${rText(res.r)}.`, "The price moves fast in the minutes after the text. In tests the same trade made +0.31R at the alert's price, +0.19R a minute later and about zero five minutes late."] };
       if (slip < -0.1 * R) return { head: "Better fill than the alert", points: [...pts2, `You got in ${Math.round(-slip)} points better and made ${rText(res.r)}. Good, but don't wait for a better price: the alert's price is the tested one.`] };
-      return { head: paper > 0 ? "On time, and it paid" : "On time. A normal loss", points: [...pts2, `You got the alert's price and made ${rText(res.r)}. ${paper > 0 ? "That is the whole job." : "About 6 in 10 lose. Taking every one is what makes the average."}`] };
+      return { head: paper > 0 ? "On time, and it paid" : "On time. A normal loss", points: [...pts2, `You got the alert's price and made ${rText(res.r)}. ${paper > 0 ? "That is the whole job." : "About 3 in 4 lose or scratch. Taking every one is what makes the average."}`] };
     }
     if (mine.act === "missed") return { head: paper > 0 ? "Missed a winner" : "Missed it", points: [...pts2, paper > 0 ? `Missing it cost ${rText(paper).slice(1)}, about ${usd2(paper)}.` : `It lost, so missing it saved ${usd2(paper)} this time. Missing is still not a skill: the winners get missed the same way.`, "What would have had you ready? Phone on loud for the GET READY text, Vest open before 8:00."] };
     if (mine.act === "skipped") return { head: paper > 0 ? "Skipped a winner" : "Skipped a loser", points: [...pts2, paper > 0 ? `Skipping cost ${rText(paper).slice(1)}, about ${usd2(paper)}.` : `Skipping saved ${usd2(paper)} this time.`, "Nothing visible beforehand told winners from losers over 837 older setups. The edge is in taking every one."] };
@@ -8164,7 +8164,7 @@ ${link}` : ""}`;
   function liveView() {
     const days = store.get("liveDays", []), mine = store.get("liveMine", {}), st = liveStats(days, mine), usd2 = (r) => `${r < 0 ? "-" : ""}$${Math.abs(Math.round(r * 50))}`;
     const note = S.liveNote && Date.now() - S.liveNote.at < 45e3 ? `<div class="card thin lbnote">${h(S.liveNote.text)}</div>` : "";
-    const how = `<div class="row2" style="padding:6px 2px">Your server keeps one row for every NASDAQ morning: what the alert's trade made on paper, as texted, entered on time. Nothing is placed. On a day with a trade it sends one quiet Telegram text with a link. Tap the link and that morning lands here, with the mornings before it.<br><br><b>Log what you did</b> on each alert: took it (with your fill price), missed it, skipped it, or did it your own way. A fill worse than the alert's price comes straight off your result, so the board shows what being late or missing a text costs in dollars.<br><br><b>The range</b> says whether the live results are inside what luck explains for that many trades. The tests made about +0.19R a trade and one trade swings about 1.7R, so the first ten trades prove little either way.<br><br><b>Opening gap test.</b> When the 9:30 open is one normal candle or more from yesterday's 4:00 pm close, the server pretends to trade back toward that close: stop 1.5 candles, out at the close, the stop or noon. It made about +0.10R in tests and only works entered in the first minute, so only a bot could trade it. It stays on paper until it shows +0.15R over 100 trades.</div>`;
+    const how = `<div class="row2" style="padding:6px 2px">Your server keeps one row for every NASDAQ morning: what the alert's trade made on paper, as texted, entered on time. Nothing is placed. On a day with a trade it sends one quiet Telegram text with a link. Tap the link and that morning lands here, with the mornings before it.<br><br><b>Log what you did</b> on each alert: took it (with your fill price), missed it, skipped it, or did it your own way. A fill worse than the alert's price comes straight off your result, so the board shows what being late or missing a text costs in dollars.<br><br><b>The range</b> says whether the live results are inside what luck explains for that many trades. The tests made about +0.19R a trade and one trade swings about 2.5R, so the first ten trades prove little either way.<br><br><b>Opening gap test.</b> When the 9:30 open is one normal candle or more from yesterday's 4:00 pm close, the server pretends to trade back toward that close: stop 1.5 candles, out at the close, the stop or noon. It made about +0.10R in tests and only works entered in the first minute, so only a bot could trade it. It stays on paper until it shows +0.15R over 100 trades.</div>`;
     if (!days.length) return { a: `${note}<div class="card"><div class="row1"><span class="coin">NASDAQ alerts, live</span></div><div class="row2">Nothing here yet. After a NASDAQ morning with a trade, your Telegram gets a quiet scorecard text. Tap its link and the morning lands here. The first session is Monday.</div></div>`, b: fold("live-how", "How this works", how, true) };
     for (const r of st.rows.slice(-4)) loadLiveChart(r.day);
     const top = `<div class="card dscore"><div class="row1"><span class="coin">NASDAQ alerts, live</span><span class="row2">${st.mornings} morning${st.mornings === 1 ? "" : "s"}</span></div>
@@ -8420,7 +8420,7 @@ ${link}` : ""}`;
     const score = `<div class="card dscore"><div class="row1"><span class="coin">Your entries</span><span class="row2">${st.n} run${st.n === 1 ? "" : "s"}</span></div>
     <div class="dstats"><div><span>Clean</span><b class="${st.n >= 5 ? st.pct >= 0.9 ? "good" : "bad" : ""}">${st.n ? pc(st.pct) : "\u2013"}</b><small>${st.clean} of ${st.n}</small></div><div><span>Usual time</span><b class="${st.median ? st.median <= ED.fast ? "good" : "" : "dim"}">${st.median ? clockText(st.median) : "\u2013"}</b><small>goal 1:30</small></div><div><span>In a row</span><b class="${st.ready ? "good" : ""}">${st.streak}</b><small>best ${st.best} \xB7 goal ${ED.need}</small></div></div>
     <div class="hbar"><i style="width:${Math.min(100, Math.max(st.streak, st.ready ? ED.need : 0) / ED.need * 100).toFixed(0)}%"></i></div><div class="row2">${h(st.say)}</div></div>`;
-    const how = `<div class="row2" style="padding:6px 2px">A real past ENTER NOW text shows up the way Telegram sends it, and a clock starts. Type the ticket the way you would on Vest: side, size, stop, then place it. After that, the take profit.<br><br><b>Why practise this:</b> the alert is only worth its test result if you are in on time. On the same sessions the trade made +0.29R entered on time, +0.19R five minutes late and +0.04R ten minutes late. The text itself says get in within 3 minutes or skip it.<br><br><b>Clean</b> means the right side, the size to the hundredth and the stop to the tick, inside 3 minutes. <b>The goal</b> is ten clean entries in a row, each under 1:30.<br><br>Practice only. Nothing here goes to Vest.</div>`;
+    const how = `<div class="row2" style="padding:6px 2px">A real past ENTER NOW text shows up the way Telegram sends it, and a clock starts. Type the ticket the way you would on Vest: side, size, stop, then place it. After that, the take profit.<br><br><b>Why practise this:</b> the alert is only worth its test result if you are in on time. On the same sessions the trade made +0.31R at the alert's price, +0.19R a minute later and about zero five minutes late. The text itself says get in within 3 minutes or skip it.<br><br><b>Clean</b> means the right side, the size to the hundredth and the stop to the tick, inside 3 minutes. <b>The goal</b> is ten clean entries in a row, each under 1:30.<br><br>Practice only. Nothing here goes to Vest.</div>`;
     const tail = `${score}${fold("ed-how", "How this works", how, !st.n)}${st.n ? `<button class="ghost" data-edreset="1">Reset my entry score</button>` : ""}`;
     if (!E) return { a: `<div class="card drill play"><div class="row1"><span class="coin">2-minute entry</span><span class="row2">practice</span></div><div class="row2">A real past alert, on a running clock. Have your thumbs ready: the clock starts as soon as the text shows.</div><button class="primary" data-edgo="1">Send me an alert</button></div>`, b: tail };
     const d = S.drills.find((x) => x.id === E.id);
@@ -8918,7 +8918,7 @@ ${link}` : ""}`;
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.63.0";
+  var APP_V = "0.63.1";
   var OV = {};
   function hashStr(x) {
     let v = 0;
