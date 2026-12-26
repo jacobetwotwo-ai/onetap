@@ -758,6 +758,9 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
 .pgrade{display:flex;align-items:center;justify-content:space-between;gap:10px}.pgrade>span{font:700 10.5px var(--body);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
 .pgrade>div{display:grid;grid-template-columns:repeat(3,44px);gap:5px}.pgrade button{margin:0;padding:6px 0;border-radius:10px;border:1px solid var(--line);background:none;color:var(--ink2);font:700 14px var(--display)}.pgrade button.on{border-color:var(--accent);color:var(--accent);background:rgba(212,175,55,.08)}
 .pdose{margin-top:2px;padding-top:8px;border-top:1px solid var(--line)}.pdose b{color:var(--ink)}
+/* v0.57: +5, +15 and the rest always in one row */
+.dbtns.four{grid-template-columns:1fr 1.05fr 1.3fr 1.1fr;gap:6px}.card.play .dbtns.four button{font-size:14px;padding:11px 0;white-space:nowrap}.card.play .dbtns.four button.sure{border-color:var(--warn);color:var(--warn)}
+.dbtns.three.even{grid-template-columns:1fr 1fr 1fr}.card.play .dbtns.three.even button{font-size:15px;padding:12px 2px}
 
 </style>
 </head>
@@ -5619,16 +5622,6 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     if (dk.kind === "new") return `No trade day. The ${nm} was run at ${clockM(START_MIN + dk.z.run * 5)}, before it was a full session old, so it did not count. Nothing else was reached.`;
     return dk.z ? `No trade day. No level was reached before noon. The closest was the ${nm}, ${n0(dk.gap)} points away (${(dk.gap / a).toFixed(1)} normal candles).` : "No trade day. No level was within reach this morning.";
   }
-  function setupHints(s, g, stopPts) {
-    const a = s.a > 0 ? s.a : 40, i = Math.round((g.m - START_MIN) / 5), all = s.ctx.concat(s.bars), at = s.ctx.length + i;
-    let sweep = 0;
-    for (let k = Math.max(0, at - 24); k < at; k++) sweep = Math.max(sweep, g.d < 0 ? all[k].h - g.L : g.L - all[k].l);
-    const from = all[Math.max(0, at - 12)].o, move = (all[Math.max(0, at - 1)].c - from) * -g.d / a, R = stopPts != null ? stopPts : g.e2 != null ? (g.e2 - (g.w - g.d * PAD * a)) * g.d : wickStop(s, i, g.d);
-    const h2 = { open: g.m >= 570, clean: sweep < 0.6 * a, moved: move >= 0.5, tight: R < a };
-    return { ...h2, n: (h2.open ? 1 : 0) + (h2.clean ? 1 : 0) + (h2.moved ? 1 : 0) + (h2.tight ? 1 : 0), sweep: sweep / a, move, stop: R / a };
-  }
-  var HINT_BASE = { hi: { avg: 0.44, n: 94 }, lo: { avg: -0.17, n: 43 }, all: { avg: 0.65, n: 56 } };
-  var HINT_NAMES = { open: ["after the 9:30 open", "before the 9:30 open"], clean: ["a clean run past the level", "a deep run past the level"], moved: ["price travelled into the level", "price drifted into the level"], tight: ["a stop under one normal candle", "a stop wider than a normal candle"] };
   function rulesResult(s) {
     for (const g of s.sigs || []) {
       const i = Math.round((g.m - START_MIN) / 5), e = enterTrade(s, i, g.d, "wick", 0, true);
@@ -5850,8 +5843,8 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     const first = (s.ft || [])[0] || null, al = first ? { d: first.d, m: first.m, sm: first.sm } : null, go2 = (s.sigs || []).filter((g) => g.k === 0)[0] || null;
     const sg = go2 ? { m: go2.m, d: go2.d, L: go2.L, tf: go2.tf } : null;
     const dk = dayKind(s).kind;
-    const rr = rulesResult(s), rr0 = r2(rr.r), hs = rr.g ? setupHints(s, rr.g, rr.t.R) : null, hint = hs ? { n: hs.n, open: hs.open ? 1 : 0, clean: hs.clean ? 1 : 0, moved: hs.moved ? 1 : 0, tight: hs.tight ? 1 : 0 } : null;
-    if (!t0) return { v: 3, none: 1, f: s.f, al, sg, dk, rr0, hint };
+    const rr0 = r2(rulesResult(s).r);
+    if (!t0) return { v: 3, none: 1, f: s.f, al, sg, dk, rr0 };
     const t = freshTrade(t0), bars = s.bars, a = s.a > 0 ? s.a : 40, d = t.d, e = t.e;
     let mfe = 0, peak = t.i;
     for (let k = t.i; k < bars.length; k++) {
@@ -5894,8 +5887,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
       al,
       sg,
       dk,
-      rr0,
-      hint
+      rr0
     };
   }
   var alertLine = (s, x) => {
@@ -5905,12 +5897,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     return `The alert went ${al.d > 0 ? "long" : "short"} at ${clock(al.m)}${g ? ` after the ${lvName(g)} at ${n02(g.L)} was run` : ""} and ${did(s.f)}.`;
   };
   var lvName = (z) => `${z.tf >= 240 ? "4H" : z.tf >= 60 ? "1H" : "15m"} ${z.d > 0 ? "low" : "high"}`;
-  function hintLine(x) {
-    const hn = x && x.hint;
-    if (!hn) return "";
-    const yes = Object.keys(HINT_NAMES).filter((k) => hn[k]).map((k) => HINT_NAMES[k][0]), no = Object.keys(HINT_NAMES).filter((k) => !hn[k]).map((k) => HINT_NAMES[k][1]), b2 = hn.n >= 3 ? HINT_BASE.hi : HINT_BASE.lo;
-    return `Read on the setup: ${hn.n} of 4 hints${no.length ? ` (against it: ${no.join(", ")})` : " (all in its favour)"}. Setups with ${hn.n >= 3 ? "3 or 4" : "2 or fewer"} made ${b2.avg >= 0 ? "+" : ""}${b2.avg.toFixed(2)}R a trade over ${b2.n}. A hint from a small sample, not a rule.`;
-  }
+  var NO_FILTER = "Nothing visible beforehand told winners from losers over 837 older setups.";
   function ruleLine(x, entry) {
     const u = x.ru;
     if (!u) return "";
@@ -5929,12 +5916,10 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     if (entry.end === "none") {
       const dk = dayKind(s), why = dayKindText(s, dk);
       if (dk.kind === "go") {
-        if (s.f === void 0) return { head: "A setup was there", points: [why, `By the rules it ${did(x.rr0 ?? 0)}.`, hintLine(x)].filter(Boolean) };
-        const hl = hintLine(x);
-        if (s.f > 0) return { head: "A day worth trading", points: [why, alertLine(s, x), hl || "Switch to the 15m view and find that candle. The gold arrow marks where the alert got in."].filter(Boolean) };
+        if (s.f === void 0) return { head: "A setup was there", points: [why, `By the rules it ${did(x.rr0 ?? 0)}.`, `${NO_FILTER} Take every setup.`] };
+        if (s.f > 0) return { head: "A day worth trading", points: [why, alertLine(s, x), "Switch to the 15m view and find that candle. The gold arrow marks where the alert got in."].filter(Boolean) };
         if (s.f == null) return { head: "A setup was there", points: [why, "The alert was not in it this day, so nothing was lost."] };
-        if (x.hint && x.hint.n <= 2) return { head: "A fair skip", points: [why, `${alertLine(s, x)} Sitting out beat it.`, hl] };
-        return { head: "Lucky skip", points: [why, `${alertLine(s, x)} Sitting out beat it, but the setup was there. Skipping only counts as skill if you also catch the winners.`, hl].filter(Boolean) };
+        return { head: "Lucky skip", points: [why, `${alertLine(s, x)} Sitting out beat it, but the setup was there.`, `${NO_FILTER} A skip that works is luck. Take every setup.`] };
       }
       return { head: "Right call: no trade day", points: [why, dk.kind === "none" ? dk.gap != null && dk.gap <= 3 * (s.a > 0 ? s.a : 40) ? "It came close and never got there. No touch, no trade." : "Check the morning read at 8:00 next time: when no level is close, this is the usual result." : dk.kind === "cancel" ? "These are the hard ones. The close back looked right, and the alert's two-minute check still said no." : "Waiting for the close back is the whole job on a day like this."] };
     }
@@ -5986,10 +5971,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     if (x.side === "same" && s.f != null && !(x.ru && x.ru.ok)) pts3.push(`Same side as the alert. ${alertLine(s, x)}`);
     else if (x.side === "opp" && s.f != null && !(x.ru && x.ru.k === "opp")) pts3.push(`You took the other side from the alert. ${alertLine(s, x)}`);
     else if (x.ru && x.ru.ok && s.f != null) pts3.push(alertLine(s, x));
-    if (x.ru && (x.ru.ok || x.ru.k === "stop" || x.ru.k === "late")) {
-      const hl = hintLine(x);
-      if (hl) pts3.push(hl);
-    } else if (x.rr0 != null && Math.abs(x.rr0) > 0.05 && !(x.ru && x.ru.ok)) pts3.push(`The plain rules ${did(x.rr0)} on this session.`);
+    if (x.rr0 != null && Math.abs(x.rr0) > 0.05 && !(x.ru && x.ru.ok)) pts3.push(`The plain rules ${did(x.rr0)} on this session.`);
     return { head, points: pts3.slice(0, 4) };
   }
   function patterns(entries) {
@@ -6063,18 +6045,11 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
         add(`${bad === "against" ? "Against" : "With"} the daily trend you average ${rT(Math.min(a, b2))} over ${n} trades, ${bad === "against" ? "with" : "against"} it ${rT(Math.max(a, b2))}. Check the Daily view before you pick a side.`, -Math.min(a, b2) * n, n);
       }
     }
-    const passed = all.filter((e) => e.x.dk === "go" && e.x.hint && !(e.x.ru && e.x.ru.ok)), takenR = all.filter((e) => e.x.ru && e.x.ru.ok && e.x.hint);
+    const passed = all.filter((e) => e.x.dk === "go" && e.x.rr0 != null && !(e.x.ru && e.x.ru.ok));
     if (passed.length >= PATTERN_MIN) {
-      const miss = sum(passed.map((e) => e.x.rr0 || 0)), strong = passed.filter((e) => e.x.hint.n >= 3).length;
-      if (miss >= 1) add(`You passed on ${passed.length} real setups that made ${rT(miss)} by the rules. ${strong} of them had 3 or 4 hints in their favour. Take those.`, miss, passed.length);
-      else if (miss <= -1) add(`The ${passed.length} setups you passed on lost ${Math.abs(miss).toFixed(1)}R by the rules. Your skips are reading something. Keep counting.`, miss, passed.length);
-    }
-    if (takenR.length >= PATTERN_MIN * 2) {
-      const hi = takenR.filter((e) => e.x.hint.n >= 3), lo = takenR.filter((e) => e.x.hint.n <= 2);
-      if (hi.length >= PATTERN_MIN && lo.length >= PATTERN_MIN) {
-        const a = mean2(hi.map((e) => e.r)), b2 = mean2(lo.map((e) => e.r));
-        if (a > b2 + 0.4) add(`Your trades on setups with 3 or 4 hints average ${rT(a)} over ${hi.length}. With 2 or fewer, ${rT(b2)} over ${lo.length}. The weak ones are where to be picky.`, (a - b2) * lo.length * 0.5, lo.length);
-      }
+      const miss = sum(passed.map((e) => e.x.rr0 || 0));
+      if (miss >= 1) add(`You passed on ${passed.length} real setups that made ${rT(miss)} by the rules. ${NO_FILTER} Take every one.`, miss, passed.length);
+      else if (miss <= -1) add(`The ${passed.length} setups you passed on lost ${Math.abs(miss).toFixed(1)}R by the rules. ${NO_FILTER} Count it as luck until it lasts 50 skips.`, miss, passed.length);
     }
     const quiet = all.filter((e) => e.x.dk && e.x.dk !== "go"), took = quiet.filter((e) => !e.x.none);
     if (quiet.length >= PATTERN_MIN) {
@@ -7815,7 +7790,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     const all = s.levels || [], far = all.length ? all.slice().sort((x, y) => y.L - x.L).map((z) => `${levelName(z)} ${priceText(z.L)}`).join(" \xB7 ") : "None within reach this morning";
     const sps = stopPresets(s.a), spI = now.sp >= 0 && now.sp <= sps.length ? now.sp : 0, rrI = now.rr >= 0 && now.rr <= RR.length ? now.rr : 0, plan2 = rrI === 0;
     const wk = [wickStop(s, i, 1), wickStop(s, i, -1)], riskOf = (d) => spI === 0 ? wk[d > 0 ? 0 : 1] : sps[spI - 1];
-    const step15 = store.get("playStep", 5) === 15, stepN = step15 ? 3 - i % 3 : 1, stepBtn = (cls) => `<button class="${cls}" data-pstep="${stepN}">Next ${step15 ? 15 : 5} min</button>`;
+    const n15 = 3 - i % 3, stepBtns = (first) => `<button class="${first}" data-pstep="1">+5 min</button><button class="ghost" data-pstep="${n15}">+15 min</button>`;
     const coachOn = playCoach(), brief = i === 0 && !t && !res ? playBrief(s) : null;
     const note = res ? null : now.msg ? { tone: now.msg.bad ? "wait" : "go", text: now.msg.text } : t ? null : brief ? { tone: brief.kind === "close" ? "go" : "idle", text: brief.text } : coachOn ? coachNote(s, i) : { tone: "off", text: "Coach is off. This one is your read." };
     const coach = note ? `<div class="pcoach ${note.tone}">${h(note.text)}</div>` : "";
@@ -7831,24 +7806,24 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     } else if (t) {
       const lr = liveR(t, px2);
       body = `${chart}${coach}<div class="plive ${lr > 5e-3 ? "good" : lr < -5e-3 ? "bad" : ""}"><b>${rTxt(lr)}</b><span><b class="${t.d > 0 ? "long" : "short"}">${t.d > 0 ? "LONG" : "SHORT"}</b> ${priceText(t.e)} \xB7 stop ${priceText(t.s)}${t.plan ? t.half ? " (at entry, half is off)" : ` \xB7 half at ${priceText(t.t1)}` : ""} \xB7 ${t.plan ? "rest" : "target"} ${priceText(t.t)}</span></div>
-      <div class="dbtns">${stepBtn("primary")}<button class="ghost" data-pstep="6">Skip 30 min</button></div>
+      <div class="dbtns three even">${stepBtns("primary")}<button class="ghost" data-pstep="6">+30 min</button></div>
       <div class="dbtns"><button class="ghost" data-prun="1">Run to the end</button><button class="ghost" data-pclose="1">Close at ${priceText(px2)}</button></div>`;
     } else {
       const chips = (name4, key, arr, on, fmt2) => `<div class="pchips"><span>${name4}</span><div>${arr.map((v, k) => `<button data-p${key}="${k}" class="${k === on ? "on" : ""}">${fmt2(v)}</button>`).join("")}</div></div>`;
       const pts2 = (v) => Math.round(v).toLocaleString("en-US");
       body = `${chart}${coach}
-      <div class="dbtns three">${stepBtn("ghost")}${coachOn && i < NOON_BAR ? `<button class="ghost" data-pevent="1">Next event</button>` : `<button class="ghost" data-pstep="6">Skip 30 min</button>`}<button class="ghost" data-pnone="1">No trade</button></div>
+      <div class="dbtns four">${stepBtns("ghost")}${coachOn && i < NOON_BAR ? `<button class="ghost" data-pevent="1">Next event</button>` : `<button class="ghost" data-pstep="6">+30 min</button>`}<button class="ghost" data-pnone="1">No trade</button></div>
       <div class="pset">${chips("Stop, points", "sp", ["Wick", ...sps], spI, (v) => v)}${chips(plan2 ? "Target: half 2R, rest 6R" : "Target", "rr", ["Plan", ...RR.map((v) => v + "R")], rrI, (v) => v)}</div>
       <div class="pgrade"><span>Your grade for this one</span><div>${["A", "B", "C"].map((g) => `<button data-pcv="${g}" class="${(now.cv || "B") === g ? "on" : ""}">${g}</button>`).join("")}</div></div>
       <div class="dbtns"><button class="primary long" data-ptrade="1">Long<small>risk ${pts2(riskOf(1))}</small></button><button class="primary short" data-ptrade="-1">Short<small>risk ${pts2(riskOf(-1))}</small></button></div>`;
     }
     const total = P2.total || P2.sess.length;
-    const pline = `<div class="pline"><span>NASDAQ \xB7 session ${Math.min(total, sc.n + (res ? 0 : 1))} of ${total}</span><span class="pcos"><button class="pco ${step15 ? "on" : ""}" data-pstepsize="1">Step ${step15 ? 15 : 5} min</button><button class="pco ${coachOn ? "on" : ""}" data-pcoach="1">Coach ${coachOn ? "on" : "off"}</button></span></div>`;
+    const pline = `<div class="pline"><span>NASDAQ \xB7 session ${Math.min(total, sc.n + (res ? 0 : 1))} of ${total}</span><span class="pcos"><button class="pco ${coachOn ? "on" : ""}" data-pcoach="1">Coach ${coachOn ? "on" : "off"}</button></span></div>`;
     const a = `${pline}<div class="card drill play">${body}</div>`;
     const pat = patterns(Object.values(st.log).map((e) => ({ ...e, f: e.x ? e.x.f : void 0 })));
     const patCard = `<div class="card pats"><div class="row1"><span class="coin">Your patterns</span><span class="row2">${pat.n} session${pat.n === 1 ? "" : "s"}</span></div>
     ${pat.items.length ? `<ul class="why kept">${pat.items.map((it) => `<li>${h(it.text)}</li>`).join("")}</ul><div class="row2">Biggest first. Small samples lie: treat these as leads until you have 50 sessions.</div>` : `<div class="row2">Nothing stands out yet. A pattern shows once you have ${PATTERN_MIN} calls of the same kind: stop-outs, hand closes, longs and shorts, late entries, days sat out.</div>`}</div>`;
-    const how = `<div class="row2" style="padding:6px 2px">Real NASDAQ futures sessions, Jul 2024 to Dec 2026, in 5-minute candles from 8:00 am to 4:00 pm New York. The date stays hidden until the session ends. One call a day: long, short or no trade.<br><br><b>The levels</b> are the alert's own: highs and lows on the 15-minute, 1-hour and 4-hour charts that price has not come back to, at least one session old. Gold is untouched, grey has been run today.<br><br><b>The tested setup:</b> a level is run, then a 15-minute candle closes back past it, between 8:00 and noon. Trade back the other way with the stop just past the wick. Half comes off at 2R, the stop goes to entry, the rest aims for 6R. On these sessions that made +0.29R a trade taken at once, +0.19R five minutes late, about zero ten minutes late, and the other side lost 0.13R.<br><br><b>Wick and Plan</b> are that stop and that exit. Entering on the candle of the close back fills two minutes later at the price then, as the alert does, and can be cancelled the same way.<br><br><b>Coach on</b> tells you when a level is run and when the setup closes back. Turn it off to test your own read. The score keeps the two apart, and keeps trades by the rules apart from your own calls.<br><br><b>Step 5 min / 15 min</b> at the top sets how far the Next button moves. Fifteen lands on each quarter hour, where the setup's candle closes. <b>Your grade</b> (A, B, C) is your read before the trade. A means you would size up, C means you nearly passed. The score shows whether your A trades really do better. Until they do, conviction is not information.<br><br><b>Four hints</b> that went with the better setups in this data: it came at or after the 9:30 open, the run past the level was not deep, price travelled into the level, and the stop was under one normal candle. Setups with 3 or 4 made +0.44R a trade over 94, the rest lost 0.17R over 43, and both halves of the history agreed. They were found by looking at 137 setups, so treat them as a read to practise. The alert still takes every setup.<br><br><b>Your discretion</b> is your result less what the plain rules made on the same sessions, over the days you did something different. The app shows how much of that luck alone would explain. One trade swings about 1.7R, so proving a 0.2R edge over the rules takes close to 300 trades and a 0.4R edge about 70. The game has 137 setups. It can train your eye and expose a habit that costs you. A small edge can only be proved live, over time.<br><br>With the coach on, <b>Next event</b> jumps to the next run, setup or noon, like waiting for the alert's next text.<br><br>If a candle touches both your stop and your target, it counts as the stop. ${COST_TXT} Higher timeframes never show past the candle you are on.</div>`;
+    const how = `<div class="row2" style="padding:6px 2px">Real NASDAQ futures sessions, Jul 2024 to Dec 2026, in 5-minute candles from 8:00 am to 4:00 pm New York. The date stays hidden until the session ends. One call a day: long, short or no trade.<br><br><b>The levels</b> are the alert's own: highs and lows on the 15-minute, 1-hour and 4-hour charts that price has not come back to, at least one session old. Gold is untouched, grey has been run today.<br><br><b>The tested setup:</b> a level is run, then a 15-minute candle closes back past it, between 8:00 and noon. Trade back the other way with the stop just past the wick. Half comes off at 2R, the stop goes to entry, the rest aims for 6R. On these sessions that made +0.29R a trade taken at once, +0.19R five minutes late, about zero ten minutes late, and the other side lost 0.13R.<br><br><b>Wick and Plan</b> are that stop and that exit. Entering on the candle of the close back fills two minutes later at the price then, as the alert does, and can be cancelled the same way.<br><br><b>Coach on</b> tells you when a level is run and when the setup closes back. Turn it off to test your own read. The score keeps the two apart, and keeps trades by the rules apart from your own calls.<br><br><b>Step 5 min / 15 min</b> at the top sets how far the Next button moves. Fifteen lands on each quarter hour, where the setup's candle closes. <b>Your grade</b> (A, B, C) is your read before the trade. A means you would size up, C means you nearly passed. The score shows whether your A trades really do better. Until they do, conviction is not information.<br><br><b>Picking setups.</b> Four things looked like they marked the better setups in this data: later than 9:30, a shallow run past the level, price travelling into the level, a tight stop. Tested on 837 older NASDAQ setups and 772 S&P setups they had never seen, they made no difference: the fade made about +0.12R a trade however the setup looked. So take every setup. What practice can build is seeing the setup on time, getting in cleanly, and sitting out everything that is not one.<br><br><b>Your discretion</b> is your result less what the plain rules made on the same sessions, over the days you did something different. The app shows how much of that luck alone would explain. One trade swings about 1.7R, so proving a 0.2R edge over the rules takes close to 300 trades and a 0.4R edge about 70. The game has 137 setups. It can train your eye and expose a habit that costs you. A small edge can only be proved live, over time.<br><br>With the coach on, <b>Next event</b> jumps to the next run, setup or noon, like waiting for the alert's next text.<br><br>If a candle touches both your stop and your target, it counts as the stop. ${COST_TXT} Higher timeframes never show past the candle you are on.</div>`;
     const b2 = `${score}${pathCard()}${patCard}${fold("play-levels", "All levels at 8:00", `<div class="row2" style="padding:6px 2px">${h(far)}. The chart shows the nearest three each side. Yesterday: high ${priceText(s.pdh)}, low ${priceText(s.pdl)}, close ${priceText(s.pdc)}.</div>`)}${fold("play-how", "How this works", how)}${sc.n ? `<button class="ghost" data-preset="1">Reset my sessions</button>` : ""}`;
     return { a, b: b2 };
   }
@@ -8077,7 +8052,7 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.56.0";
+  var APP_V = "0.57.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -8591,10 +8566,6 @@ details.card.src>.row2,details.card.src>ul,details.card.src>.chips,details.card.
         return;
       }
       store.del("lvStat");
-      render();
-    }));
-    document.querySelectorAll("[data-pstepsize]").forEach((b2) => b2.addEventListener("click", () => {
-      store.set("playStep", store.get("playStep", 5) === 15 ? 5 : 15);
       render();
     }));
     document.querySelectorAll("[data-pcoach]").forEach((b2) => b2.addEventListener("click", () => {
