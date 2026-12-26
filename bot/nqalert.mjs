@@ -407,7 +407,7 @@ var BOARD = {
   // characters of payload, so the text stays well inside Telegram's limit
   gap: { min: 1, stop: 1.5, open: 570, end: 720, far: 0.1, tries: 30 },
   // the tested gap rule: 1+ normal candle from yesterday's 4 pm close, stop 1.5 candles, out at that close, the stop or noon
-  tested: { fade: 0.19, gap: 0.1, sd: 1.69 },
+  tested: { fade: 0.19, gap: 0.1, sd: 2.49 },
   // R a trade in the tests, and how much one fade trade swings
   url: "https://jacobetwotwo-ai.github.io/onetap/"
 };
@@ -567,7 +567,7 @@ async function passMom({ now, mom, feed, send, note = () => {
   mom.log ||= [];
   if (dow === 0 || dow === 6 || SHUT[date] || EARLY[date]) return "closed";
   if (mom.day !== day2) Object.assign(mom, { day: day2, band: null, pos: null, chk: 0, o: 0, pc: 0, sent: 0, bad: 0 });
-  const k = m - MOM.open, due = k >= MOM.step && k < MOM.close - MOM.open && k % MOM.step === 0 && mom.chk !== m, over = m >= MOM.close;
+  const k = F5((m - MOM.open) / MOM.step) * MOM.step, slot = MOM.open + k, due = k >= MOM.step && k < MOM.close - MOM.open && m - slot <= 2 && mom.chk !== slot, over = m >= MOM.close;
   const close = (px, at, why) => {
     const p = mom.pos, r = momR(p, px);
     mom.log.push({ day: day2, t0: p.t, t1: at, d: p.d, e: p.e, x: px, r: Math.round(r * 1e3) / 1e3, why });
@@ -586,7 +586,7 @@ async function passMom({ now, mom, feed, send, note = () => {
   if (mom.band === "none") return "no band today";
   let bars;
   try {
-    const read = async () => (await feed.bars("1m")).filter((x) => x[0] + 6e4 <= now).map((x) => [nyMin(x[0]), ...x.slice(1)]).filter((x) => x[0] >= day2 * DAY6 + MOM.open);
+    const read = async () => (await feed.bars("1m")).filter((x) => x[0] + 6e4 <= now).map((x) => [nyMin(x[0]), ...x.slice(1)]).filter((x) => x[0] >= day2 * DAY6 + MOM.open && x[0] < day2 * DAY6 + MOM.close);
     bars = await read();
     for (let n = 0; n < 4 && due && (!bars.length || bars[bars.length - 1][0] < t - 1); n++) {
       await pause(4e3);
@@ -605,7 +605,6 @@ async function passMom({ now, mom, feed, send, note = () => {
     else if (over) close(last[4], day2 * DAY6 + MOM.close, "day end");
   }
   if (!due || over) return mom.pos ? "in a paper trade" : "flat";
-  mom.chk = m;
   try {
     if (!mom.band) {
       const b = bandOf((await feed.bandBars(now)).filter((x) => x[0] + 9e5 <= now).map((x) => [nyMin(x[0]), ...x.slice(1)]), day2, (d) => !!(SHUT[d] || EARLY[d]));
@@ -624,6 +623,7 @@ async function passMom({ now, mom, feed, send, note = () => {
     }
     if (last[0] < t - 1) throw new Error("the last minute is missing");
     const S = { o: mom.o, pc: mom.pc, c: last[4], vw: bars.reduce((s, x) => s + (x[2] + x[3] + x[4]) / 3, 0) / bars.length }, px = await feed.price();
+    mom.chk = slot;
     let act = momCheck(mom.band, k, S, mom.pos ? mom.pos.d : 0);
     if (act === "close") {
       close(px, t, "band");
