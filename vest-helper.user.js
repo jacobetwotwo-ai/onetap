@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Vest one-tap helper (NASDAQ alerts)
 // @namespace    https://jacobetwotwo-ai.github.io/onetap/
-// @version      1.0.0
+// @version      1.1.0
 // @description  Fills Vest's order ticket from your own NASDAQ alert link and shows which button to press. It never presses Buy or Sell.
 // @match        https://next.vestmarkets.com/*
 // @run-at       document-start
@@ -18,7 +18,7 @@
     if (!m) return null;
     const p = Object.fromEntries(m[1].split("&").map((x) => x.split("="))), d = p.d === "L" ? 1 : p.d === "S" ? -1 : 0;
     const T = { d, u: num(p.u), sl: num(p.sl), tp: num(p.tp), h: num(p.h), p1: num(p.p1), r: num(p.r), t: num(p.t), test: p.x === "1" };
-    if (!d || ![T.u, T.sl, T.tp, T.h, T.p1, T.r, T.t].every((v) => v > 0)) return null;
+    if (!d || ![T.u, T.sl, T.tp, T.p1, T.r, T.t].every((v) => v > 0) || !(T.h >= 0)) return null;
     if (!(T.h < T.u) || !((T.p1 - T.sl) * d > 0 && (T.tp - T.p1) * d > 0)) return null;
     const R = Math.abs(T.p1 - T.sl) / 3;
     if (Math.abs(T.u * R - T.r) > 0.25 * T.r + 2 * R * 0.01) return null;
@@ -225,7 +225,10 @@ body[data-vh="L"] [data-testid="submit-long"],body[data-vh="S"] [data-testid="su
     }
     guard(good && !out ? T.d > 0 ? "L" : "S" : "X");
     save(T, 1);
-    panel(good && !out ? "good" : "bad", head, rows, out ? "Log in to Vest, then click the link in Telegram again." : good ? `Check the account at the top, then press ${btn(T.d)}.` : "A line says CHECK. Fix it by hand from Telegram, or skip this trade.", good && !out ? [["I pressed it. Next: half-off order", () => stepOneDone(T), true], ["Close", close]] : [["Close", close]], "The stop and the final target go in with this order.");
+    panel(good && !out ? "good" : "bad", head, rows, out ? "Log in to Vest, then click the link in Telegram again." : good ? `Check the account at the top, then press ${btn(T.d)}.` : "A line says CHECK. Fix it by hand from Telegram, or skip this trade.", good && !out ? T.h > 0 ? [["I pressed it. Next: half-off order", () => stepOneDone(T), true], ["Close", close]] : [["I pressed it. Done", () => {
+      localStorage.setItem("vh-done-" + T.t, "1");
+      close();
+    }, true], ["Close", close]] : [["Close", close]], T.h > 0 ? "The stop and the final target go in with this order." : "The stop and the take profit go in with this order. Nothing else to place.");
   }
   function stepOneDone(T) {
     localStorage.setItem("vh-done-" + T.t, "1");

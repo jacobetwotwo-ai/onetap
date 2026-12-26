@@ -5045,7 +5045,7 @@ body{position:relative;height:100dvh}
   var OPEN_BAR = 18;
   var NOON_BAR = 48;
   var RR = [2, 3, 5];
-  var PLAN4 = { t1: 2, t2: 6 };
+  var PLAN4 = { t1: 2, t2: 8, part: 0 };
   var PAD = 0.024;
   var PLAY_MIN = 30;
   var DATA_V = 3;
@@ -5311,7 +5311,7 @@ body{position:relative;height:100dvh}
   var tradeBar = (s, t, k) => t.al && k === t.i && t.ph != null ? { o: t.e, h: Math.max(t.ph, t.e), l: Math.min(t.pl, t.e), c: s.bars[k].c } : s.bars[k];
   var freshTrade = (t) => ({ ...t, half: 0, be: 0, beR: 0, s: t.s0 ?? t.s });
   var done = (t, px2, end, at) => {
-    const raw = (px2 - t.e) * t.d / t.R, r = (t.half ? 0.5 * PLAN4.t1 + 0.5 * raw : raw) - COST_PTS / t.R;
+    const raw = (px2 - t.e) * t.d / t.R, r = (t.half ? PLAN4.part * PLAN4.t1 + (1 - PLAN4.part) * raw : raw) - COST_PTS / t.R;
     return { end, px: px2, r, win: r > 0, at, half: t.half ? 1 : 0 };
   };
   function stepTrade(t, bar, at) {
@@ -5341,7 +5341,7 @@ body{position:relative;height:100dvh}
   }
   var canStopToEntry = (t, px2) => !!t && !t.be && !t.half && t.s !== t.e && (px2 - t.e) * t.d > 0;
   var ACCT = { start: 5e3, risk: 50, perYear: 250 };
-  var ACCT_REF = { end: 6700, dip: 794, low: 4578, run: 8, trades: 137, wins: 58, years: 2.4, byYear: { 2024: -324, 2025: 1415, 2026: 609 } };
+  var ACCT_REF = { end: 7066, dip: 844, low: 4412, run: 10, trades: 137, wins: 31, years: 2.4, byYear: { 2024: -418, 2025: 1516, 2026: 968 } };
   function account(log2, o = ACCT) {
     const rows = Object.values(log2 || {}).filter((e) => e && Number.isFinite(e.r));
     let bal = o.start, peak = bal, dip = 0, low = bal, rb = o.start, trades = 0, ok = rows.length > 0;
@@ -5365,7 +5365,7 @@ body{position:relative;height:100dvh}
   var noTrade = (at) => ({ end: "none", r: 0, win: null, at });
   var liveR = (t, px2) => {
     const raw = (px2 - t.e) * t.d / t.R;
-    return t.half ? 0.5 * PLAN4.t1 + 0.5 * raw : raw;
+    return t.half ? PLAN4.part * PLAN4.t1 + (1 - PLAN4.part) * raw : raw;
   };
   function ruleCheck(s, t) {
     const now = START_MIN + t.i * 5, d = t.d, sigs = s.sigs || [], lv = levelsAt(s, t.i);
@@ -5467,7 +5467,7 @@ body{position:relative;height:100dvh}
     if (ran) parts.push(`Run today: ${levelName(ran)} ${n02(ran.L)} at ${clock(START_MIN + ran.run * 5)}.`);
     return parts.length ? parts.join(" ") : "No level is within reach this morning.";
   }
-  var MO_BASE = { go: { r: 0.26, n: 136 }, early: { r: -0.14, n: 111, never: 48, neverR: -0.67 }, touch: { r: -0.38, n: 70 }, late: { r: -0.14, n: 136 }, quiet: { r: -0.06, n: 384 }, opp: { r: -0.09, n: 136 } };
+  var MO_BASE = { go: { r: 0.31, n: 136 }, early: { r: -0.17, n: 111, never: 48, neverR: -0.82 }, touch: { r: -0.49, n: 70 }, late: { r: -0.05, n: 136 }, quiet: { r: -0.08, n: 384 }, opp: { r: -0.07, n: 136 } };
   var MO_MIN = 30;
   var goOf = (s) => (s.sigs || []).find((g) => g.k === 0) || null;
   function waitingOn(s, i) {
@@ -5596,14 +5596,14 @@ body{position:relative;height:100dvh}
     return { ...st, n, hit, rej, ready, leak, gap, say };
   }
   var MG_BASE = {
-    down: { n: 58, hold: -0.5, close: -0.64 },
-    up05: { n: 63, hold: 0.84, close: 0.66, be: 0.76 },
-    up1: { n: 40, hold: 1.32, close: 1.24, be: 1.37 },
-    stall: { n: 31, hold: 0.01, close: 0.01 },
-    half: { n: 28, hold: 1.39, close: 1.32 },
-    run3: { n: 23, hold: 3.04, close: 2.77 }
+    down: { n: 58, hold: -0.63, close: -0.64 },
+    up05: { n: 63, hold: 0.91, close: 0.66, be: 0.79 },
+    up1: { n: 40, hold: 1.35, close: 1.24, be: 1.43 },
+    stall: { n: 31, hold: -0.08, close: 0.01 },
+    half: { n: 29, hold: 0.845, close: 0.674 },
+    run3: { n: 23, hold: 4.03, close: 3.595 }
   };
-  var MG_TXT = { down: "Down half an R or more", up05: "Up half an R", up1: "Up 1R, half not off yet", stall: "An hour in, going nowhere", half: "Half is off and price has come back", run3: "Half is off, the rest is up 3R" };
+  var MG_TXT = { down: "Down half an R or more", up05: "Up half an R", up1: "Up 1R, short of 2R", stall: "An hour in, going nowhere", half: "Past 2R, stop at entry, price has come back", run3: "Up 3R, stop at entry" };
   var MG_MIN = 20;
   function manageMoments(s) {
     const rr = rulesResult(s);
@@ -5643,14 +5643,14 @@ body{position:relative;height:100dvh}
       return mo ? { id: r.id, ...mo } : null;
     }).filter(Boolean).sort((a, b2) => hash2(a.id + "md") - hash2(b2.id + "md") || (a.id < b2.id ? -1 : 1));
   }
-  var END_TXT = { stop: "it was stopped out", even: "the rest came back to entry", be: "price came back and took it out at entry", target: "it reached the full 6R target", close: "it was closed at 4:00 pm", hand: "" };
+  var END_TXT = { stop: "it was stopped out", even: "the rest came back to entry", be: "price came back and took it out at entry", target: "it reached the full 8R target", close: "it was closed at 4:00 pm", hand: "" };
   function gradeManage(mo, pick) {
     const o = mo.out, your = pick === "be" && o.be != null ? o.be : pick === "close" ? o.close : o.hold, gap = your - o.hold, B = MG_BASE[mo.kind], opts = [["hold", o.hold], ["close", o.close]].concat(o.be != null ? [["be", o.be]] : []);
     const best = opts.slice().sort((a, b2) => b2[1] - a[1])[0][0], nm = { hold: "Holding", close: "Closing", be: "Stop to entry" };
     const head = pick === "hold" ? gap >= -0.05 && best === "hold" ? "Held, and the plan was best" : "Held to the plan" : gap > 0.05 ? `${nm[pick]} beat the plan this time` : gap < -0.05 ? `${nm[pick]} cost you this time` : "No difference this time";
     const pts2 = [`Holding ${did(o.hold)}: ${END_TXT[mo.end.hold] || "it ran to the end"}. Closing here ${did(o.close)}.${o.be != null ? ` Stop to entry ${did(o.be)}.` : ""}`];
     if (B) pts2.push(`Over ${B.n} moments like this: holding ${rT(B.hold)}, closing ${rT(B.close)}${B.be != null ? `, stop to entry ${rT(B.be)}` : ""}. ${B.close < B.hold - 0.1 ? "Closing here has cost money on average." : "The choices are close on average, so the plan is as good as any."}`);
-    if (mo.kind === "down") pts2.push("A trade that is down is not a trade that is wrong. About 1 in 5 of these still ended green.");
+    if (mo.kind === "down") pts2.push("A trade that is down is not a trade that is wrong. About 1 in 8 of these still ended green.");
     return { your, hold: o.hold, gap, best, head, points: pts2 };
   }
   function manageStats(log2) {
@@ -6238,11 +6238,11 @@ body{position:relative;height:100dvh}
       }
       pts3.push("By rule, moving to entry early made about the same money as the plan over 137 setups, with fewer wins and more flat trades. It buys calm, not edge.");
     } else if (entry.end === "even") {
-      head = "Half paid, the rest came back";
-      pts3.push(`Half came off at 2R and the stop moved to entry. Price came back, so you kept ${rT2(entry.r)}. The best it got was ${(x.mfeIn ?? x.mfe).toFixed(1)}R.`);
+      head = "Reached 2R, then came back to entry";
+      pts3.push(`It reached 2R and the stop moved to entry. Price came back, so it closed at about no loss: ${rT2(entry.r)} after costs. The best it got was ${(x.mfeIn ?? x.mfe).toFixed(1)}R. Scratches like this are part of the plan: taking profit at 2R made less on every test.`);
     } else if (entry.end === "target" && x.plan) {
       head = "Full plan";
-      pts3.push(`Half at 2R and the rest at 6R: ${rT2(entry.r)}. About 1 alert in 9 gets here, and they carry the results.`);
+      pts3.push(`The whole trade ran to 8R: ${rT2(entry.r)}. Few alerts get here, and they carry the results.`);
     } else if (entry.end === "stop") {
       if (x.wide && x.wide.r > 0 && x.mfe >= 1) {
         head = "Stop too tight";
@@ -6275,12 +6275,12 @@ body{position:relative;height:100dvh}
       }
     } else {
       head = entry.r > 0 ? "Ran out of day, in profit" : "Ran out of day";
-      pts3.push(`${x.half ? "Half came off at 2R, then neither the stop at entry nor the 6R target was hit" : `Neither your ${stopName} nor your ${tgt} was hit`}. The best it got was ${x.mfe.toFixed(1)}R${x.small && x.small.r > entry.r + 0.3 ? `. A ${x.small.rr}R target would have made ${rT2(x.small.r)}` : ""}.`);
+      pts3.push(`${x.half ? "It passed 2R and the stop went to entry, then neither that stop nor the 8R target was hit" : `Neither your ${stopName} nor your ${tgt} was hit`}. The best it got was ${x.mfe.toFixed(1)}R${x.small && x.small.r > entry.r + 0.3 ? `. A ${x.small.rr}R target would have made ${rT2(x.small.r)}` : ""}.`);
     }
     if (x.be && entry.end !== "be" && entry.end !== "hand") pts3.push(`You moved the stop to entry at ${rT2(x.beR || 0)} and price never came back to it. The move cost nothing this time.`);
     const rl = ruleLine(x, entry);
     if (rl) pts3.push(rl);
-    if (x.alt && !x.plan && x.alt.r > entry.r + 0.5 && entry.end !== "hand") pts3.push(`The alert's exit (half at 2R, rest at 6R) would have ${did2(x.alt.r)} on this entry.`);
+    if (x.alt && !x.plan && x.alt.r > entry.r + 0.5 && entry.end !== "hand") pts3.push(`The alert's exit (stop to entry at 2R, all of it at 8R) would have ${did2(x.alt.r)} on this entry.`);
     if (x.side === "same" && s.f != null && !(x.ru && x.ru.ok)) pts3.push(`Same side as the alert. ${alertLine(s, x)}`);
     else if (x.side === "opp" && s.f != null && !(x.ru && x.ru.k === "opp")) pts3.push(`You took the other side from the alert. ${alertLine(s, x)}`);
     else if (x.ru && x.ru.ok && s.f != null) pts3.push(alertLine(s, x));
@@ -6348,7 +6348,7 @@ body{position:relative;height:100dvh}
     const fixed = T.filter((e) => e.x.alt && e.x.alt.plan && e.end !== "hand");
     if (fixed.length >= PATTERN_MIN) {
       const gain = sum(fixed.map((e) => e.x.alt.r - e.r));
-      if (gain >= 2) add(`The alert's exit (half at 2R, rest at 6R) would have made ${gain.toFixed(1)}R more than your fixed targets over ${fixed.length} trades.`, gain, fixed.length);
+      if (gain >= 2) add(`The alert's exit (stop to entry at 2R, all of it at 8R) would have made ${gain.toFixed(1)}R more than your fixed targets over ${fixed.length} trades.`, gain, fixed.length);
     }
     const early = T.filter((e) => e.x.v >= 3 && e.x.i < OPEN_BAR), later = T.filter((e) => e.x.v >= 3 && e.x.i >= OPEN_BAR);
     if (early.length >= PATTERN_MIN && later.length >= PATTERN_MIN) {
@@ -6601,7 +6601,7 @@ body{position:relative;height:100dvh}
 
   // src/nqfade.js
   var DAY4 = 1440;
-  var FADE = { np: [[15, 2], [60, 2], [240, 1]], age: 92, life: 7 * DAY4, back: 8, deep: 0.75, pad: 0.024, minK: 0.2, maxK: 9, delay: 2, w0: 480, w1: 720, T1: 2, T2: 6, late: 5, warn: 2, risk: 50, flat: 1010, plan: 465, reach: 6, near: 3 };
+  var FADE = { np: [[15, 2], [60, 2], [240, 1]], age: 92, life: 7 * DAY4, back: 8, deep: 0.75, pad: 0.024, minK: 0.2, maxK: 9, delay: 2, w0: 480, w1: 720, T1: 2, T2: 8, part: 0, late: 5, warn: 2, risk: 50, flat: 1010, plan: 465, reach: 6, near: 3 };
   var n04 = (v) => Math.round(v).toLocaleString("en-US");
   var n2 = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   var buy = (d) => d > 0 ? "sell" : "buy";
@@ -6610,11 +6610,11 @@ Get in by ${clock3(by, diff)} or skip it.
 
 1. ${k.d > 0 ? "Long" : "Short"} NAS100-PERP at market, size ${k.units}
 2. Stop loss at ${n2(k.stop)}
-3. Limit to close half: ${buy(k.d)} ${k.half} at ${n2(k.tp1)}
-4. Limit to close the rest: ${buy(k.d)} ${k.rest} at ${n2(k.tp2)}
+${k.half > 0 ? `3. Limit to close half: ${buy(k.d)} ${k.half} at ${n2(k.tp1)}
+4. Limit to close the rest: ${buy(k.d)} ${k.rest} at ${n2(k.tp2)}` : `3. Take profit for all of it at ${n2(k.tp2)}`}
 
 This risks about $${k.risk}. Price is near ${n04(k.entry)}.
-Then leave it alone. I'll text you when to move the stop.${link ? `
+${k.half > 0 ? "Then leave it alone. I'll text you when to move the stop." : `Take nothing off early. If it reaches ${n2(k.tp1)} I'll text you to move the stop to entry. Most of these lose or scratch; the few that run pay for them.`}${link ? `
 
 On your computer, one tap fills it in:
 ${link}` : ""}`;
@@ -6623,8 +6623,8 @@ ${link}` : ""}`;
   var F2 = Math.floor;
   var ED = { limit: 180, fast: 90, need: 10, sizeTol: 0.011, pxTol: 0.5 };
   function ticketOf(d, risk = FADE.risk) {
-    const R = Math.abs(d.e - d.s), units = F2(risk / R * 100) / 100, half = F2(units * 50) / 100, rest = Math.round((units - half) * 100) / 100;
-    return { side: d.d > 0 ? "LONG" : "SHORT", d: d.d, entry: d.e, stop: d.s, R, units, half, rest, tp1: d.t1, tp2: d.t2, risk };
+    const R = Math.abs(d.e - d.s), units = F2(risk / R * 100) / 100, half = F2(units * FADE.part * 100) / 100, rest = Math.round((units - half) * 100) / 100;
+    return { side: d.d > 0 ? "LONG" : "SHORT", d: d.d, entry: d.e, stop: d.s, R, units, half, rest, tp1: d.t1, tp2: Math.round((d.e + d.d * FADE.T2 * R) * 4) / 4, risk };
   }
   var num = (v) => {
     const x = Number(String(v ?? "").replace(/[$,\s]/g, ""));
@@ -6650,6 +6650,12 @@ ${link}` : ""}`;
         if (Math.abs(b2 - wantQ) > ED.sizeTol) errs.push({ kind: name4, text: `${name4}: size ${b2}, the text said ${wantQ}.` });
       }
     };
+    if (!(k.half > 0)) {
+      const a = num(inp.p2);
+      if (!(a > 0)) errs.push({ kind: "Take profit", text: `Take profit: not filled in. The text said ${p2(k.tp2)}.` });
+      else if (Math.abs(a - k.tp2) > ED.pxTol) errs.push({ kind: "Take profit", text: `Take profit: ${p2(a)}, the text said ${p2(k.tp2)}.` });
+      return { ok: !errs.length, errs };
+    }
     chk("Half", inp.p1, inp.q1, k.tp1, k.half);
     chk("Rest", inp.p2, inp.q2, k.tp2, k.rest);
     return { ok: !errs.length, errs };
@@ -6749,15 +6755,15 @@ ${link}` : ""}`;
     if (!(R > 0) || !tr.end) return null;
     const c = cost / R;
     if (tr.end === "stop") return -1 - c;
-    if (tr.end === "even") return FADE.T1 / 2 - c;
-    if (tr.end === "target") return (FADE.T1 + FADE.T2) / 2 - c;
+    if (tr.end === "even") return FADE.part * FADE.T1 - c;
+    if (tr.end === "target") return FADE.part * FADE.T1 + (1 - FADE.part) * FADE.T2 - c;
     if (tr.end === "time") {
       const g = (tr.px - tr.e) * tr.d / R;
-      return (tr.half ? FADE.T1 / 2 + g / 2 : g) - c;
+      return (tr.half ? FADE.part * FADE.T1 + (1 - FADE.part) * g : g) - c;
     }
     return null;
   }
-  var fadeHow = (tr) => tr.end === "stop" ? "Stopped out" : tr.end === "even" ? "Half came off, the rest closed at entry" : tr.end === "target" ? "Half came off and the rest reached the full target" : tr.end === "time" ? tr.half ? "Half came off, the rest closed at the end of the day" : "Closed at the end of the day" : "Still open";
+  var fadeHow = (tr) => tr.end === "stop" ? "Stopped out" : tr.end === "even" ? FADE.part > 0 ? "Half came off, the rest closed at entry" : "Reached 2R, then closed at entry" : tr.end === "target" ? FADE.part > 0 ? "Half came off and the rest reached the full target" : "Reached the full target" : tr.end === "time" ? FADE.part > 0 && tr.half ? "Half came off, the rest closed at the end of the day" : "Closed at the end of the day" : "Still open";
   var gapHow = (g) => g.end === "stop" ? "Stopped out" : g.end === "fill" ? "Reached yesterday's close" : "Closed at noon";
   var unb64 = (s) => decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/"))));
   function unpackBoard(str) {
@@ -8150,7 +8156,7 @@ ${link}` : ""}`;
     const x = row.x, at = Math.floor((x.t % 1440 - 480) / 5), ref = raw.find((c2) => c2[0] === at) || raw.find((c2) => c2[0] > at);
     if (!ref) return "";
     const shift = x.e - ref[1], c = raw.map((b2) => ({ o: b2[1] + shift, h: b2[2] + shift, l: b2[3] + shift, c: b2[4] + shift })), R = (x.e - x.s) * x.d, i = raw.findIndex((b2) => b2[0] >= at);
-    const lines = [{ p: x.e, cls: "e", label: "Entry" }, { p: x.s, cls: "s", label: "Stop" }, { p: x.e + x.d * 2 * R, cls: "t", label: "Half" }], marks = [{ i, p: x.e, d: x.d, cls: "al" }];
+    const lines = [{ p: x.e, cls: "e", label: "Entry" }, { p: x.s, cls: "s", label: "Stop" }, { p: x.e + x.d * 2 * R, cls: "t", label: "2R" }], marks = [{ i, p: x.e, d: x.d, cls: "al" }];
     if (row.mine && row.mine.act === "took" && row.mine.px > 0 && Math.abs(row.mine.px - x.e) > 0.5) marks.push({ i: Math.min(c.length - 1, i + 1), p: row.mine.px, d: x.d, cls: "you" });
     const w = Math.min(window.innerWidth, 560) - 76;
     return `<div class="drillc">${sessionSvg(c, { w, h: 220, lines, open: 18, marks })}</div><div class="row2">The real morning, 8:00 am to 4:00 pm New York, in 5-minute candles. Gold arrow: the alert's entry.${marks.length > 1 ? " White arrow: your fill." : ""}</div>`;
@@ -8328,7 +8334,7 @@ ${link}` : ""}`;
     const B = MO_BASE, row = (l, b2, x) => `<tr><td>${l}</td><td class="${b2.r > 0 ? "good" : "bad"}">${rTxt(b2.r)}</td><td>${b2.n}${x || ""}</td></tr>`;
     const how = `<div class="row2" style="padding:6px 2px">A real morning from the game's sessions, stopped at one moment, with the alert's levels drawn. You make the call you would have to make live: long, short or wait. Then you see the rest of the day.<br><br>About 4 moments in 10 are the real setup. The rest are the traps around it. What getting in made at each kind of moment, over all 594 mornings:
     <table class="motab"><tr><th>Moment</th><th>A trade made</th><th>Cases</th></tr>${row("On the 15m close back (the setup)", B.go)}${row("Level run, price back, candle not closed", B.early)}${row("The first touch of the level", B.touch)}${row("20 to 30 minutes late", B.late)}${row("Other side of a setup", B.opp)}${row("Nothing run", B.quiet)}</table>
-    The score counts two things: whether the call was right, and what your calls made in R next to the rules on the same moments. One result is mostly luck. The table is the lesson.<br><br>Wick stop, half off at 2R, rest at 6R, ${COST_TXT.replace(/\.$/, "")}, as in Play.</div>`;
+    The score counts two things: whether the call was right, and what your calls made in R next to the rules on the same moments. One result is mostly luck. The table is the lesson.<br><br>Wick stop, stop to entry at 2R, all of it at 8R, ${COST_TXT.replace(/\.$/, "")}, as in Play.</div>`;
     const tail = `${score}${fold("mo-how", "How this works", how, !st.n)}${st.n ? `<button class="ghost" data-moreset="1">Reset my calls</button>` : ""}`;
     if (!card) return { a: P2.k >= PLAY_PARTS / 2 || P2.loading ? `<div class="empty">Loading more mornings\u2026</div>` : `<div class="card thin">You have called every moment in the deck. Reset to go again in the same shuffled order.</div>`, b: tail };
     const s = decodeSession(P2.sess.find((q) => q.id === card.id)), D5 = S.mo, nc = s.ctx.length;
@@ -8375,7 +8381,7 @@ ${link}` : ""}`;
       const b2 = MG_BASE[k];
       return `<tr><td>${MG_TXT[k]}</td><td>${rTxt(b2.hold)}</td><td>${rTxt(b2.close)}</td><td>${b2.be != null ? rTxt(b2.be) : "\u2013"}</td><td>${b2.n}</td></tr>`;
     };
-    const how = `<div class="row2" style="padding:6px 2px">You are dropped into a trade the rules took, at a moment where people usually do something: it is down, it is up, it has stalled, or half is off and price is coming back. Hold to the plan, move the stop to entry, or close. Then you see what each of the three made.<br><br>What each choice made at each kind of moment, over every rules trade in the 594 mornings:
+    const how = `<div class="row2" style="padding:6px 2px">You are dropped into a trade the rules took, at a moment where people usually do something: it is down, it is up, it has stalled, or it has passed 2R and price is coming back. Hold to the plan, move the stop to entry, or close. Then you see what each of the three made.<br><br>What each choice made at each kind of moment, over every rules trade in the 594 mornings:
     <table class="motab mg"><tr><th>Moment</th><th>Hold</th><th>Close</th><th>Stop to entry</th><th>Cases</th></tr>${Object.keys(MG_BASE).map(row).join("")}</table>
     No choice beat holding by more than noise, and closing a trade that is down cost money. The score shows whether your own exits do better than the plan. Until they do, over many more trades than this deck holds, the plan runs the trade.</div>`;
     const tail = `${score}${fold("mg-how", "How this works", how, !st.n)}${st.n ? `<button class="ghost" data-mgreset="1">Reset my exits</button>` : ""}`;
@@ -8385,7 +8391,7 @@ ${link}` : ""}`;
       const l = [{ p: t.e, cls: "e", label: "Entry" }, { p: done2 ? t.s0 : t.s, cls: "s", label: "Stop" }];
       if (!done2) {
         l.push({ p: t.t, cls: "t", label: "Target" });
-        if (!t.half) l.push({ p: t.t1, cls: "t", label: "Half" });
+        if (!t.half) l.push({ p: t.t1, cls: "t", label: "2R" });
       }
       return l;
     };
@@ -8401,7 +8407,7 @@ ${link}` : ""}`;
       <button class="primary" data-mgnext="1">Next trade</button>`;
     } else body = `${momentChart(s, card.i, { lines: tl(false), marks: mark })}
       <div class="pcoach idle"><span><b>${h(MG_TXT[card.kind])}. What do you do now?</b> The rules took this trade at ${barClock(t.i)}.</span></div>
-      <div class="plive ${lr > 5e-3 ? "good" : lr < -5e-3 ? "bad" : ""}"><b>${rTxt(lr)}</b><span><b class="${t.d > 0 ? "long" : "short"}">${t.d > 0 ? "LONG" : "SHORT"}</b> ${priceText(t.e)} \xB7 stop ${priceText(t.s)}${t.half ? " (at entry, half is off)" : ` \xB7 half at ${priceText(t.t1)}`} \xB7 rest ${priceText(t.t)}</span></div>
+      <div class="plive ${lr > 5e-3 ? "good" : lr < -5e-3 ? "bad" : ""}"><b>${rTxt(lr)}</b><span><b class="${t.d > 0 ? "long" : "short"}">${t.d > 0 ? "LONG" : "SHORT"}</b> ${priceText(t.e)} \xB7 stop ${priceText(t.s)}${t.half ? " (at entry, it passed 2R)" : ` \xB7 stop to entry at ${priceText(t.t1)}`} \xB7 target ${priceText(t.t)}</span></div>
       <div class="dbtns three even pact"><button class="primary" data-mgpick="hold">Hold</button><button class="ghost" data-mgpick="be" ${o.be == null ? "disabled" : ""}>${t.half ? "Stop is at entry" : "Stop to entry"}</button><button class="ghost" data-mgpick="close">Close ${priceText(card.px)}</button></div>`;
     return { a: `<div class="pline"><span>NASDAQ \xB7 trade ${Math.min(deck.length, deck.filter((c) => log2[c.id]).length + (D5.pick ? 0 : 1))} of ${deck.length}${P2.k >= PLAY_PARTS / 2 ? "+" : ""}</span></div><div class="card drill play">${body}</div>`, b: tail };
   }
@@ -8414,7 +8420,7 @@ ${link}` : ""}`;
     const score = `<div class="card dscore"><div class="row1"><span class="coin">Your entries</span><span class="row2">${st.n} run${st.n === 1 ? "" : "s"}</span></div>
     <div class="dstats"><div><span>Clean</span><b class="${st.n >= 5 ? st.pct >= 0.9 ? "good" : "bad" : ""}">${st.n ? pc(st.pct) : "\u2013"}</b><small>${st.clean} of ${st.n}</small></div><div><span>Usual time</span><b class="${st.median ? st.median <= ED.fast ? "good" : "" : "dim"}">${st.median ? clockText(st.median) : "\u2013"}</b><small>goal 1:30</small></div><div><span>In a row</span><b class="${st.ready ? "good" : ""}">${st.streak}</b><small>best ${st.best} \xB7 goal ${ED.need}</small></div></div>
     <div class="hbar"><i style="width:${Math.min(100, Math.max(st.streak, st.ready ? ED.need : 0) / ED.need * 100).toFixed(0)}%"></i></div><div class="row2">${h(st.say)}</div></div>`;
-    const how = `<div class="row2" style="padding:6px 2px">A real past ENTER NOW text shows up the way Telegram sends it, and a clock starts. Type the ticket the way you would on Vest: side, size, stop, then place it. After that, the two limits.<br><br><b>Why practise this:</b> the alert is only worth its test result if you are in on time. On the same sessions the trade made +0.29R entered on time, +0.19R five minutes late and +0.04R ten minutes late. The text itself says get in within 3 minutes or skip it.<br><br><b>Clean</b> means the right side, the size to the hundredth and the stop to the tick, inside 3 minutes. <b>The goal</b> is ten clean entries in a row, each under 1:30.<br><br>Practice only. Nothing here goes to Vest.</div>`;
+    const how = `<div class="row2" style="padding:6px 2px">A real past ENTER NOW text shows up the way Telegram sends it, and a clock starts. Type the ticket the way you would on Vest: side, size, stop, then place it. After that, the take profit.<br><br><b>Why practise this:</b> the alert is only worth its test result if you are in on time. On the same sessions the trade made +0.29R entered on time, +0.19R five minutes late and +0.04R ten minutes late. The text itself says get in within 3 minutes or skip it.<br><br><b>Clean</b> means the right side, the size to the hundredth and the stop to the tick, inside 3 minutes. <b>The goal</b> is ten clean entries in a row, each under 1:30.<br><br>Practice only. Nothing here goes to Vest.</div>`;
     const tail = `${score}${fold("ed-how", "How this works", how, !st.n)}${st.n ? `<button class="ghost" data-edreset="1">Reset my entry score</button>` : ""}`;
     if (!E) return { a: `<div class="card drill play"><div class="row1"><span class="coin">2-minute entry</span><span class="row2">practice</span></div><div class="row2">A real past alert, on a running clock. Have your thumbs ready: the clock starts as soon as the text shows.</div><button class="primary" data-edgo="1">Send me an alert</button></div>`, b: tail };
     const d = S.drills.find((x) => x.id === E.id);
@@ -8428,11 +8434,11 @@ ${link}` : ""}`;
     let body;
     if (E.step === 1) body = `${clock4}${msg}<div class="edticket"><div class="edside"><button data-edside="1" class="${E.side === 1 ? "on long" : ""}">Long</button><button data-edside="-1" class="${E.side === -1 ? "on short" : ""}">Short</button></div>
       <div class="edrow">${inp("size", "Size, NAS100-PERP", "0.00")}${inp("stop", "Stop loss", "0.00")}</div><button class="primary ${E.side === 1 ? "long" : E.side === -1 ? "short" : ""}" data-edplace="1">Place order</button></div>`;
-    else if (E.step === 2) body = `${clock4}${msg}<div class="row2"><b>You are in${E.res1.ok ? "" : ", with a mistake"}.</b> Now the two limits from the text.</div><div class="edticket"><div class="edrow">${inp("p1", "Half: price", "0.00")}${inp("q1", "Half: size", "0.00")}</div><div class="edrow">${inp("p2", "Rest: price", "0.00")}${inp("q2", "Rest: size", "0.00")}</div><div class="dbtns"><button class="primary" data-edlimits="1">Place both limits</button><button class="ghost" data-edlimits="skip">Skip the limits</button></div></div>`;
+    else if (E.step === 2) body = `${clock4}${msg}<div class="row2"><b>You are in${E.res1.ok ? "" : ", with a mistake"}.</b> ${k.half > 0 ? "Now the two limits from the text." : "Now the take profit from the text. Nothing comes off early."}</div><div class="edticket">${k.half > 0 ? `<div class="edrow">${inp("p1", "Half: price", "0.00")}${inp("q1", "Half: size", "0.00")}</div><div class="edrow">${inp("p2", "Rest: price", "0.00")}${inp("q2", "Rest: size", "0.00")}</div>` : `<div class="edrow">${inp("p2", "Take profit, all of it", "0.00")}</div>`}<div class="dbtns"><button class="primary" data-edlimits="1">${k.half > 0 ? "Place both limits" : "Set take profit"}</button><button class="ghost" data-edlimits="skip">Skip it</button></div></div>`;
     else {
-      const g = E.res1, vd = entryVerdict(g), lim = E.res2, why = [...g.errs.map((e) => e.text), ...lim ? lim.ok ? [`Both limits right. Everything was set in ${clockText(E.total)}.`] : lim.errs.map((e) => e.text) : ["Limits skipped this time. On a real trade they go in right after the entry."]];
+      const g = E.res1, vd = entryVerdict(g), lim = E.res2, why = [...g.errs.map((e) => e.text), ...lim ? lim.ok ? [`${k.half > 0 ? "Both limits right" : "Take profit right"}. Everything was set in ${clockText(E.total)}.`] : lim.errs.map((e) => e.text) : [k.half > 0 ? "Limits skipped this time. On a real trade they go in right after the entry." : "Take profit skipped this time. On a real trade it goes in with the entry."]];
       body = `<div class="dres ${g.ok ? "good" : "bad"}"><b>${clockText(g.secs)}</b><span>${h(vd.head)}. ${h(vd.text.replace(/^\d+:\d\d\. /, ""))}</span></div><ul class="why kept">${why.map((x) => `<li>${h(x)}</li>`).join("")}</ul>
-      <div class="row2 pday">The real trade: ${h(d.day)}, ${h(d.at)}. It made ${rTxt(d.r)}.</div>${msg}<button class="primary" data-edgo="1">Next alert</button>`;
+      <div class="row2 pday">The real alert: ${h(d.day)}, ${h(d.at)}.</div>${msg}<button class="primary" data-edgo="1">Next alert</button>`;
     }
     return { a: `<div class="card drill play edcard">${body}</div>`, b: E.step === 3 ? tail : "" };
   }
@@ -8528,7 +8534,7 @@ ${link}` : ""}`;
       if (!typing() && !S.busy) render();
     });
   }
-  var PLAY_END = { stop: "Stopped out", target: "Target hit", be: "Out at entry after your break-even move", even: "Half paid at 2R, the rest closed at entry", close: "Closed at 4:00 pm", hand: "Closed by hand", none: "No trade day" };
+  var PLAY_END = { stop: "Stopped out", target: "Target hit", be: "Out at entry after your break-even move", even: "Passed 2R, then closed at entry", close: "Closed at 4:00 pm", hand: "Closed by hand", none: "No trade day" };
   var PLAY_CANCEL = { tight: "CANCEL. Two minutes after the close the stop would have been too tight. The alert skips these. No trade taken.", wide: "CANCEL. Two minutes after the close the stop would have been too wide. The alert skips these. No trade taken.", ran: "CANCEL. Price ran back past the stop inside two minutes. The alert skips these. No trade taken." };
   var playCoach = () => store.get("playCoach", true);
   function playState() {
@@ -8626,10 +8632,10 @@ ${link}` : ""}`;
     if (t && res) {
       lines.push({ p: t.e, cls: "e", label: "Entry" }, { p: t.s0 ?? t.s, cls: "s", label: "Stop" });
       if (res.end === "target") lines.push({ p: t.t, cls: "t", label: "Target" });
-      if (t.plan && res.half) lines.push({ p: t.t1, cls: "t", label: "Half" });
+      if (t.plan && res.half) lines.push({ p: t.t1, cls: "t", label: "2R" });
     } else if (t) {
       lines.push({ p: t.e, cls: "e", label: "Entry" }, { p: t.s, cls: "s", label: "Stop" }, { p: t.t, cls: "t", label: "Target" });
-      if (t.plan && !t.half) lines.push({ p: t.t1, cls: "t", label: "Half" });
+      if (t.plan && !t.half) lines.push({ p: t.t1, cls: "t", label: "2R" });
     }
     const tf = TFS.some((x) => x[0] === S.playTf) ? S.playTf : S.playTf = store.get("playTf", "m5"), m5 = tf === "m5" || tf !== "m15" && !(s[tf] || []).length;
     const tfs = `<div class="ptf five">${TFS.map(([k, l]) => `<button data-ptf="${k}" class="${(m5 ? "m5" : tf) === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
@@ -8664,7 +8670,7 @@ ${link}` : ""}`;
       <button class="primary" data-pnext="1">Next session</button>`;
     } else if (t) {
       const lr = liveR(t, px2);
-      body = `${chart}${coach}<div class="plive ${lr > 5e-3 ? "good" : lr < -5e-3 ? "bad" : ""}"><b>${rTxt(lr)}</b><span><b class="${t.d > 0 ? "long" : "short"}">${t.d > 0 ? "LONG" : "SHORT"}</b> ${priceText(t.e)} \xB7 stop ${priceText(t.s)}${t.be && !t.half ? " (at entry, your call)" : ""}${t.plan ? t.half ? " (at entry, half is off)" : ` \xB7 half at ${priceText(t.t1)}` : ""} \xB7 ${t.plan ? "rest" : "target"} ${priceText(t.t)}</span></div>
+      body = `${chart}${coach}<div class="plive ${lr > 5e-3 ? "good" : lr < -5e-3 ? "bad" : ""}"><b>${rTxt(lr)}</b><span><b class="${t.d > 0 ? "long" : "short"}">${t.d > 0 ? "LONG" : "SHORT"}</b> ${priceText(t.e)} \xB7 stop ${priceText(t.s)}${t.be && !t.half ? " (at entry, your call)" : ""}${t.plan ? t.half ? " (at entry, it passed 2R)" : ` \xB7 stop to entry at ${priceText(t.t1)}` : ""} \xB7 target ${priceText(t.t)}</span></div>
       <div class="dbtns three even">${stepBtns("primary")}<button class="ghost" data-pstep="6">+30 min</button></div>
       <div class="dbtns three even pact"><button class="ghost" data-pbe="1" ${canStopToEntry(t, px2) ? "" : "disabled"}>${t.be || t.half || t.s === t.e ? "Stop is at entry" : "Stop to entry"}</button><button class="ghost" data-prun="1">Run to end</button><button class="ghost" data-pclose="1">Close ${priceText(px2)}</button></div>`;
     } else {
@@ -8672,7 +8678,7 @@ ${link}` : ""}`;
       const pts2 = (v) => Math.round(v).toLocaleString("en-US");
       body = `${chart}${coach}
       <div class="dbtns four">${stepBtns("ghost")}${coachOn && i < NOON_BAR ? `<button class="ghost" data-pevent="1">Next event</button>` : `<button class="ghost" data-pstep="6">+30 min</button>`}<button class="ghost" data-pnone="1">No trade</button></div>
-      <div class="pset">${chips("Stop, points", "sp", ["Wick", ...sps], spI, (v) => v)}${chips(plan2 ? "Target: half 2R, rest 6R" : "Target", "rr", ["Plan", ...RR.map((v) => v + "R")], rrI, (v) => v)}</div>
+      <div class="pset">${chips("Stop, points", "sp", ["Wick", ...sps], spI, (v) => v)}${chips(plan2 ? "Target: 8R, stop to entry at 2R" : "Target", "rr", ["Plan", ...RR.map((v) => v + "R")], rrI, (v) => v)}</div>
       <div class="pgrade"><span>Your grade for this one</span><div>${["A", "B", "C"].map((g) => `<button data-pcv="${g}" class="${(now.cv || "B") === g ? "on" : ""}">${g}</button>`).join("")}</div></div>
       <div class="dbtns"><button class="primary long" data-ptrade="1">Long<small>risk ${pts2(riskOf(1))}</small></button><button class="primary short" data-ptrade="-1">Short<small>risk ${pts2(riskOf(-1))}</small></button></div>`;
     }
@@ -8682,7 +8688,7 @@ ${link}` : ""}`;
     const pat = patterns(Object.values(st.log).map((e) => ({ ...e, f: e.x ? e.x.f : void 0 })));
     const patCard = `<div class="card pats"><div class="row1"><span class="coin">Your patterns</span><span class="row2">${pat.n} session${pat.n === 1 ? "" : "s"}</span></div>
     ${pat.items.length ? `<ul class="why kept">${pat.items.map((it) => `<li>${h(it.text)}</li>`).join("")}</ul><div class="row2">Biggest first. Small samples lie: treat these as leads until you have 50 sessions.</div>` : `<div class="row2">Nothing stands out yet. A pattern shows once you have ${PATTERN_MIN} calls of the same kind: stop-outs, hand closes, longs and shorts, late entries, days sat out.</div>`}</div>`;
-    const how = `<div class="row2" style="padding:6px 2px">Real NASDAQ futures sessions, Jul 2024 to Dec 2026, in 5-minute candles from 8:00 am to 4:00 pm New York. The date stays hidden until the session ends. One call a day: long, short or no trade.<br><br><b>The levels</b> are the alert's own: highs and lows on the 15-minute, 1-hour and 4-hour charts that price has not come back to, at least one session old. Gold is untouched, grey has been run today.<br><br><b>The tested setup:</b> a level is run, then a 15-minute candle closes back past it, between 8:00 and noon. Trade back the other way with the stop just past the wick. Half comes off at 2R, the stop goes to entry, the rest aims for 6R. On these sessions that made +0.29R a trade taken at once, +0.19R five minutes late, about zero ten minutes late, and the other side lost 0.13R.<br><br><b>Wick and Plan</b> are that stop and that exit. Entering on the candle of the close back fills two minutes later at the price then, as the alert does, and can be cancelled the same way.<br><br><b>Coach on</b> tells you when a level is run and when the setup closes back. Turn it off to test your own read. The score keeps the two apart, and keeps trades by the rules apart from your own calls.<br><br><b>Step 5 min / 15 min</b> at the top sets how far the Next button moves. Fifteen lands on each quarter hour, where the setup's candle closes. <b>Stop to entry.</b> In a trade you can move the stop to entry once price is on your side of it. If price comes back you are out flat. The plan already does this by itself when half comes off at 2R. Every lesson shows what leaving the stop alone would have made, so you can see whether your timing helps. By rule, moving it early (at +0.5R, +1R or +1.5R) made about the same money as the plan over the 137 setups, +0.21R to +0.27R against +0.25R, with fewer wins and more flat trades. It buys calm, not edge.<br><br><b>Account.</b> Your sessions as a $5,000 account risking $50 on every trade, in the order you played. The grey line is the plain rules on the same sessions. One session is one real morning, so 250 sessions is about a year.<br><br><b>Replays.</b> When you break a rule (in early, late, the wrong side, no setup, or a real setup sat out), that session comes back about two days later with the coach off and no hint which rule it was. Play it by the rules and it is cleared. Otherwise it returns again, further apart. Your first result stays in the score.<br><br><b>Your grade</b> (A, B, C) is your read before the trade. A means you would size up, C means you nearly passed. The score shows whether your A trades really do better. Until they do, conviction is not information.<br><br><b>Picking setups.</b> Four things looked like they marked the better setups in this data: later than 9:30, a shallow run past the level, price travelling into the level, a tight stop. Tested on 837 older NASDAQ setups and 772 S&P setups they had never seen, they made no difference: the fade made about +0.12R a trade however the setup looked. So take every setup. What practice can build is seeing the setup on time, getting in cleanly, and sitting out everything that is not one.<br><br><b>Your discretion</b> is your result less what the plain rules made on the same sessions, over the days you did something different. The app shows how much of that luck alone would explain. One trade swings about 1.7R, so proving a 0.2R edge over the rules takes close to 300 trades and a 0.4R edge about 70. The game has 137 setups. It can train your eye and expose a habit that costs you. A small edge can only be proved live, over time.<br><br>With the coach on, <b>Next event</b> jumps to the next run, setup or noon, like waiting for the alert's next text.<br><br>If a candle touches both your stop and your target, it counts as the stop. ${COST_TXT} Higher timeframes never show past the candle you are on.</div>`;
+    const how = `<div class="row2" style="padding:6px 2px">Real NASDAQ futures sessions, Jul 2024 to Dec 2026, in 5-minute candles from 8:00 am to 4:00 pm New York. The date stays hidden until the session ends. One call a day: long, short or no trade.<br><br><b>The levels</b> are the alert's own: highs and lows on the 15-minute, 1-hour and 4-hour charts that price has not come back to, at least one session old. Gold is untouched, grey has been run today.<br><br><b>The tested setup:</b> a level is run, then a 15-minute candle closes back past it, between 8:00 and noon. Trade back the other way with the stop just past the wick. Nothing comes off early. At 2R the stop goes to entry, and the whole trade aims for 8R. On these sessions that made +0.31R a trade taken on the alert, less the later you got in, and the other side lost 0.07R. Most trades lose or scratch; the few that run pay for them.<br><br><b>Wick and Plan</b> are that stop and that exit. Entering on the candle of the close back fills two minutes later at the price then, as the alert does, and can be cancelled the same way.<br><br><b>Coach on</b> tells you when a level is run and when the setup closes back. Turn it off to test your own read. The score keeps the two apart, and keeps trades by the rules apart from your own calls.<br><br><b>Step 5 min / 15 min</b> at the top sets how far the Next button moves. Fifteen lands on each quarter hour, where the setup's candle closes. <b>Stop to entry.</b> In a trade you can move the stop to entry once price is on your side of it. If price comes back you are out flat. The plan already does this by itself when the trade reaches 2R. Every lesson shows what leaving the stop alone would have made, so you can see whether your timing helps. By rule, moving it early (at +0.5R, +1R or +1.5R) made about the same money as the plan over the 137 setups, +0.21R to +0.27R against +0.25R, with fewer wins and more flat trades. It buys calm, not edge.<br><br><b>Account.</b> Your sessions as a $5,000 account risking $50 on every trade, in the order you played. The grey line is the plain rules on the same sessions. One session is one real morning, so 250 sessions is about a year.<br><br><b>Replays.</b> When you break a rule (in early, late, the wrong side, no setup, or a real setup sat out), that session comes back about two days later with the coach off and no hint which rule it was. Play it by the rules and it is cleared. Otherwise it returns again, further apart. Your first result stays in the score.<br><br><b>Your grade</b> (A, B, C) is your read before the trade. A means you would size up, C means you nearly passed. The score shows whether your A trades really do better. Until they do, conviction is not information.<br><br><b>Picking setups.</b> Four things looked like they marked the better setups in this data: later than 9:30, a shallow run past the level, price travelling into the level, a tight stop. Tested on 837 older NASDAQ setups and 772 S&P setups they had never seen, they made no difference: the fade made about +0.12R a trade however the setup looked. So take every setup. What practice can build is seeing the setup on time, getting in cleanly, and sitting out everything that is not one.<br><br><b>Your discretion</b> is your result less what the plain rules made on the same sessions, over the days you did something different. The app shows how much of that luck alone would explain. One trade swings about 1.7R, so proving a 0.2R edge over the rules takes close to 300 trades and a 0.4R edge about 70. The game has 137 setups. It can train your eye and expose a habit that costs you. A small edge can only be proved live, over time.<br><br>With the coach on, <b>Next event</b> jumps to the next run, setup or noon, like waiting for the alert's next text.<br><br>If a candle touches both your stop and your target, it counts as the stop. ${COST_TXT} Higher timeframes never show past the candle you are on.</div>`;
     const b2 = `${score}${acct}${pathCard()}${patCard}${fold("play-levels", "All levels at 8:00", `<div class="row2" style="padding:6px 2px">${h(far)}. The chart shows the nearest three each side. Yesterday: high ${priceText(s.pdh)}, low ${priceText(s.pdl)}, close ${priceText(s.pdc)}.</div>`)}${fold("play-how", "How this works", how)}${sc.n ? `<button class="ghost" data-preset="1">Reset my sessions</button>` : ""}`;
     return { a, b: b2 };
   }
@@ -8912,7 +8918,7 @@ ${link}` : ""}`;
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.62.0";
+  var APP_V = "0.63.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
