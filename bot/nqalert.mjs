@@ -369,8 +369,15 @@ ${k.half > 0 ? "Then leave it alone. I'll text you when to move the stop." : `Ta
 
 ${twoText(two)}`}${link ? `
 
-On your computer, one tap fills it in:
+One tap fills it in (computer, or phone unfolded and held sideways):
 ${link}` : ""}`;
+var enterButtons = (k, link = null) => [
+  [[`Copy size ${k.units}`, { copy: String(k.units) }], [`Copy stop ${k.stop}`, { copy: String(k.stop) }]],
+  [[`Copy ${k.half > 0 ? "final target" : "take profit"} ${k.tp2}`, { copy: String(k.tp2) }]],
+  ...k.half > 0 ? [[[`Copy third size ${k.half}`, { copy: String(k.half) }], [`Copy third price ${k.tp1}`, { copy: String(k.tp1) }]]] : [],
+  ...link ? [[["Fill my ticket on Vest", { url: link }]]] : []
+];
+var stopButtons = (tr) => [[[`Copy new stop ${tr.entry}`, { copy: String(tr.entry) }]]];
 var noGoText = (why, more) => `CANCEL: no NASDAQ trade
 ${why}${more ? "\nI'm still watching." : ""}`;
 var halfText = (tr) => FADE.part > 0 ? `A THIRD IS OFF: NASDAQ reached ${n22(tr.tp1)}
@@ -394,7 +401,7 @@ var flatText = (tr, price, half) => `CLOSE IT NOW: end of day for NASDAQ
 Close what's left of your ${tr.d > 0 ? "long" : "short"} at market on Vest, then ${FADE.part > 0 ? `cancel the leftover stop and ${half ? "limit" : "limits"}` : "check no stop or take profit is left behind"}. Price is near ${n02(price)}.`;
 
 // src/vesthelper.js
-var VEST = { page: "https://next.vestmarkets.com/trade/NAS100-PERP", market: "NAS100-PERP", fresh: 3 };
+var VEST = { page: "https://next.vestmarkets.com/trade/NAS100-PERP", market: "NAS100-PERP", fresh: 3, wide: 768 };
 function vestLink(k, nowMs, test = false) {
   return `${VEST.page}#vh=1&d=${k.d > 0 ? "L" : "S"}&u=${k.units}&sl=${k.stop}&tp=${k.tp2}&h=${k.half}&p1=${k.tp1}&r=${k.risk}&t=${Math.floor(nowMs / 6e4)}${test ? "&x=1" : ""}`;
 }
@@ -949,7 +956,7 @@ async function passFade({ now, state, feed, send, note = () => {
     }
     if (r.half && !was) {
       note("half off");
-      await send(halfText(tr));
+      await send(halfText(tr), false, stopButtons(tr));
       return "half";
     }
     return "in a trade";
@@ -997,7 +1004,7 @@ async function passFade({ now, state, feed, send, note = () => {
     if (test) {
       await send("TEST, not a trade\n" + p.text);
       const k = fadeTicket({ d: -1, wick: price + 0.5 * a, level: price + 0.3 * a, a }, price);
-      await send("TEST of the entry text, there is NO trade now\n" + enterText(k, t, t + FADE.late, diff, vestLink(k, now, true)));
+      await send("TEST of the entry text, there is NO trade now\n" + enterText(k, t, t + FADE.late, diff, vestLink(k, now, true)), false, enterButtons(k, vestLink(k, now, true)));
       return "test";
     }
     state.plan = p.kind;
@@ -1032,7 +1039,7 @@ async function passFade({ now, state, feed, send, note = () => {
         note(`two-feed: ${two === 1 ? "both" : two === 0 ? "Vest only" : "not checked"}`);
         state.tr = { two, day: day2, t, d: k.d, entry: k.entry, stop: k.stop, R: k.R, tp1: k.tp1, tp2: k.tp2, units: k.units, risk: k.risk, half: 0, end: null };
         state.took++;
-        await send(enterText(k, t, s.t + FADE.late, diff, vestLink(k, now), two));
+        await send(enterText(k, t, s.t + FADE.late, diff, vestLink(k, now), two), false, enterButtons(k, vestLink(k, now)));
         return "enter";
       }
       if (warned) await send(noGoText(k.why, more));
@@ -1106,6 +1113,7 @@ async function boardPass({ now, state, board, feed, send, note = () => {
   }
   return "kept";
 }
+var keyboard = (rows) => ({ inline_keyboard: rows.map((r) => r.map(([text, x]) => x.url ? { text, url: x.url } : { text, copy_text: { text: x.copy } })) });
 async function main() {
   const env = Object.fromEntries((existsSync("./.env") ? readFileSync("./.env", "utf8") : "").split("\n").map((l) => l.match(/^(TELEGRAM_TOKEN|TELEGRAM_CHAT)=(.*)$/)).filter(Boolean).map((x) => [x[1], x[2].trim().replace(/^["']|["']$/g, "")]));
   const file = "./nq-state.json", state = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {}, now = Date.now(), saved = existsSync("./nq-entry") ? readFileSync("./nq-entry", "utf8").trim() : "simple", mode = ["half", "market"].includes(saved) ? saved : "simple";
@@ -1146,11 +1154,17 @@ async function main() {
     console.log(T2.n ? `Momentum on paper: ${T2.n} trades, ${T2.sum >= 0 ? "+" : "-"}${Math.abs(T2.sum).toFixed(1)}R, ${T2.wins} won, average ${T2.avg >= 0 ? "+" : "-"}${Math.abs(T2.avg).toFixed(2)}R a trade. The test averaged +${MOM.test.toFixed(2)}R.` : "No paper momentum trades yet. It checks every 30 minutes from 10:00 am to 3:30 pm New York.");
     return;
   }
-  const send = async (text, silent = false) => {
+  const send = async (text, silent = false, buttons = null) => {
     if (!env.TELEGRAM_TOKEN || !env.TELEGRAM_CHAT) throw new Error("Telegram is not set up");
     for (let k = 0; ; k++) {
       try {
-        const r2 = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT, text, disable_notification: silent, disable_web_page_preview: true }), signal: AbortSignal.timeout(9e3) });
+        const r2 = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT, text, disable_notification: silent, disable_web_page_preview: true, ...buttons ? { reply_markup: keyboard(buttons) } : {} }), signal: AbortSignal.timeout(9e3) });
+        if (!r2.ok && buttons) {
+          buttons = null;
+          k--;
+          note(`buttons refused (${r2.status}), sending the plain text`);
+          continue;
+        }
         if (!r2.ok) throw new Error("Telegram said " + r2.status);
         return;
       } catch (e) {
@@ -1200,6 +1214,7 @@ if (/nqalert\.mjs$/.test(process.argv[1] || "")) main();
 export {
   askSecond,
   boardPass,
+  keyboard,
   live,
   pass,
   passFade,
