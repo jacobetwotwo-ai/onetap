@@ -435,6 +435,9 @@ var VEST = { page: "https://next.vestmarkets.com/trade/NAS100-PERP", market: "NA
 function vestLink(k, nowMs, test = false) {
   return `${VEST.page}#vh=1&d=${k.d > 0 ? "L" : "S"}&u=${k.units}&sl=${k.stop}&tp=${k.tp2}&h=${k.half}&p1=${k.tp1}&r=${k.risk}&t=${Math.floor(nowMs / 6e4)}${test ? "&x=1" : ""}`;
 }
+function openLink(k, market, nowMs, { kind = "T", fresh = VEST.fresh, turn = false, test = false } = {}) {
+  return `https://next.vestmarkets.com/trade/${market}#vh=2&m=${market}&k=${kind}&d=${k.d > 0 ? "L" : "S"}&u=${k.u}&sl=${k.stop}&e=${k.e}&r=${k.r}&f=${Math.max(1, Math.floor(fresh))}&t=${Math.floor(nowMs / 6e4)}${turn ? "&c=1" : ""}${test ? "&x=1" : ""}`;
+}
 
 // src/nqboard.js
 var DAY4 = 1440;
@@ -659,7 +662,7 @@ var trendEnter = (k, by, old = null) => [
   `No target. I text you when to close. QQQ is near ${n23(k.e)}.`,
   riskLine
 ].join("\n");
-var trendButtons = (k) => [sizeButtons(k.big, k.units), [[`Copy stop ${k.stop}`, { copy: String(k.stop) }]], [["Open QQQ on Vest", { url: `https://next.vestmarkets.com/trade/${TT.page}` }]]];
+var trendButtons = (k, now, turn = false) => [sizeButtons(k.big, k.units), [[`Copy stop ${k.stop}`, { copy: String(k.stop) }]], [["Fill ticket, $150", { url: openLink({ d: k.d, u: k.big, stop: k.stop, e: k.e, r: TWO.big }, TT.page, now, { turn }) }], ["Fill ticket, $50", { url: openLink({ d: k.d, u: k.units, stop: k.stop, e: k.e, r: TWO.small }, TT.page, now, { turn }) }]]];
 var tooLate = (d, name) => `TOO LATE: don't enter the ${name} ${low(d)} now
 If you're already in, nothing changes. Keep your stop where it is.
 If you're not, skip it and wait for the next ENTER NOW.`;
@@ -717,7 +720,7 @@ async function passMom({ now, mom, feed, send, note = () => {
     try {
       k2 = trendTicket(p.d, await feed.quote(TT.sym), p.sd);
       if (!k2) throw new Error("no QQQ price");
-      await send(trendEnter(k2, clock(t + TT.late, diff), old && old.told ? old : null), false, trendButtons(k2));
+      await send(trendEnter(k2, clock(t + TT.late, diff), old && old.told ? old : null), false, trendButtons(k2, now, !!(old && old.told)));
       p.told = 1;
       p.qs = k2.stop;
       note(`trend live: ${k2.d > 0 ? "long" : "short"} QQQ ${k2.units} at ${k2.e}, stop ${k2.stop}`);
@@ -2619,7 +2622,7 @@ function mentorEnter(k, { who, mk, ago, until, open = 0 }) {
     ...n > 1 ? ["", `This would be mentor trade ${n} open at once: about ${all} at risk together.${n >= VM.big ? ` Careful: they can lose together, and the account fails $${VM.room} down.` : ""}`] : []
   ].join("\n");
 }
-var mentorButtons = (k, mk) => [sizeButtons(k.big, k.units), [[`Copy stop ${k.stop}`, { copy: String(k.stop) }]], [[`Open ${mk.page} on Vest`, { url: `https://next.vestmarkets.com/trade/${mk.page}` }]]];
+var mentorButtons = (k, mk, { now = Date.now(), until = now + VM.freshMin * 6e4, test = false } = {}) => [sizeButtons(k.big, k.units), [[`Copy stop ${k.stop}`, { copy: String(k.stop) }]], [[k.big, TWO.big], [k.units, TWO.small]].map(([u, r]) => [`Fill ticket, $${r}`, { url: openLink({ d: k.d, u, stop: k.stop, e: k.e, r }, mk.page, now, { kind: "M", fresh: (until - now) / 6e4, test }) }])];
 var mentorExit = (tr, r, log) => `CLOSE ${tr.name} NOW, if you took it
 ${tr.who} is out. Close your ${word(tr.d).toLowerCase()} at market and cancel the stop.
 On paper ${r1(r)}, ${bothCash(r)}.
@@ -2769,7 +2772,7 @@ async function passMentors({ now, state, hl, vest, send, note = () => {
         note(`${mk.name} price: ${short(e)}`);
         continue;
       }
-      await send(mentorEnter(k, { who: m.name, mk, ago: (now - t0) / 6e4, until: t0 + VM.freshMin * 6e4, open: state.open.length }), false, mentorButtons(k, mk));
+      await send(mentorEnter(k, { who: m.name, mk, ago: (now - t0) / 6e4, until: t0 + VM.freshMin * 6e4, open: state.open.length }), false, mentorButtons(k, mk, { now, until: t0 + VM.freshMin * 6e4 }));
       state.open.push({ id, tag: m.tag, who: m.name, sym: mk.sym, name: mk.name, ...k, t: now, seen: Math.floor(now / 6e4) * 6e4 });
       note(`alert ${mk.name} ${side3} (${m.name}) at ${k.e}, stop ${k.stop}`);
       out.push("alert");
@@ -3273,7 +3276,7 @@ async function main() {
     }
     if (sub === "mentors-test") {
       const mk = vestMarket("NVDA"), k = mentorTicket({ side: "LONG", px: 140, distPct: 0.05 });
-      await send(mentorTest(k, mk), false, mentorButtons(k, mk));
+      await send(mentorTest(k, mk), false, mentorButtons(k, mk, { test: true }));
       console.log("test sent");
       return;
     }
