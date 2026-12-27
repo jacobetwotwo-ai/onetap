@@ -17,6 +17,16 @@ var inSession = (e) => {
 };
 var WATCH = { start: Date.UTC(2026, 11, 23, 15, 45), end: Date.UTC(2026, 11, 31, 22, 0), coin: "xyz:XYZ100", hlFee: 18e-5 };
 
+// src/twosize.js
+var TWO = { big: 150, small: 50, start: 1e4 };
+var S = TWO.start.toLocaleString("en-US");
+var sizeLines = (a, b) => `   $${S} or more: size ${a}
+   Under $${S}: size ${b}`;
+var riskLine = `Check your account first. The big size risks about $${TWO.big}, the small one about $${TWO.small}.`;
+var cash = (v) => `${v >= 0 ? "+" : "-"}$${Math.abs(Math.round(v))}`;
+var bothCash = (r) => `about ${cash(r * TWO.big)} on the big size, ${cash(r * TWO.small)} on the small one`;
+var sizeButtons = (a, b, word2 = "size") => [[`$${TWO.big}: ${word2} ${a}`, { copy: String(a) }], [`$${TWO.small}: ${word2} ${b}`, { copy: String(b) }]];
+
 // src/nqalert.js
 var DAY2 = 1440;
 var F = Math.floor;
@@ -377,6 +387,26 @@ var enterButtons = (k, link = null) => [
   ...k.half > 0 ? [[[`Copy third size ${k.half}`, { copy: String(k.half) }], [`Copy third price ${k.tp1}`, { copy: String(k.tp1) }]]] : [],
   ...link ? [[["Fill my ticket on Vest", { url: link }]]] : []
 ];
+var enterText2 = (big2, k, by, diff = 60, two2) => `ENTER NOW: ${k.side} NASDAQ on Vest
+Get in by ${clock(by, diff)} or skip it.
+
+1. ${k.d > 0 ? "Long" : "Short"} NAS100-PERP at market
+${sizeLines(big2.units, k.units)}
+2. Stop loss at ${n22(k.stop)}
+3. Limit to close a third: ${buy(k.d)} ${big2.half} (big) or ${k.half} (small) at ${n22(k.tp1)}
+4. Limit to close the rest: ${buy(k.d)} ${big2.rest} (big) or ${k.rest} (small) at ${n22(k.tp2)}
+
+${riskLine} Price is near ${n02(k.entry)}.
+Then leave it alone. I'll text you when to move the stop.${two2 === void 0 ? "" : `
+
+${twoText(two2)}`}`;
+var enterButtons2 = (big2, k, linkBig = null, link = null) => [
+  sizeButtons(big2.units, k.units),
+  [[`Copy stop ${k.stop}`, { copy: String(k.stop) }]],
+  sizeButtons(big2.half, k.half, "third"),
+  [[`Third price ${k.tp1}`, { copy: String(k.tp1) }], [`Final target ${k.tp2}`, { copy: String(k.tp2) }]],
+  ...link && linkBig ? [[["Fill ticket, $150", { url: linkBig }], ["Fill ticket, $50", { url: link }]]] : []
+];
 var stopButtons = (tr) => [[[`Copy new stop ${tr.entry}`, { copy: String(tr.entry) }]]];
 var noGoText = (why, more) => `CANCEL: no NASDAQ trade
 ${why}${more ? "\nI'm still watching." : ""}`;
@@ -549,13 +579,13 @@ function bandOf(m15, day2, skip = () => false) {
   }
   return { sg, days: days.length };
 }
-function momCheck(band, k, S, pos) {
+function momCheck(band, k, S2, pos) {
   const g = band && band.sg[k];
-  if (!(g > 0) || !(S.o > 0) || !(S.pc > 0)) return null;
-  const up = Math.max(S.o, S.pc) * (1 + g), lo = Math.min(S.o, S.pc) * (1 - g);
-  if (pos > 0) return S.c < Math.max(up, S.vw) ? "close" : null;
-  if (pos < 0) return S.c > Math.min(lo, S.vw) ? "close" : null;
-  return S.c > up ? "long" : S.c < lo ? "short" : null;
+  if (!(g > 0) || !(S2.o > 0) || !(S2.pc > 0)) return null;
+  const up = Math.max(S2.o, S2.pc) * (1 + g), lo = Math.min(S2.o, S2.pc) * (1 - g);
+  if (pos > 0) return S2.c < Math.max(up, S2.vw) ? "close" : null;
+  if (pos < 0) return S2.c > Math.min(lo, S2.vw) ? "close" : null;
+  return S2.c > up ? "long" : S2.c < lo ? "short" : null;
 }
 var momR = (p, px) => ((px - p.e) * p.d / p.e - MOM.cost) / p.sd;
 var momStop = (e, d, sd) => e * (1 - d * MOM.hard * sd);
@@ -614,21 +644,22 @@ var TT = { sym: "QQQ-USD-PERP", page: "QQQ-PERP", risk: 50, late: 3 };
 var n23 = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 var side2 = (d) => d > 0 ? "LONG" : "SHORT";
 var low = (d) => side2(d).toLowerCase();
-var rr = (r) => `${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(1)}R, about ${r >= 0 ? "+" : "-"}$${Math.abs(Math.round(r * TT.risk))}`;
+var rr = (r) => `${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(1)}R, ${bothCash(r)}`;
 function trendTicket(d, px, sd) {
   if (!(px > 0) || !(sd > 0) || sd > 0.2) return null;
-  const stop = Math.round(px * (1 - d * sd) * 100) / 100, R = Math.abs(px - stop), units = Math.floor(TT.risk / R * 100) / 100;
-  return units > 0 ? { d, e: Math.round(px * 100) / 100, stop, units, risk: units * R } : null;
+  const stop = Math.round(px * (1 - d * sd) * 100) / 100, R = Math.abs(px - stop), units = Math.floor(TT.risk / R * 100) / 100, big2 = Math.floor(TWO.big / R * 100) / 100;
+  return units > 0 ? { d, e: Math.round(px * 100) / 100, stop, units, big: big2, risk: units * R } : null;
 }
 var trendEnter = (k, by, old = null) => [
   `ENTER NOW: ${side2(k.d)} TREND on Vest`,
   `Get in by ${by} or skip it.`,
   "",
-  ...old ? [`1. Close your QQQ ${low(old.d)} at market and cancel its stop, if you have one (${rr(old.r)} on paper)`, `2. ${k.d > 0 ? "Long" : "Short"} QQQ-PERP at market, size ${k.units}`, `3. Stop loss at ${n23(k.stop)}`] : [`1. ${k.d > 0 ? "Long" : "Short"} QQQ-PERP at market, size ${k.units}`, `2. Stop loss at ${n23(k.stop)}`],
+  ...old ? [`1. Close your QQQ ${low(old.d)} at market and cancel its stop, if you have one (${rr(old.r)} on paper)`, `2. ${k.d > 0 ? "Long" : "Short"} QQQ-PERP at market`, sizeLines(k.big, k.units), `3. Stop loss at ${n23(k.stop)}`] : [`1. ${k.d > 0 ? "Long" : "Short"} QQQ-PERP at market`, sizeLines(k.big, k.units), `2. Stop loss at ${n23(k.stop)}`],
   "",
-  `No target. I text you when to close. QQQ is near ${n23(k.e)}, risk about $${Math.round(k.risk)}.`
+  `No target. I text you when to close. QQQ is near ${n23(k.e)}.`,
+  riskLine
 ].join("\n");
-var trendButtons = (k) => [[[`Copy size ${k.units}`, { copy: String(k.units) }], [`Copy stop ${k.stop}`, { copy: String(k.stop) }]], [["Open QQQ on Vest", { url: `https://next.vestmarkets.com/trade/${TT.page}` }]]];
+var trendButtons = (k) => [sizeButtons(k.big, k.units), [[`Copy stop ${k.stop}`, { copy: String(k.stop) }]], [["Open QQQ on Vest", { url: `https://next.vestmarkets.com/trade/${TT.page}` }]]];
 var tooLate = (d, name) => `TOO LATE: don't enter the ${name} ${low(d)} now
 If you're already in, nothing changes. Keep your stop where it is.
 If you're not, skip it and wait for the next ENTER NOW.`;
@@ -768,13 +799,13 @@ async function passMom({ now, mom, feed, send, note = () => {
       mom.pc = pc[4];
     }
     if (last[0] < t - 1) throw new Error("the last minute is missing");
-    const S = { o: mom.o, pc: mom.pc, c: last[4], vw: bars.reduce((s, x) => s + (x[2] + x[3] + x[4]) / 3, 0) / bars.length }, px = await feed.price();
+    const S2 = { o: mom.o, pc: mom.pc, c: last[4], vw: bars.reduce((s, x) => s + (x[2] + x[3] + x[4]) / 3, 0) / bars.length }, px = await feed.price();
     mom.chk = slot;
-    let act = momCheck(mom.band, k, S, mom.pos ? mom.pos.d : 0);
+    let act = momCheck(mom.band, k, S2, mom.pos ? mom.pos.d : 0);
     let ended = null;
     if (act === "close") {
       ended = close(px, t, "band");
-      act = momCheck(mom.band, k, S, 0);
+      act = momCheck(mom.band, k, S2, 0);
     }
     if (act === "long" || act === "short") {
       const d = act === "long" ? 1 : -1, sd = mom.band.sg[MOM.close - MOM.open];
@@ -2299,8 +2330,8 @@ function setBig32(out, pos, word2) {
   out[pos + 3] = word2;
 }
 var SHA256_S = /* @__PURE__ */ new Int32Array(8);
-function sha256Compress(S, W) {
-  let A = S[0], B = S[1], C = S[2], D = S[3], E = S[4], F7 = S[5], G2 = S[6], H = S[7];
+function sha256Compress(S2, W) {
+  let A = S2[0], B = S2[1], C = S2[2], D = S2[3], E = S2[4], F7 = S2[5], G2 = S2[6], H = S2[7];
   let T1 = 0, T2 = 0;
   for (let i = 0; i < 64; i += 2) {
     const j = i & 15;
@@ -2340,17 +2371,17 @@ function sha256Compress(S, W) {
     B = A;
     A = T1 + T2 | 0;
   }
-  S[0] = A + S[0] | 0;
-  S[1] = B + S[1] | 0;
-  S[2] = C + S[2] | 0;
-  S[3] = D + S[3] | 0;
-  S[4] = E + S[4] | 0;
-  S[5] = F7 + S[5] | 0;
-  S[6] = G2 + S[6] | 0;
-  S[7] = H + S[7] | 0;
+  S2[0] = A + S2[0] | 0;
+  S2[1] = B + S2[1] | 0;
+  S2[2] = C + S2[2] | 0;
+  S2[3] = D + S2[3] | 0;
+  S2[4] = E + S2[4] | 0;
+  S2[5] = F7 + S2[5] | 0;
+  S2[6] = G2 + S2[6] | 0;
+  S2[7] = H + S2[7] | 0;
 }
-function sha256OneShotCore(input, len, IV, outputLen, W, S) {
-  S.set(IV);
+function sha256OneShotCore(input, len, IV, outputLen, W, S2) {
+  S2.set(IV);
   for (let start = 0; ; start += 64) {
     const blockLen = Math.min(64, Math.max(0, len - start));
     let pos = 0;
@@ -2369,28 +2400,28 @@ function sha256OneShotCore(input, len, IV, outputLen, W, S) {
     const last = len - start < 56;
     if (last)
       W[15] = len * 8;
-    sha256Compress(S, W);
+    sha256Compress(S2, W);
     if (last)
       break;
   }
   const out = new Uint8Array(outputLen);
   for (let pos = 0; pos < outputLen; pos += 4)
-    setBig32(out, pos, S[pos >>> 2]);
+    setBig32(out, pos, S2[pos >>> 2]);
   return out;
 }
 function sha256HashOneShot(input, len, IV, outputLen) {
   const shared = !sha256OneShotBusy;
   const W = shared ? SHA256_W : new Int32Array(16);
-  const S = shared ? SHA256_S : new Int32Array(8);
+  const S2 = shared ? SHA256_S : new Int32Array(8);
   if (shared)
     sha256OneShotBusy = true;
   try {
-    return sha256OneShotCore(input, len, IV, outputLen, W, S);
+    return sha256OneShotCore(input, len, IV, outputLen, W, S2);
   } finally {
     for (let i = 0; i < 16; i++)
       W[i] = 0;
     for (let i = 0; i < 8; i++)
-      S[i] = 0;
+      S2[i] = 0;
     if (shared)
       sha256OneShotBusy = false;
   }
@@ -2404,9 +2435,9 @@ var SHA2_32B = class extends HashMD {
   S;
   constructor(outputLen, IV) {
     super(64, outputLen, 8, false);
-    const S = new Int32Array(8);
-    S.set(IV);
-    this.S = S;
+    const S2 = new Int32Array(8);
+    S2.set(IV);
+    this.S = S2;
   }
   get() {
     return this.S;
@@ -2554,8 +2585,8 @@ function mentorTicket({ side: side3, px, distPct, risk = VM.risk }) {
   if (!(px > 0) || !(distPct > 0) || distPct > 0.4) return null;
   const d = side3 === "LONG" ? 1 : -1, stop = two(px * (1 - d * distPct)), R = Math.abs(px - stop);
   if (!(R > 0)) return null;
-  const raw = risk / R, u = raw >= 100 ? Math.floor(raw) : raw >= 1 ? Math.floor(raw * 100) / 100 : Math.floor(raw * 1e4) / 1e4;
-  return u > 0 ? { d, e: two(px), stop, R, units: u, risk: u * R, limit: two(px + d * VM.chase * R) } : null;
+  const cut = (raw) => raw >= 100 ? Math.floor(raw) : raw >= 1 ? Math.floor(raw * 100) / 100 : Math.floor(raw * 1e4) / 1e4, u = cut(risk / R);
+  return u > 0 ? { d, e: two(px), stop, R, units: u, big: cut(TWO.big / R), risk: u * R, limit: two(px + d * VM.chase * R) } : null;
 }
 var calgary = (ms, withDay = false) => {
   const x = new Date(ms - 6 * 36e5), h = x.getUTCHours(), s = `${h % 12 || 12}:${String(x.getUTCMinutes()).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
@@ -2573,23 +2604,25 @@ var tallyLine = (log) => {
   return T2.n ? `Mentor alerts so far, on paper: ${T2.n} closed, ${T2.won} won, ${r1(T2.sum)}.` : "No mentor alert has closed yet.";
 };
 function mentorEnter(k, { who, mk, ago, until, open = 0 }) {
-  const n = open + 1, all = n * VM.risk;
+  const n = open + 1, all = `$${n * TWO.big} on the big size or $${n * TWO.small} on the small one`;
   return [
     `MENTOR TRADE: ${word(k.d)} ${mk.name}`,
     `${who} opened it ${ago < 90 ? `${Math.max(1, Math.round(ago))} min` : `${Math.round(ago / 60)} hours`} ago.`,
     "",
-    `1. Market ${k.d > 0 ? "Buy/Long" : "Sell/Short"}, size ${k.units}`,
-    `2. Stop at ${usd(k.stop)} (about $${Math.round(k.risk)} risk)`,
+    `1. Market ${k.d > 0 ? "Buy/Long" : "Sell/Short"}`,
+    sizeLines(k.big, k.units),
+    `2. Stop at ${usd(k.stop)}`,
     "3. No target. I text you when he gets out. It can take days.",
     "",
     `Price now ${usd(k.e)}. Skip it if it's ${k.d > 0 ? "above" : "below"} ${usd(k.limit)}, or after ${calgary(until, true)}.`,
-    ...n > 1 ? ["", `This would be mentor trade ${n} open at once, about $${all} at risk together.${n >= VM.big ? ` Careful: they can lose together, and the account fails $${VM.room} down.` : ""}`] : []
+    riskLine,
+    ...n > 1 ? ["", `This would be mentor trade ${n} open at once: about ${all} at risk together.${n >= VM.big ? ` Careful: they can lose together, and the account fails $${VM.room} down.` : ""}`] : []
   ].join("\n");
 }
-var mentorButtons = (k, mk) => [[[`Copy size ${k.units}`, { copy: String(k.units) }], [`Copy stop ${k.stop}`, { copy: String(k.stop) }]], [[`Open ${mk.page} on Vest`, { url: `https://next.vestmarkets.com/trade/${mk.page}` }]]];
+var mentorButtons = (k, mk) => [sizeButtons(k.big, k.units), [[`Copy stop ${k.stop}`, { copy: String(k.stop) }]], [[`Open ${mk.page} on Vest`, { url: `https://next.vestmarkets.com/trade/${mk.page}` }]]];
 var mentorExit = (tr, r, log) => `CLOSE ${tr.name} NOW, if you took it
 ${tr.who} is out. Close your ${word(tr.d).toLowerCase()} at market and cancel the stop.
-On paper ${r1(r)}, about ${r >= 0 ? "+" : "-"}$${Math.abs(Math.round(r * tr.risk))}.
+On paper ${r1(r)}, ${bothCash(r)}.
 ${tallyLine(log)}`;
 var mentorStopped = (tr, r, log) => `STOPPED OUT: ${tr.name}
 The stop on ${tr.who}'s ${word(tr.d).toLowerCase()} was hit, ${r1(r)}. Nothing to do unless your trade is still open. If it is, close it.
@@ -3061,8 +3094,8 @@ async function passFade({ now, state, feed, send, note = () => {
     const p = fadeMorning({ levels: X.levels, price, a, now: t, diff });
     if (test) {
       await send("TEST, not a trade\n" + p.text);
-      const k = fadeTicket({ d: -1, wick: price + 0.5 * a, level: price + 0.3 * a, a }, price);
-      await send("TEST of the entry text, there is NO trade now\n" + enterText(k, t, t + FADE.late, diff, vestLink(k, now, true)), false, enterButtons(k, vestLink(k, now, true)));
+      const x = { d: -1, wick: price + 0.5 * a, level: price + 0.3 * a, a }, k = fadeTicket(x, price), big2 = fadeTicket(x, price, TWO.big);
+      await send("TEST of the entry text, there is NO trade now\n" + enterText2(big2, k, t + FADE.late, diff), false, enterButtons2(big2, k, vestLink(big2, now, true), vestLink(k, now, true)));
       return "test";
     }
     state.plan = p.kind;
@@ -3093,11 +3126,11 @@ async function passFade({ now, state, feed, send, note = () => {
       const k = fadeTicket(s, price);
       note(`signal ${JSON.stringify({ tf: s.tf, L: s.level, wick: s.wick, ...k })}`);
       if (k.ok) {
-        const two2 = await askSecond(s, a, feed, now, note);
+        const big2 = fadeTicket(s, k.entry, TWO.big), two2 = await askSecond(s, a, feed, now, note);
         note(`two-feed: ${two2 === 1 ? "both" : two2 === 0 ? "Vest only" : "not checked"}`);
         state.tr = { two: two2, day: day2, t, d: k.d, entry: k.entry, stop: k.stop, R: k.R, tp1: k.tp1, tp2: k.tp2, units: k.units, risk: k.risk, half: 0, end: null };
         state.took++;
-        await send(enterText(k, t, s.t + FADE.late, diff, vestLink(k, now), two2), false, enterButtons(k, vestLink(k, now)));
+        await send(big2.ok && k.half > 0 ? enterText2(big2, k, s.t + FADE.late, diff, two2) : enterText(k, t, s.t + FADE.late, diff, vestLink(k, now), two2), false, big2.ok && k.half > 0 ? enterButtons2(big2, k, vestLink(big2, now), vestLink(k, now)) : enterButtons(k, vestLink(k, now)));
         return "enter";
       }
       if (warned) await send(noGoText(k.why, more));
