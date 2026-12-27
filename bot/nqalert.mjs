@@ -223,7 +223,7 @@ function outcome(tr, bars) {
 var DAY3 = 1440;
 var F2 = Math.floor;
 var tod3 = (t) => (t % DAY3 + DAY3) % DAY3;
-var FADE = { np: [[15, 2], [60, 2], [240, 1]], age: 92, life: 7 * DAY3, back: 8, deep: 0.75, pad: 0.024, minK: 0.2, maxK: 9, delay: 1, w0: 480, w1: 720, T1: 2, T2: 8, part: 0, late: 4, warn: 2, risk: 50, flat: 1010, plan: 465, reach: 6, near: 3 };
+var FADE = { np: [[15, 2], [60, 2], [240, 1]], age: 92, life: 7 * DAY3, back: 8, deep: 0.75, pad: 0.024, minK: 0.2, maxK: 9, delay: 1, w0: 480, w1: 720, T1: 1.5, T2: 8, part: 1 / 3, late: 4, warn: 2, risk: 50, flat: 1010, plan: 465, reach: 6, near: 3 };
 function swings(bars, tf, np, upTo) {
   const Z = [];
   for (let k = 2 * np; k < bars.length; k++) {
@@ -307,7 +307,7 @@ function fadeTicket(s, price, risk = FADE.risk) {
   if (!(R > 0)) return { ok: false, why: "Price already ran past the stop.", side, d: s.d, stop, R };
   if (R < FADE.minK * s.a) return { ok: false, why: "The stop would be too tight.", side, d: s.d, stop, R };
   if (R > FADE.maxK * s.a) return { ok: false, why: "The stop would be too wide.", side, d: s.d, stop, R };
-  const units = F2(risk / R * 100) / 100, half = F2(units * FADE.part * 100) / 100, rest = Math.round((units - half) * 100) / 100;
+  const units = F2(risk / R * 100) / 100, half = F2(units * FADE.part * 100 + 1e-6) / 100, rest = Math.round((units - half) * 100) / 100;
   return { ok: units >= 0.02, why: units >= 0.02 ? null : "The size would be too small.", side, d: s.d, entry: price, stop, R, units, half, rest, tp1: tick2(price + s.d * FADE.T1 * R), tp2: tick2(price + s.d * FADE.T2 * R), risk, level: s.level };
 }
 function fadeTrack(tr, bars) {
@@ -356,7 +356,7 @@ Get in by ${clock(by, diff)} or skip it.
 
 1. ${k.d > 0 ? "Long" : "Short"} NAS100-PERP at market, size ${k.units}
 2. Stop loss at ${n22(k.stop)}
-${k.half > 0 ? `3. Limit to close half: ${buy(k.d)} ${k.half} at ${n22(k.tp1)}
+${k.half > 0 ? `3. Limit to close a third: ${buy(k.d)} ${k.half} at ${n22(k.tp1)}
 4. Limit to close the rest: ${buy(k.d)} ${k.rest} at ${n22(k.tp2)}` : `3. Take profit for all of it at ${n22(k.tp2)}`}
 
 This risks about $${k.risk}. Price is near ${n02(k.entry)}.
@@ -366,7 +366,7 @@ On your computer, one tap fills it in:
 ${link}` : ""}`;
 var noGoText = (why, more) => `CANCEL: no NASDAQ trade
 ${why}${more ? "\nI'm still watching." : ""}`;
-var halfText = (tr) => FADE.part > 0 ? `HALF IS OFF: NASDAQ reached ${n22(tr.tp1)}
+var halfText = (tr) => FADE.part > 0 ? `A THIRD IS OFF: NASDAQ reached ${n22(tr.tp1)}
 Do one thing now: move your stop to ${n22(tr.entry)}, your entry.
 The rest can't lose after that. Leave the last limit at ${n22(tr.tp2)} alone.` : `MOVE YOUR STOP NOW: NASDAQ reached ${n22(tr.tp1)}
 Do one thing: move your stop to ${n22(tr.entry)}, your entry. Take nothing off.
@@ -376,7 +376,7 @@ var endText = (tr, end, more, until) => {
 I'm still watching until ${until}.` : "\nDone for today.";
   return end === "target" ? `FULL TARGET: NASDAQ reached ${n22(tr.tp2)}
 The trade is finished. Check Vest shows no position, and cancel the stop if it's still there.${tail}` : end === "even" ? FADE.part > 0 ? `NASDAQ came back to your entry at ${n22(tr.entry)}
-The rest is closed at no loss and you kept the first half. Cancel the last limit at ${n22(tr.tp2)} on Vest.${tail}` : `NASDAQ came back to your entry at ${n22(tr.entry)}
+The rest is closed at no loss and you kept the profit on the first third. Cancel the last limit at ${n22(tr.tp2)} on Vest.${tail}` : `NASDAQ came back to your entry at ${n22(tr.entry)}
 The trade is closed at no loss. That is the plan working. Check Vest shows no position.${tail}` : `STOPPED OUT: NASDAQ hit ${n22(tr.stop)}
 A normal loss, about $${tr.risk}. ${FADE.part > 0 ? "Cancel the two limits on Vest if they're still there." : "Check Vest shows no position."}${tail}`;
 };
@@ -407,7 +407,7 @@ var BOARD = {
   // characters of payload, so the text stays well inside Telegram's limit
   gap: { min: 1, stop: 1.5, open: 570, end: 720, far: 0.1, tries: 30 },
   // the tested gap rule: 1+ normal candle from yesterday's 4 pm close, stop 1.5 candles, out at that close, the stop or noon
-  tested: { fade: 0.19, gap: 0.1, sd: 2.49 },
+  tested: { fade: 0.2, gap: 0.1, sd: 1.89 },
   // R a trade in the tests, and how much one fade trade swings
   url: "https://jacobetwotwo-ai.github.io/onetap/"
 };
@@ -431,7 +431,7 @@ function fadeR(tr, cost = BOARD.cost) {
   }
   return null;
 }
-var fadeHow = (tr) => tr.end === "stop" ? "Stopped out" : tr.end === "even" ? FADE.part > 0 ? "Half came off, the rest closed at entry" : "Reached 2R, then closed at entry" : tr.end === "target" ? FADE.part > 0 ? "Half came off and the rest reached the full target" : "Reached the full target" : tr.end === "time" ? FADE.part > 0 && tr.half ? "Half came off, the rest closed at the end of the day" : "Closed at the end of the day" : "Still open";
+var fadeHow = (tr) => tr.end === "stop" ? "Stopped out" : tr.end === "even" ? FADE.part > 0 ? "A third came off, the rest closed at entry" : "Reached 2R, then closed at entry" : tr.end === "target" ? FADE.part > 0 ? "A third came off and the rest reached the full target" : "Reached the full target" : tr.end === "time" ? FADE.part > 0 && tr.half ? "A third came off, the rest closed at the end of the day" : "Closed at the end of the day" : "Still open";
 function gapDay({ m15, m1, a, day: day2, cost = BOARD.cost }) {
   const D0 = day2 * DAY4, G = BOARD.gap;
   if (!(a > 0)) return null;

@@ -3,7 +3,7 @@
 #   nq test   send today's picture now     nq log   what it did     nq off / nq on   pause or resume     nq update
 #   nq board  print the latest scorecard and its link (paper results only; sends nothing)
 #   nq mom    print the paper momentum tally (paper only; sends nothing)
-#   nq entry simple   15m, 1H and 4H levels, market entry, nothing off at 2R, stop to entry there, target 8R (since Dec 26)
+#   nq entry simple   15m, 1H and 4H levels, market entry, a third off at 1.5R, stop to entry there, the rest at 8R (since Dec 26)
 #   nq entry half     4H levels, limit at half the wick     nq entry market   4H levels, market order at the close
 set -euo pipefail
 cd /opt/manager
