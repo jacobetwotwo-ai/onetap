@@ -6709,7 +6709,7 @@ ${k.half > 0 ? "Then leave it alone. I'll text you when to move the stop." : `Ta
 
 ${twoText(two)}`}${link ? `
 
-On your computer, one tap fills it in:
+One tap fills it in (computer, or phone unfolded and held sideways):
 ${link}` : ""}`;
 
   // src/entrydrill.js
@@ -6832,11 +6832,6 @@ ${link}` : ""}`;
     const old = L2.taps[p.at], s = old ? old.s : Math.max(0, Math.round(nowMs / 1e3 - p.at));
     if (!old) L2.taps[p.at] = { k: p.k, s };
     return { log: L2, first: !old, s, ok: s <= TREND.limit };
-  }
-  function trendStats(log2) {
-    const taps = Object.values(log2?.taps || {}), n = Math.max(log2?.n || 0, taps.length), good = taps.filter((x) => x.s <= TREND.limit).map((x) => x.s).sort((a, b2) => a - b2), caught = good.length, pct2 = n ? caught / n : 0;
-    const say = !n ? "No practice text yet." : n < TREND.min ? `${n} so far. Too few to judge.` : pct2 >= TREND.goal ? "You could keep up. That clears our 8 in 10 bar." : "Under our 8 in 10 bar. Missed exits are the costly ones, so don't run trend by hand like this.";
-    return { n, caught, missed: n - caught, usual: caught ? good[caught >> 1] : null, pct: pct2, say };
   }
   var secs = (s) => s < 60 ? `${s} sec` : s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} sec` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
 
@@ -8305,7 +8300,7 @@ ${link}` : ""}`;
     const days = store.get("liveDays", []), mine = store.get("liveMine", {}), st = liveStats(days, mine), usd2 = (r) => `${r < 0 ? "-" : ""}$${Math.abs(Math.round(r * 50))}`;
     const note = S.liveNote && Date.now() - S.liveNote.at < 45e3 ? `<div class="card thin lbnote">${h(S.liveNote.text)}</div>` : "";
     const how = `<div class="row2" style="padding:6px 2px">Your server keeps one row for every NASDAQ morning: what the alert's trade made on paper, as texted, entered on time. Nothing is placed. On a day with a trade it sends one quiet Telegram text with a link. Tap the link and that morning lands here, with the mornings before it.<br><br><b>Log what you did</b> on each alert: took it (with your fill price), missed it, skipped it, or did it your own way. A fill worse than the alert's price comes straight off your result, so the board shows what being late or missing a text costs in dollars.<br><br><b>The range</b> says whether the live results are inside what luck explains for that many trades. Plan on about +0.1R a trade: that is what the rule made on 2020 to 2026 broker prices, 40 to 44% won. One trade swings about 2R, so the first ten trades prove little either way.<br><br><b>Two-feed note.</b> Each alert says whether a second price feed (Hyperliquid's NASDAQ) shows the same signal. In tests on two other feeds, shared signals made +0.23R and the rest lost 0.16R. It has not been tested on Vest, so it is only counted. Take every alert the same way until ${BOARD.twoNeed} are in.<br><br><b>Opening gap test.</b> When the 9:30 open is one normal candle or more from yesterday's 4:00 pm close, the server pretends to trade back toward that close: stop 1.5 candles, out at the close, the stop or noon. It made about +0.05R a trade since 2020 and only works entered in the first minute, so only a bot could trade it. It stays on paper until it shows +0.15R over 100 trades.</div>`;
-    const ts = trendStats(store.get("trendTaps", null)), trend = `<div class="card dscore tpcard"><div class="row1"><span class="coin">Trend practice</span><span class="row2">no money</span></div><div class="dstats"><div><span>Caught</span><b class="${ts.n < TREND.min ? "dim" : ts.pct >= TREND.goal ? "good" : "bad"}">${ts.n ? `${ts.caught}/${ts.n}` : "\u2013"}</b><small>within 3 min</small></div><div><span>Usual time</span><b>${ts.usual == null ? "\u2013" : secs(ts.usual)}</b><small>to see it</small></div><div><span>Missed</span><b class="${ts.missed ? "bad" : "dim"}">${ts.n ? ts.missed : "\u2013"}</b><small>late or not tapped</small></div></div><div class="row2">${h(ts.say)}${ts.n ? "" : " They come from 9:00 am to 3:00 pm Calgary time on days trend trades."} Tap the link in each text, always from Telegram, so the count stays in one place.</div></div>`;
+    const trend = `<div class="card dscore tpcard"><div class="row1"><span class="coin">Trend, live</span><span class="row2">$50 a trade</span></div><div class="row2">From Monday, Dec 28. ENTER NOW gives you 3 minutes, then TOO LATE says to skip it. You place each trade on QQQ-PERP yourself, so it can't cancel out a fade trade on NAS100. No target: close when the text says so. Texts come from 9:00 am to 3:00 pm Calgary time.<br><br>Plan on about +0.03R a trade, 4 in 10 won. Being in on time matters most. A close done up to 10 minutes late cost little in our tests.</div></div>`;
     if (!days.length) return { a: `${note}<div class="card"><div class="row1"><span class="coin">NASDAQ alerts, live</span></div><div class="row2">Nothing here yet. After a NASDAQ morning with a trade, your Telegram gets a quiet scorecard text. Tap its link and the morning lands here. The first session is Monday.</div></div>${trend}`, b: fold("live-how", "How this works", how, true) };
     for (const r of st.rows.slice(-4)) loadLiveChart(r.day);
     const top = `<div class="card dscore"><div class="row1"><span class="coin">NASDAQ alerts, live</span><span class="row2">${st.mornings} morning${st.mornings === 1 ? "" : "s"}</span></div>
@@ -8560,7 +8555,7 @@ ${link}` : ""}`;
   }
   var planCard = () => `<div class="card bookplan"><div class="row1"><span class="coin">How we work these markets</span></div>
   <div class="bp"><b>Fade</b><i class="you">You</i><span>NASDAQ on Vest. For mornings that turn. Wait for ENTER NOW. A third off at 1.5R, stop to entry, the rest at 8R. About once a week. Plan on about +0.1R a trade.</span></div>
-  <div class="bp"><b>Trend</b><i>Practice</i><span>NASDAQ, for days that run. The server texts each trade as practice, 9:00 am to 3:00 pm Calgary. Don't trade them. Tap the link if you could have done it in time.</span></div>
+  <div class="bp"><b>Trend</b><i>Live</i><span>NASDAQ, for days that run, traded on QQQ-PERP at $50 risk. Get in within 3 minutes of ENTER NOW. After TOO LATE, skip it. 9:00 am to 3:00 pm Calgary.</span></div>
   <div class="bp"><b>D20</b><i class="auto">Runs itself</i><span>Crypto on Hyperliquid, a separate account. Enters and exits on daily closes. You leave it alone.</span></div>
   <div class="row2"><b>Your day, Calgary time.</b> 6:45 am the morning text. 7:00 to 11:00 am be near your computer for a fade. By 3:50 pm (2:50 pm in summer) any open fade is closed by text. After the close, log the scorecard. 6:00 pm D20 checks its daily close by itself.</div></div>`;
   function bookCard(id, r) {
@@ -9137,7 +9132,7 @@ ${link}` : ""}`;
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.67.0";
+  var APP_V = "0.68.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
