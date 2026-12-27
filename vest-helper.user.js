@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Vest one-tap helper (NASDAQ alerts)
 // @namespace    https://jacobetwotwo-ai.github.io/onetap/
-// @version      1.2.0
+// @version      1.3.0
 // @description  Fills Vest's order ticket from your own NASDAQ alert link and shows which button to press. It never presses Buy or Sell.
 // @match        https://next.vestmarkets.com/*
 // @run-at       document-start
@@ -11,7 +11,8 @@
 // ==/UserScript==
 (() => {
   // src/vesthelper.js
-  var VEST = { page: "https://next.vestmarkets.com/trade/NAS100-PERP", market: "NAS100-PERP", fresh: 3 };
+  var VEST = { page: "https://next.vestmarkets.com/trade/NAS100-PERP", market: "NAS100-PERP", fresh: 3, wide: 768 };
+  var tooNarrow = (w) => !(w >= VEST.wide);
   var num = (v) => typeof v === "string" && /^\d+(\.\d+)?$/.test(v) ? +v : NaN;
   function parseLink(hash) {
     const m = /^#?vh=1&(.*)$/.exec(String(hash || ""));
@@ -90,6 +91,21 @@
     return e ? parseFloat(String(e.value).replace(/,/g, "")) : NaN;
   };
   var same = (a, b) => Math.abs(a - b) < 1e-9;
+  function needWide(T, step) {
+    if (!tooNarrow(innerWidth)) return false;
+    save(T, step);
+    guard("X");
+    panel("", `${T.test ? "TEST: " : ""}NASDAQ ${side(T.d)}`, [], "Unfold your phone and hold it sideways.", [["Close", () => {
+      clearInterval(t);
+      close();
+    }]], "I fill the ticket as soon as the screen is wide enough. Keep it open until both orders are in.");
+    const t = setInterval(() => {
+      if (tooNarrow(innerWidth)) return;
+      clearInterval(t);
+      location.assign("/trade/" + VEST.market);
+    }, 300);
+    return true;
+  }
   async function fillEntry(T) {
     if (!await waitFor(() => q("size-input") && q("ordertype-tab-market"))) throw new Error("Vest's order ticket didn't load");
     if (state("ordertype-tab-market") !== "active") {
@@ -163,6 +179,7 @@
 #vh-box .row{display:flex;gap:8px;align-items:baseline}#vh-box .ok{color:#3ddc84;font-weight:700;min-width:52px}#vh-box .no{color:#ff4d5e;font-weight:700;min-width:52px}
 #vh-box button{font:inherit;font-weight:600;padding:8px 12px;border-radius:9px;border:1px solid #3a4150;background:#1c2330;color:#f2f4f8;cursor:pointer;margin:6px 8px 0 0}#vh-box button.main{background:#2a56f5;border-color:#2a56f5}
 #vh-box small{color:#9aa4b2;display:block;margin-top:8px}
+@media (max-width:1250px){#vh-box{left:10px;transform:none;max-width:calc(100vw - 340px);max-height:calc(100vh - 50px);overflow:auto;box-sizing:border-box}}@media (max-width:767px){#vh-box{right:10px;width:auto;max-width:none}}
 body[data-vh="L"] [data-testid="submit-short"],body[data-vh="S"] [data-testid="submit-long"],body[data-vh="X"] [data-testid^="submit-"]{opacity:.15!important;pointer-events:none!important}
 body[data-vh="L"] [data-testid="submit-long"],body[data-vh="S"] [data-testid="submit-short"]{outline:4px solid #d4af37!important;outline-offset:3px!important}`;
   function panel(cls, title, rows, todo, buttons, note) {
@@ -216,12 +233,13 @@ body[data-vh="L"] [data-testid="submit-long"],body[data-vh="S"] [data-testid="su
   var loggedOut = () => [...document.querySelectorAll("button")].some((x) => x.innerText.trim() === "Log In");
   async function stepOne(T) {
     const head = `${T.test ? "TEST: " : ""}NASDAQ ${side(T.d)}${T.h > 0 ? ", step 1 of 2" : ""}`;
-    if (!location.pathname.endsWith("/" + VEST.market)) return panel("bad", head, [], "This isn't the NASDAQ page. Click the link in Telegram again.", [["Close", close]]);
-    if (!T.test && localStorage.getItem("vh-done-" + T.t)) return stepOneDone(T);
-    if (!T.test && !isFresh(T, Date.now())) {
+    if (!T.test && !isFresh(T, Date.now()) && !localStorage.getItem("vh-done-" + T.t)) {
       guard("X");
       return panel("bad", "This alert is too old", [], `It was sent ${linkAge(T, Date.now())} minutes ago. Skip this trade.`, [["Close", close]]);
     }
+    if (needWide(T, 1)) return;
+    if (!location.pathname.endsWith("/" + VEST.market)) return panel("bad", head, [], "This isn't the NASDAQ page. Click the link in Telegram again.", [["Close", close]]);
+    if (!T.test && localStorage.getItem("vh-done-" + T.t)) return stepOneDone(T);
     panel("", head, [], "Filling the ticket...", []);
     let rows;
     try {
@@ -253,6 +271,7 @@ body[data-vh="L"] [data-testid="submit-long"],body[data-vh="S"] [data-testid="su
     panel("", `NASDAQ ${side(T.d)}, step 2 of 2`, [], "First check Positions shows your trade. Then:", [["Fill the third-off order", () => stepTwo(T), true], ["Close", close]], `It will be a limit to ${T.d > 0 ? "sell" : "buy"} ${T.h} at ${money(T.p1)}, reduce only.`);
   }
   async function stepTwo(T) {
+    if (needWide(T, 2)) return;
     const head = `NASDAQ ${side(T.d)}, step 2 of 2`;
     panel("", head, [], "Filling the third-off order...", []);
     let rows;
