@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Vest one-tap helper (NASDAQ alerts)
 // @namespace    https://jacobetwotwo-ai.github.io/onetap/
-// @version      1.3.1
+// @version      1.3.2
 // @description  Fills Vest's order ticket from your own NASDAQ alert link and shows which button to press. It never presses Buy or Sell.
 // @match        https://next.vestmarkets.com/*
 // @run-at       document-start
@@ -233,6 +233,7 @@ body[data-vh="L"] [data-testid="submit-long"],body[data-vh="S"] [data-testid="su
       e.addEventListener("click", fn);
     }
     if (note) add("small", note);
+    add("small", "Helper " + (true ? "1.3.2" : "test"));
   }
   var guard = (v) => {
     if (v) document.body.setAttribute("data-vh", v);
