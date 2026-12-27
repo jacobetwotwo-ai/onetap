@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Vest one-tap helper (NASDAQ alerts)
 // @namespace    https://jacobetwotwo-ai.github.io/onetap/
-// @version      1.1.1
+// @version      1.2.0
 // @description  Fills Vest's order ticket from your own NASDAQ alert link and shows which button to press. It never presses Buy or Sell.
 // @match        https://next.vestmarkets.com/*
 // @run-at       document-start
@@ -20,8 +20,11 @@
     const T = { d, u: num(p.u), sl: num(p.sl), tp: num(p.tp), h: num(p.h), p1: num(p.p1), r: num(p.r), t: num(p.t), test: p.x === "1" };
     if (!d || ![T.u, T.sl, T.tp, T.p1, T.r, T.t].every((v) => v > 0) || !(T.h >= 0)) return null;
     if (!(T.h < T.u) || !((T.p1 - T.sl) * d > 0 && (T.tp - T.p1) * d > 0)) return null;
-    const R = Math.abs(T.p1 - T.sl) / 3;
-    if (Math.abs(T.u * R - T.r) > 0.25 * T.r + 2 * R * 0.01) return null;
+    const fits = (k) => {
+      const R = Math.abs(T.p1 - T.sl) / k;
+      return Math.abs(T.u * R - T.r) <= 0.25 * T.r + 2 * R * 0.01;
+    };
+    if (!fits(2.5) && !fits(3)) return null;
     return T;
   }
   var linkAge = (T, nowMs) => Math.floor(nowMs / 6e4) - T.t;
@@ -150,7 +153,7 @@
     return [
       ["Limit order on " + VEST.market, state("ordertype-tab-limit") === "active"],
       [`Price ${money(T.p1)}`, same(val("price-input"), T.p1)],
-      [`Size ${T.h} ${VEST.market} (half)`, same(val("size-input"), T.h)],
+      [`Size ${T.h} ${VEST.market} (a third)`, same(val("size-input"), T.h)],
       ["Reduce Only is ticked", state("reduce-only-checkbox") === "checked"],
       ["No TP/SL on this one", state("tpsl-toggle") !== "checked"]
     ];
@@ -234,7 +237,7 @@ body[data-vh="L"] [data-testid="submit-long"],body[data-vh="S"] [data-testid="su
     }
     guard(good && !out ? T.d > 0 ? "L" : "S" : "X");
     save(T, 1);
-    panel(good && !out ? "good" : "bad", head, rows, out ? "Log in to Vest, then click the link in Telegram again." : good ? `Check the account at the top, then press ${btn(T.d)}.` : "A line says CHECK. Fix it by hand from Telegram, or skip this trade.", good && !out ? T.h > 0 ? [["I pressed it. Next: half-off order", () => stepOneDone(T), true], ["Close", close]] : [["I pressed it. Done", () => {
+    panel(good && !out ? "good" : "bad", head, rows, out ? "Log in to Vest, then click the link in Telegram again." : good ? `Check the account at the top, then press ${btn(T.d)}.` : "A line says CHECK. Fix it by hand from Telegram, or skip this trade.", good && !out ? T.h > 0 ? [["I pressed it. Next: third-off order", () => stepOneDone(T), true], ["Close", close]] : [["I pressed it. Done", () => {
       localStorage.setItem("vh-done-" + T.t, "1");
       close();
     }, true], ["Close", close]] : [["Close", close]], T.h > 0 ? "The stop and the final target go in with this order." : "The stop and the take profit go in with this order. Nothing else to place.");
@@ -247,11 +250,11 @@ body[data-vh="L"] [data-testid="submit-long"],body[data-vh="S"] [data-testid="su
     localStorage.setItem("vh-done-" + T.t, "1");
     save(T, 2);
     guard("X");
-    panel("", `NASDAQ ${side(T.d)}, step 2 of 2`, [], "First check Positions shows your trade. Then:", [["Fill the half-off order", () => stepTwo(T), true], ["Close", close]], `It will be a limit to ${T.d > 0 ? "sell" : "buy"} ${T.h} at ${money(T.p1)}, reduce only.`);
+    panel("", `NASDAQ ${side(T.d)}, step 2 of 2`, [], "First check Positions shows your trade. Then:", [["Fill the third-off order", () => stepTwo(T), true], ["Close", close]], `It will be a limit to ${T.d > 0 ? "sell" : "buy"} ${T.h} at ${money(T.p1)}, reduce only.`);
   }
   async function stepTwo(T) {
     const head = `NASDAQ ${side(T.d)}, step 2 of 2`;
-    panel("", head, [], "Filling the half-off order...", []);
+    panel("", head, [], "Filling the third-off order...", []);
     let rows;
     try {
       rows = await fillHalf(T);
@@ -261,7 +264,7 @@ body[data-vh="L"] [data-testid="submit-long"],body[data-vh="S"] [data-testid="su
     }
     const good = rows.every((r) => r[1]), ro = q("reduce-only-checkbox"), noPos = !good && ro && ro.disabled;
     guard(good ? T.d > 0 ? "S" : "L" : "X");
-    panel(good ? "good" : "bad", head, rows, good ? `Press ${btn(-T.d)} to place it.` : noPos ? "Vest won't let me tick Reduce Only. That usually means it shows no open position yet. Check Positions, then try again." : "A line says CHECK. Fix it by hand before you press anything.", good ? [["Done", close, true]] : [["Try again", () => stepTwo(T), true], ["Close", close]], "After this, the only job left is moving the stop when I text HALF IS OFF.");
+    panel(good ? "good" : "bad", head, rows, good ? `Press ${btn(-T.d)} to place it.` : noPos ? "Vest won't let me tick Reduce Only. That usually means it shows no open position yet. Check Positions, then try again." : "A line says CHECK. Fix it by hand before you press anything.", good ? [["Done", close, true]] : [["Try again", () => stepTwo(T), true], ["Close", close]], "After this, the only job left is moving the stop when I text A THIRD IS OFF.");
   }
   document.addEventListener("click", (e) => {
     const b = e.target && e.target.closest && e.target.closest('[data-testid^="submit-"]');
