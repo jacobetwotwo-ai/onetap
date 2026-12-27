@@ -299,6 +299,11 @@ function fadeWalk(h1, m15, a) {
   out.swept = act.filter((z) => z.s && age(z, z.i) >= FADE.age).map((z) => ({ ...view(z), wick: z.w }));
   return out;
 }
+function feedAgrees(s, h1, m15, a) {
+  if (!s || !Array.isArray(m15) || m15.length < 200 || !Array.isArray(h1) || h1.length < 150 || m15[m15.length - 1][0] < s.t - 15) return null;
+  return fadeWalk(h1, m15.filter((x) => x[0] < s.t), a).signals.some((x) => x.t === s.t && x.d === s.d) ? 1 : 0;
+}
+var twoText = (two) => two === 1 ? "Two-feed note: both feeds show it." : two === 0 ? "Two-feed note: only Vest shows it. Take it the same way, this is only being counted." : "Two-feed note: couldn't check. Take it the same way.";
 var tick2 = (v) => Math.round(v * 4) / 4;
 var n02 = (v) => Math.round(v).toLocaleString("en-US");
 var n22 = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -351,7 +356,7 @@ From ${win} I'll text GET READY, then ENTER NOW with the exact size, stop and ta
 var readyText = (d, at, diff = 60, closed = false) => `GET READY: possible ${d > 0 ? "LONG" : "SHORT"} on NASDAQ
 Open NAS100-PERP on Vest. Don't enter yet.
 ${closed ? `I'll text ENTER NOW or CANCEL at ${clock(at, diff)}.` : `The candle closes at ${clock(at, diff)}. I'll text ENTER NOW or CANCEL by ${clock(at + FADE.delay, diff)}.`}`;
-var enterText = (k, now, by, diff = 60, link = null) => `ENTER NOW: ${k.side} NASDAQ on Vest
+var enterText = (k, now, by, diff = 60, link = null, two) => `ENTER NOW: ${k.side} NASDAQ on Vest
 Get in by ${clock(by, diff)} or skip it.
 
 1. ${k.d > 0 ? "Long" : "Short"} NAS100-PERP at market, size ${k.units}
@@ -360,7 +365,9 @@ ${k.half > 0 ? `3. Limit to close a third: ${buy(k.d)} ${k.half} at ${n22(k.tp1)
 4. Limit to close the rest: ${buy(k.d)} ${k.rest} at ${n22(k.tp2)}` : `3. Take profit for all of it at ${n22(k.tp2)}`}
 
 This risks about $${k.risk}. Price is near ${n02(k.entry)}.
-${k.half > 0 ? "Then leave it alone. I'll text you when to move the stop." : `Take nothing off early. If it reaches ${n22(k.tp1)} I'll text you to move the stop to entry. Most of these lose or scratch; the few that run pay for them.`}${link ? `
+${k.half > 0 ? "Then leave it alone. I'll text you when to move the stop." : `Take nothing off early. If it reaches ${n22(k.tp1)} I'll text you to move the stop to entry. Most of these lose or scratch; the few that run pay for them.`}${two === void 0 ? "" : `
+
+${twoText(two)}`}${link ? `
 
 On your computer, one tap fills it in:
 ${link}` : ""}`;
@@ -403,12 +410,14 @@ var BOARD = {
   // mornings kept on the server
   carry: 20,
   // mornings carried in a link
+  twoNeed: 30,
+  // alerts before the two-feed note is judged
   maxLink: 2400,
   // characters of payload, so the text stays well inside Telegram's limit
   gap: { min: 1, stop: 1.5, open: 570, end: 720, far: 0.1, tries: 30 },
   // the tested gap rule: 1+ normal candle from yesterday's 4 pm close, stop 1.5 candles, out at that close, the stop or noon
-  tested: { fade: 0.2, gap: 0.1, sd: 1.89 },
-  // R a trade in the tests, and how much one fade trade swings
+  tested: { fade: 0.1, gap: 0.05, sd: 1.75 },
+  // R a trade to plan on (2020 to 2026 broker prices, about 400 fades), and how much one fade trade swings
   url: "https://jacobetwotwo-ai.github.io/onetap/"
 };
 var END = { stop: 1, even: 2, target: 3, time: 4, fill: 5 };
@@ -460,7 +469,7 @@ function gapDay({ m15, m1, a, day: day2, cost = BOARD.cost }) {
 }
 var gapHow = (g) => g.end === "stop" ? "Stopped out" : g.end === "fill" ? "Reached yesterday's close" : "Closed at noon";
 var b64 = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-var packDay = (day2, r) => [day2, PLAN[r.plan] ?? 0, (r.fade || []).filter((x) => x.end).map((x) => [tod4(x.t), x.d, q(x.e), q(x.s), x.u || 0, x.half ? 1 : 0, END[x.end] || 0, x.px == null ? 0 : q(x.px)]), r.gap && !r.gap.none && r.gap.end ? [r.gap.d, r.gap.e, r.gap.s, r.gap.tg, END[r.gap.end], r.gap.x, Math.round(r.gap.gs * 100), Math.round(r.gap.r * 100)] : 0];
+var packDay = (day2, r) => [day2, PLAN[r.plan] ?? 0, (r.fade || []).filter((x) => x.end).map((x) => [tod4(x.t), x.d, q(x.e), q(x.s), x.u || 0, x.half ? 1 : 0, END[x.end] || 0, x.px == null ? 0 : q(x.px), x.two === 1 ? 2 : x.two === 0 ? 1 : 0]), r.gap && !r.gap.none && r.gap.end ? [r.gap.d, r.gap.e, r.gap.s, r.gap.tg, END[r.gap.end], r.gap.x, Math.round(r.gap.gs * 100), Math.round(r.gap.r * 100)] : 0];
 function packBoard(days, upTo = Infinity) {
   let keys = Object.keys(days || {}).map(Number).filter((d) => d <= upTo).sort((a, b) => a - b).slice(-BOARD.carry), s = "";
   for (; ; ) {
@@ -483,15 +492,24 @@ function paperTotals(days) {
   }
   return { fade: { n: fr.length, r: sum(fr) }, gap: { n: gr.length, r: sum(gr) }, days: keys.length, first: keys[0] ?? null };
 }
+function twoTotals(list) {
+  const part = (k) => {
+    const a = list.filter((x) => x.two === k && x.r != null);
+    return { n: a.length, r: sum(a.map((x) => x.r)) };
+  };
+  return { both: part(1), only: part(0), need: BOARD.twoNeed };
+}
 function scoreText(days, day2, diff = 60) {
   const rec = days[day2] || { fade: [], gap: null }, tot = paperTotals(days), L = [`NASDAQ scorecard, ${dayName(day2)} (paper only, no orders)`, ""];
   const done = (rec.fade || []).filter((x) => x.end);
   if (!done.length) L.push("Fade alert: no trade today.");
-  for (const x of done) L.push(`Fade alert: ${x.d > 0 ? "LONG" : "SHORT"} at ${clock(x.t, diff)}, ${rText(fadeR(x))}. ${fadeHow(x)}.`);
+  for (const x of done) L.push(`Fade alert: ${x.d > 0 ? "LONG" : "SHORT"} at ${clock(x.t, diff)}, ${rText(fadeR(x))}. ${fadeHow(x)}.${x.two === 1 ? " Both feeds showed it." : x.two === 0 ? " Only Vest showed it." : ""}`);
   const g = rec.gap;
   L.push(g && !g.none && g.end ? `Opening gap test: ${g.d > 0 ? "LONG" : "SHORT"} at the open, ${rText(g.r)}. ${gapHow(g)}.` : "Opening gap test: no gap big enough today.");
   const part = (name, x) => x.n ? `${name} ${rText(x.r)} over ${x.n}${name === "fade" ? ` trade${x.n === 1 ? "" : "s"}` : ""}` : `${name}: none yet`;
   L.push("", `Since ${tot.first == null ? dayName(day2) : dayName(tot.first)}: ${part("fade", tot.fade)}. ${part("Gap test", tot.gap).replace(/^G/, "G")}.`);
+  const T2 = twoTotals(Object.values(days).flatMap((d) => (d.fade || []).map((x) => ({ two: x.two, r: fadeR(x) }))));
+  if (T2.both.n + T2.only.n) L.push(`Two-feed count: both feeds ${rText(T2.both.r)} over ${T2.both.n}, Vest only ${rText(T2.only.r)} over ${T2.only.n}. Judged at ${T2.need} trades.`);
   L.push("", done.length ? "Tap to put it in your app and log what you did:" : "Tap to put it in your app:", boardLink(days, day2));
   return L.join("\n");
 }
@@ -662,8 +680,34 @@ var live = {
     return +t.markPrice;
   },
   bandBars: async (now) => (await get("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "candleSnapshot", req: { coin: "xyz:XYZ100", interval: "15m", startTime: now - 30 * 864e5, endTime: now } }) })).map((x) => [x.t, +x.o, +x.h, +x.l, +x.c]),
+  /** The second feed for the two-feed note: Hyperliquid's NASDAQ. Short time limit, so a slow answer can't hold up an ENTER NOW. */
+  second: async (now) => {
+    const one = async (interval, days) => {
+      const r = await fetch("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "candleSnapshot", req: { coin: "xyz:XYZ100", interval, startTime: now - days * 864e5, endTime: now } }), signal: AbortSignal.timeout(4e3) });
+      if (!r.ok) throw new Error(`second feed ${r.status}`);
+      return (await r.json()).map((x) => [x.t, +x.o, +x.h, +x.l, +x.c]);
+    };
+    const [h1, m15] = await Promise.all([one("1h", 30), one("15m", 18)]);
+    return { h1, m15 };
+  },
   normalBars: async (now) => (await get("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "candleSnapshot", req: { coin: "xyz:XYZ100", interval: "15m", startTime: now - 18 * 864e5, endTime: now } }) })).map((x) => [x.t, +x.o, +x.h, +x.l, +x.c])
 };
+async function askSecond(s, a, feed, now, note = () => {
+}) {
+  if (!feed.second) return null;
+  let timer;
+  try {
+    const got = await Promise.race([feed.second(now), new Promise((_, no) => {
+      timer = setTimeout(() => no(new Error("second feed too slow")), 5e3);
+    })]), closed = (x, w) => x.filter((b) => b[0] + w * 6e4 <= now).map((b) => [nyMin(b[0]), ...b.slice(1)]).filter((b) => inSession(b[0]));
+    return feedAgrees(s, closed(got.h1, 60), closed(got.m15, 15), a);
+  } catch (e) {
+    note(`two-feed: ${String(e.message).slice(0, 80)}`);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 async function pass({ now, state, feed, send, note = () => {
 }, test = false, pause = wait2, mode = "half" }) {
   const t = nyMin(now), day2 = F6(t / DAY7), m = t - day2 * DAY7, dow = new Date(t * 6e4).getUTCDay(), date = new Date(t * 6e4).toISOString().slice(0, 10), diff = t - (F6(now / 6e4) - 360);
@@ -942,9 +986,11 @@ async function passFade({ now, state, feed, send, note = () => {
       const k = fadeTicket(s, price);
       note(`signal ${JSON.stringify({ tf: s.tf, L: s.level, wick: s.wick, ...k })}`);
       if (k.ok) {
-        state.tr = { day: day2, t, d: k.d, entry: k.entry, stop: k.stop, R: k.R, tp1: k.tp1, tp2: k.tp2, units: k.units, risk: k.risk, half: 0, end: null };
+        const two = await askSecond(s, a, feed, now, note);
+        note(`two-feed: ${two === 1 ? "both" : two === 0 ? "Vest only" : "not checked"}`);
+        state.tr = { two, day: day2, t, d: k.d, entry: k.entry, stop: k.stop, R: k.R, tp1: k.tp1, tp2: k.tp2, units: k.units, risk: k.risk, half: 0, end: null };
         state.took++;
-        await send(enterText(k, t, s.t + FADE.late, diff, vestLink(k, now)));
+        await send(enterText(k, t, s.t + FADE.late, diff, vestLink(k, now), two));
         return "enter";
       }
       if (warned) await send(noGoText(k.why, more));
@@ -984,7 +1030,7 @@ async function boardPass({ now, state, board, feed, send, note = () => {
   if (state.plan) rec.plan = state.plan;
   const tr = state.tr;
   if (tr && tr.day === day2) {
-    const row = { t: tr.t, d: tr.d, e: tr.entry, s: tr.stop, u: tr.units, half: tr.half ? 1 : 0, end: tr.end || null, px: tr.px ?? null }, i = rec.fade.findIndex((x) => x.t === tr.t);
+    const row = { t: tr.t, d: tr.d, e: tr.entry, s: tr.stop, u: tr.units, half: tr.half ? 1 : 0, end: tr.end || null, px: tr.px ?? null, two: tr.two ?? null }, i = rec.fade.findIndex((x) => x.t === tr.t);
     if (i >= 0) rec.fade[i] = row;
     else rec.fade.push(row);
   }
@@ -1037,6 +1083,13 @@ async function main() {
   if (process.argv[2] === "board") {
     const b = readBoard(), ks = Object.keys(b.days || {}).map(Number).sort((x, y) => x - y);
     console.log(ks.length ? scoreText(b.days, ks[ks.length - 1], nyMin(now) - (F6(now / 6e4) - 360)) : "No mornings on the scoreboard yet. The first row comes after the next NASDAQ session.");
+    return;
+  }
+  if (process.argv[2] === "two") {
+    const ny = (b, w) => b.filter((x) => x[0] + w * 6e4 <= now).map((x) => [nyMin(x[0]), ...x.slice(1)]).filter((x) => inSession(x[0])), [h, q2, two] = await Promise.all([live.bars("1h"), live.bars("15m"), live.second(now)]), V = [ny(h, 60), ny(q2, 15)], S2 = [ny(two.h1, 60), ny(two.m15, 15)], a = normal(S2[1]) || normal(V[1]);
+    const rows = fadeWalk(...V, a).signals;
+    console.log(`Vest ${V[1].length} candles, Hyperliquid ${S2[1].length}. Vest signals: ${rows.length}`);
+    for (const s of rows) console.log(`${new Date(s.t * 6e4).toISOString().slice(0, 16).replace("T", " ")} New York ${s.d > 0 ? "long" : "short"}: ${feedAgrees(s, ...S2, a) === 1 ? "both feeds" : "Vest only"}`);
     return;
   }
   const mf = "./nq-mom.json", readMom = () => {
@@ -1103,6 +1156,7 @@ async function main() {
 }
 if (/nqalert\.mjs$/.test(process.argv[1] || "")) main();
 export {
+  askSecond,
   boardPass,
   live,
   pass,
