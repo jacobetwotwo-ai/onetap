@@ -105,8 +105,8 @@ function walkLevels(h1, m15, { avg = null } = {}) {
 function ticket(s, price, risk = NQA.risk) {
   const stop = s.wick - s.d * NQA.pad * s.a, R = (price - stop) * s.d, k = R / s.a;
   if (!(R > 0)) return { grade: "PASS", why: "price is already past the stop", R, stop };
-  const grade = k < NQA.minK ? "PASS" : k < NQA.bigK ? "A" : "B", usd = grade === "B" ? risk / 2 : risk;
-  return { grade, why: grade === "PASS" ? "stop too tight" : null, side: s.d > 0 ? "LONG" : "SHORT", entry: price, stop, R, target: price + s.d * NQA.T * R, risk: usd, units: F(usd / R * 100) / 100, k };
+  const grade = k < NQA.minK ? "PASS" : k < NQA.bigK ? "A" : "B", usd2 = grade === "B" ? risk / 2 : risk;
+  return { grade, why: grade === "PASS" ? "stop too tight" : null, side: s.d > 0 ? "LONG" : "SHORT", entry: price, stop, R, target: price + s.d * NQA.T * R, risk: usd2, units: F(usd2 / R * 100) / 100, k };
 }
 var SHUT = { "2026-12-25": "Christmas", "2027-01-01": "New Year's Day", "2027-01-18": "Martin Luther King Day", "2027-02-15": "Presidents Day", "2027-03-26": "Good Friday", "2027-05-31": "Memorial Day", "2027-06-18": "Juneteenth", "2027-07-05": "Independence Day", "2027-09-06": "Labor Day", "2027-11-25": "Thanksgiving", "2027-12-24": "Christmas" };
 var EARLY = { "2026-12-24": "Christmas Eve", "2027-11-26": "the day after Thanksgiving" };
@@ -141,13 +141,13 @@ ${past.map((x) => `Already past ${n0(x.L)}: ${x.d < 0 ? "SHORT" : "LONG"} if it 
 Don't put orders at these. Wait for price to go past a level and close back on a 15-minute candle, ${T2(NQA.w0)} to ${T2(NQA.w1)}. I'll text you when price reaches a level, then again with the entry if it sets up.` };
 }
 var headsUp = (x, now, diff = 60) => {
-  const sh = x.d < 0, L = n0(x.L);
-  return `PRICE IS AT YOUR LEVEL: NASDAQ went ${sh ? "above" : "below"} ${L}
+  const sh = x.d < 0, L2 = n0(x.L);
+  return `PRICE IS AT YOUR LEVEL: NASDAQ went ${sh ? "above" : "below"} ${L2}
 Possible ${sh ? "SHORT" : "LONG"}. Don't enter yet.
 
 1. Open NAS100-PERP on Vest. Pick ${sh ? "Short" : "Long"} and Market, but don't press it.
 2. Wait for the 15-minute candle to close at ${clock((F(now / 15) + 1) * 15, diff)}.
-3. If it closes back ${sh ? "below" : "above"} ${L}, I'll text you the size, stop and target within a minute. Then you enter.
+3. If it closes back ${sh ? "below" : "above"} ${L2}, I'll text you the size, stop and target within a minute. Then you enter.
 4. If it doesn't, stay out. I'll keep checking every 15 minutes.
 
 No entry text from me means no trade.`;
@@ -163,8 +163,8 @@ Size ${k.units} (risks about $${k.risk})
 Stop ${n2(k.stop)}
 Target ${n2(k.target)}`;
 var headsUpHalf = (x, now, diff = 60) => {
-  const sh = x.d < 0, L = n0(x.L), c = (F(now / 15) + 1) * 15;
-  return `PRICE IS AT YOUR LEVEL: NASDAQ went ${sh ? "above" : "below"} ${L}
+  const sh = x.d < 0, L2 = n0(x.L), c = (F(now / 15) + 1) * 15;
+  return `PRICE IS AT YOUR LEVEL: NASDAQ went ${sh ? "above" : "below"} ${L2}
 Possible ${sh ? "SHORT" : "LONG"}. Don't enter yet.
 
 1. Open NAS100-PERP on Vest. Pick ${sh ? "Short" : "Long"} and Limit.
@@ -228,12 +228,12 @@ function swings(bars, tf, np, upTo) {
   const Z = [];
   for (let k = 2 * np; k < bars.length; k++) {
     if (bars[k].te > upTo) break;
-    const p = k - np, P = bars[p];
+    const p = k - np, P2 = bars[p];
     for (const d of [1, -1]) {
       const v = (y) => d > 0 ? y.l : -y.h;
       let piv = true;
-      for (let j = 1; j <= np; j++) if (!(v(P) < v(bars[p - j]) && v(P) < v(bars[p + j]))) piv = false;
-      if (piv) Z.push({ tf, d, L: d > 0 ? P.l : P.h, born: bars[k].te, to: bars[k].te + FADE.life });
+      for (let j = 1; j <= np; j++) if (!(v(P2) < v(bars[p - j]) && v(P2) < v(bars[p + j]))) piv = false;
+      if (piv) Z.push({ tf, d, L: d > 0 ? P2.l : P2.h, born: bars[k].te, to: bars[k].te + FADE.life });
     }
   }
   return Z;
@@ -303,7 +303,7 @@ function feedAgrees(s, h1, m15, a) {
   if (!s || !Array.isArray(m15) || m15.length < 200 || !Array.isArray(h1) || h1.length < 150 || m15[m15.length - 1][0] < s.t - 15) return null;
   return fadeWalk(h1, m15.filter((x) => x[0] < s.t), a).signals.some((x) => x.t === s.t && x.d === s.d) ? 1 : 0;
 }
-var twoText = (two) => two === 1 ? "Two-feed note: both feeds show it." : two === 0 ? "Two-feed note: only Vest shows it. Take it the same way, this is only being counted." : "Two-feed note: couldn't check. Take it the same way.";
+var twoText = (two2) => two2 === 1 ? "Two-feed note: both feeds show it." : two2 === 0 ? "Two-feed note: only Vest shows it. Take it the same way, this is only being counted." : "Two-feed note: couldn't check. Take it the same way.";
 var tick2 = (v) => Math.round(v * 4) / 4;
 var n02 = (v) => Math.round(v).toLocaleString("en-US");
 var n22 = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -353,10 +353,10 @@ ${up ? `SHORT if it pokes above ${up} and fails
 Nothing to do now. Don't place orders at these.
 From ${win} I'll text GET READY, then ENTER NOW with the exact size, stop and targets. No text means no trade.` };
 }
-var readyText = (d, at, diff = 60, closed = false) => `GET READY: possible ${d > 0 ? "LONG" : "SHORT"} on NASDAQ
+var readyText = (d, at, diff = 60, closed2 = false) => `GET READY: possible ${d > 0 ? "LONG" : "SHORT"} on NASDAQ
 Open NAS100-PERP on Vest. Don't enter yet.
-${closed ? `I'll text ENTER NOW or CANCEL at ${clock(at, diff)}.` : `The candle closes at ${clock(at, diff)}. I'll text ENTER NOW or CANCEL by ${clock(at + FADE.delay, diff)}.`}`;
-var enterText = (k, now, by, diff = 60, link = null, two) => `ENTER NOW: ${k.side} NASDAQ on Vest
+${closed2 ? `I'll text ENTER NOW or CANCEL at ${clock(at, diff)}.` : `The candle closes at ${clock(at, diff)}. I'll text ENTER NOW or CANCEL by ${clock(at + FADE.delay, diff)}.`}`;
+var enterText = (k, now, by, diff = 60, link = null, two2) => `ENTER NOW: ${k.side} NASDAQ on Vest
 Get in by ${clock(by, diff)} or skip it.
 
 1. ${k.d > 0 ? "Long" : "Short"} NAS100-PERP at market, size ${k.units}
@@ -365,9 +365,9 @@ ${k.half > 0 ? `3. Limit to close a third: ${buy(k.d)} ${k.half} at ${n22(k.tp1)
 4. Limit to close the rest: ${buy(k.d)} ${k.rest} at ${n22(k.tp2)}` : `3. Take profit for all of it at ${n22(k.tp2)}`}
 
 This risks about $${k.risk}. Price is near ${n02(k.entry)}.
-${k.half > 0 ? "Then leave it alone. I'll text you when to move the stop." : `Take nothing off early. If it reaches ${n22(k.tp1)} I'll text you to move the stop to entry. Most of these lose or scratch; the few that run pay for them.`}${two === void 0 ? "" : `
+${k.half > 0 ? "Then leave it alone. I'll text you when to move the stop." : `Take nothing off early. If it reaches ${n22(k.tp1)} I'll text you to move the stop to entry. Most of these lose or scratch; the few that run pay for them.`}${two2 === void 0 ? "" : `
 
-${twoText(two)}`}${link ? `
+${twoText(two2)}`}${link ? `
 
 One tap fills it in (computer, or phone unfolded and held sideways):
 ${link}` : ""}`;
@@ -449,7 +449,7 @@ function fadeR(tr, cost = BOARD.cost) {
 }
 var fadeHow = (tr) => tr.end === "stop" ? "Stopped out" : tr.end === "even" ? FADE.part > 0 ? "A third came off, the rest closed at entry" : "Reached 2R, then closed at entry" : tr.end === "target" ? FADE.part > 0 ? "A third came off and the rest reached the full target" : "Reached the full target" : tr.end === "time" ? FADE.part > 0 && tr.half ? "A third came off, the rest closed at the end of the day" : "Closed at the end of the day" : "Still open";
 function gapDay({ m15, m1, a, day: day2, cost = BOARD.cost }) {
-  const D0 = day2 * DAY4, G = BOARD.gap;
+  const D0 = day2 * DAY4, G2 = BOARD.gap;
   if (!(a > 0)) return null;
   if (SHUT[dateOf(day2)] || EARLY[dateOf(day2)]) return { none: 1, gs: 0 };
   let prev = null;
@@ -459,16 +459,16 @@ function gapDay({ m15, m1, a, day: day2, cost = BOARD.cost }) {
     if (tod4(b[0]) === 945 && dow >= 1 && dow <= 5 && !SHUT[date] && !EARLY[date]) prev = b;
   }
   if (!prev || F3(prev[0] / DAY4) < day2 - 5) return null;
-  const first = m15.find((b) => b[0] === D0 + G.open), at = m1.findIndex((b) => b[0] === D0 + G.open);
+  const first = m15.find((b) => b[0] === D0 + G2.open), at = m1.findIndex((b) => b[0] === D0 + G2.open);
   if (!first || at < 0) return null;
   const op = first[1], gap = op - prev[4], gs = Math.abs(gap) / a;
-  if (gs < G.min) return { none: 1, gs };
+  if (gs < G2.min) return { none: 1, gs };
   const d = gap > 0 ? -1 : 1, e = m1[at][1], tg = prev[4];
-  if ((tg - e) * d <= G.far * a) return { none: 1, gs };
-  const R = G.stop * a, s = e - d * R, c = cost / R, out = (end, x, g) => ({ d, e: q(e), s: q(s), tg: q(tg), gs, end, x: q(x), r: g - c });
+  if ((tg - e) * d <= G2.far * a) return { none: 1, gs };
+  const R = G2.stop * a, s = e - d * R, c = cost / R, out = (end, x, g) => ({ d, e: q(e), s: q(s), tg: q(tg), gs, end, x: q(x), r: g - c });
   for (let k = at; k < m1.length; k++) {
     const [t, o, h, l] = m1[k];
-    if (t >= D0 + G.end) return out("time", o, (o - e) * d / R);
+    if (t >= D0 + G2.end) return out("time", o, (o - e) * d / R);
     if (d > 0 ? l <= s : h >= s) return out("stop", s, -1);
     if (d > 0 ? h >= tg : l <= tg) return out("fill", tg, (tg - e) * d / R);
   }
@@ -507,18 +507,18 @@ function twoTotals(list) {
   return { both: part(1), only: part(0), need: BOARD.twoNeed };
 }
 function scoreText(days, day2, diff = 60) {
-  const rec = days[day2] || { fade: [], gap: null }, tot = paperTotals(days), L = [`NASDAQ scorecard, ${dayName(day2)} (paper only, no orders)`, ""];
+  const rec = days[day2] || { fade: [], gap: null }, tot = paperTotals(days), L2 = [`NASDAQ scorecard, ${dayName(day2)} (paper only, no orders)`, ""];
   const done = (rec.fade || []).filter((x) => x.end);
-  if (!done.length) L.push("Fade alert: no trade today.");
-  for (const x of done) L.push(`Fade alert: ${x.d > 0 ? "LONG" : "SHORT"} at ${clock(x.t, diff)}, ${rText(fadeR(x))}. ${fadeHow(x)}.${x.two === 1 ? " Both feeds showed it." : x.two === 0 ? " Only Vest showed it." : ""}`);
+  if (!done.length) L2.push("Fade alert: no trade today.");
+  for (const x of done) L2.push(`Fade alert: ${x.d > 0 ? "LONG" : "SHORT"} at ${clock(x.t, diff)}, ${rText(fadeR(x))}. ${fadeHow(x)}.${x.two === 1 ? " Both feeds showed it." : x.two === 0 ? " Only Vest showed it." : ""}`);
   const g = rec.gap;
-  L.push(g && !g.none && g.end ? `Opening gap test: ${g.d > 0 ? "LONG" : "SHORT"} at the open, ${rText(g.r)}. ${gapHow(g)}.` : "Opening gap test: no gap big enough today.");
+  L2.push(g && !g.none && g.end ? `Opening gap test: ${g.d > 0 ? "LONG" : "SHORT"} at the open, ${rText(g.r)}. ${gapHow(g)}.` : "Opening gap test: no gap big enough today.");
   const part = (name, x) => x.n ? `${name} ${rText(x.r)} over ${x.n}${name === "fade" ? ` trade${x.n === 1 ? "" : "s"}` : ""}` : `${name}: none yet`;
-  L.push("", `Since ${tot.first == null ? dayName(day2) : dayName(tot.first)}: ${part("fade", tot.fade)}. ${part("Gap test", tot.gap).replace(/^G/, "G")}.`);
+  L2.push("", `Since ${tot.first == null ? dayName(day2) : dayName(tot.first)}: ${part("fade", tot.fade)}. ${part("Gap test", tot.gap).replace(/^G/, "G")}.`);
   const T2 = twoTotals(Object.values(days).flatMap((d) => (d.fade || []).map((x) => ({ two: x.two, r: fadeR(x) }))));
-  if (T2.both.n + T2.only.n) L.push(`Two-feed count: both feeds ${rText(T2.both.r)} over ${T2.both.n}, Vest only ${rText(T2.only.r)} over ${T2.only.n}. Judged at ${T2.need} trades.`);
-  L.push("", done.length ? "Tap to put it in your app and log what you did:" : "Tap to put it in your app:", boardLink(days, day2));
-  return L.join("\n");
+  if (T2.both.n + T2.only.n) L2.push(`Two-feed count: both feeds ${rText(T2.both.r)} over ${T2.both.n}, Vest only ${rText(T2.only.r)} over ${T2.only.n}. Judged at ${T2.need} trades.`);
+  L2.push("", done.length ? "Tap to put it in your app and log what you did:" : "Tap to put it in your app:", boardLink(days, day2));
+  return L2.join("\n");
 }
 
 // src/nqmom.js
@@ -710,10 +710,1972 @@ async function passMom({ now, mom, feed, send, note = () => {
   return mom.pos ? "in a paper trade" : "flat";
 }
 
+// node_modules/@noble/hashes/utils.js
+function isBytes(a) {
+  return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array" && "BYTES_PER_ELEMENT" in a && a.BYTES_PER_ELEMENT === 1;
+}
+var atitle = (title) => title ? `"${title}" ` : "";
+function anumber(n, title = "") {
+  if (typeof n !== "number")
+    throw new TypeError(atitle(title) + "expected number, got " + typeof n);
+  if (!Number.isSafeInteger(n) || n < 0)
+    throw new RangeError(atitle(title) + "expected integer >= 0, got " + n);
+  return n;
+}
+function _checkOutputLength(length, title = "outputLen") {
+  anumber(length, title);
+  if (length >= 2 ** 29)
+    throw new RangeError(atitle(title) + "expected fewer than 2^29 bytes");
+  return length;
+}
+function abool(value, title = "") {
+  if (typeof value !== "boolean")
+    throw new TypeError(atitle(title) + "expected boolean, got type=" + typeof value);
+  return value;
+}
+function abytes(value, length, title = "") {
+  if (isBytes(value) && (length === void 0 || value.length === length))
+    return value;
+  if (length !== void 0)
+    anumber(length, "length");
+  const bytes = isBytes(value);
+  const ofLen = length !== void 0 ? ` of length ${length}` : "";
+  const got = bytes ? `length=${value.length}` : `type=${typeof value}`;
+  const message = atitle(title) + "expected Uint8Array" + ofLen + ", got " + got;
+  if (!bytes)
+    throw new TypeError(message);
+  throw new RangeError(message);
+}
+function ahash(h) {
+  if (typeof h !== "function" || typeof h.create !== "function")
+    throw new TypeError("expected hash wrapped by utils.createHasher");
+  if (Object.prototype.hasOwnProperty.call(h, "tupleMode") && h.tupleMode)
+    throw new TypeError("expected a byte-stream hash");
+  anumber(h.outputLen);
+  anumber(h.blockLen);
+  if (h.outputLen < 1 || h.blockLen < 1)
+    throw new Error("hash blockLen / outputLen must be >= 1");
+}
+function aexists(instance, checkFinished = true) {
+  if (checkFinished !== true && checkFinished !== false)
+    throw new TypeError('"checkFinished" expected boolean, got type=' + typeof checkFinished);
+  if (instance.destroyed)
+    throw new Error("hash was destroyed");
+  if (checkFinished && instance.finished)
+    throw new Error("digest() was already called");
+}
+function aoutput(out, instance) {
+  abytes(out, void 0, "output");
+  const min = instance.outputLen;
+  if (!(out.length >= min)) {
+    throw new RangeError('"output" expected length >= ' + min);
+  }
+}
+function _i32(arr) {
+  return new Int32Array(arr.buffer, arr.byteOffset, Math.floor(arr.byteLength / 4));
+}
+function clean(...arrays) {
+  for (let i = 0; i < arrays.length; i++) {
+    arrays[i].fill(0);
+  }
+}
+function createView(arr) {
+  return new DataView(arr.buffer, arr.byteOffset, arr.byteLength);
+}
+var isLE = /* @__PURE__ */ (() => new Uint8Array(new Uint32Array([287454020]).buffer)[0] === 68)();
+function byteSwap(word2) {
+  return word2 << 24 & 4278190080 | word2 << 8 & 16711680 | word2 >>> 8 & 65280 | word2 >>> 24 & 255;
+}
+function byteSwap32(arr) {
+  for (let i = 0; i < arr.length; i++) {
+    arr[i] = byteSwap(arr[i]);
+  }
+  return arr;
+}
+var swap32IfBE = isLE ? (u) => u : byteSwap32;
+function _hashOnce(hash, message) {
+  try {
+    _checkOutputLength(hash.outputLen);
+    return hash.update(message).digest();
+  } catch (error) {
+    hash.destroy();
+    throw error;
+  }
+}
+function _digestOutput(hash) {
+  let out;
+  try {
+    out = new Uint8Array(_checkOutputLength(hash.outputLen));
+    hash.digestInto(out);
+    return out;
+  } catch (error) {
+    if (out)
+      clean(out);
+    hash.destroy();
+    throw error;
+  }
+}
+function _wrapShortHash(stateful, maxLen, direct, onlyDefaultOpts = false) {
+  const U8_PROTOTYPE = Uint8Array.prototype;
+  const GET_PROTOTYPE = Object.getPrototypeOf;
+  const IS_VIEW = ArrayBuffer.isView;
+  const HAS_OWN = Object.prototype.hasOwnProperty;
+  const GET_TAG = Object.getOwnPropertyDescriptor(GET_PROTOTYPE(U8_PROTOTYPE), Symbol.toStringTag).get;
+  const oneShot = (msg, opts) => (
+    // These intrinsic checks cannot invoke input-controlled code: Proxies fail isView before
+    // getPrototypeOf, while subclasses, Buffer, cross-realm views, and forged metadata stay on the
+    // stateful path. Passing all checks guarantees a plain Uint8Array, so abytes(msg) is skipped.
+    onlyDefaultOpts && opts !== void 0 || !IS_VIEW(msg) || GET_PROTOTYPE(msg) !== U8_PROTOTYPE || GET_TAG.call(msg) !== "Uint8Array" || HAS_OWN.call(msg, "length") || HAS_OWN.call(msg, "buffer") || HAS_OWN.call(msg, "byteOffset") || HAS_OWN.call(msg, "byteLength") || msg.length > maxLen ? stateful(msg, opts) : direct(msg, msg.length)
+  );
+  return Object.freeze(Object.assign(oneShot, stateful));
+}
+function _initHasher(hashC, hashCons, info) {
+  const tmp = hashCons(void 0);
+  hashC.outputLen = tmp.outputLen;
+  hashC.blockLen = tmp.blockLen;
+  hashC.canXOF = tmp.canXOF;
+  hashC.create = (opts) => hashCons(opts);
+  if (info)
+    Object.assign(hashC, info);
+  return Object.freeze(hashC);
+}
+function _createHasher(hashCons, info) {
+  const hashC = (msg, opts) => {
+    const h = hashCons(opts);
+    try {
+      return h.update(msg).digest();
+    } catch (error) {
+      h.destroy();
+      throw error;
+    }
+  };
+  return _initHasher(hashC, hashCons, info);
+}
+var oidNist = (suffix) => ({
+  // Current NIST hashAlgs suffixes used here fit in one DER subidentifier octet.
+  // Larger suffix values would need base-128 OID encoding and a different length byte.
+  oid: Uint8Array.from([6, 9, 96, 134, 72, 1, 101, 3, 4, 2, suffix])
+});
+
+// node_modules/@noble/hashes/sha3.js
+var SHA3_IOTA = /* @__PURE__ */ (() => {
+  const t = new Int32Array(48);
+  for (let round = 0, R = 1; round < 24; round++) {
+    for (let j = 0; j < 7; j++) {
+      R = (R << 1 ^ (R >> 7) * 113) & 255;
+      if (R & 2) {
+        if (j === 0)
+          t[round] ^= 1;
+        else
+          t[round + 24] ^= 1 << (1 << j - 1) - 1;
+      }
+    }
+  }
+  return t;
+})();
+var SHA3_SCRATCH = /* @__PURE__ */ new Int32Array(50);
+var rotl = (x, s) => x << s | x >>> 32 - s;
+function keccakP1600BI(s, rounds) {
+  const t = SHA3_SCRATCH;
+  let v;
+  let c0, c1, c2, c3, c4;
+  let c5, c6, c7, c8, c9;
+  let d0, d1, d2, d3, d4;
+  let d5, d6, d7, d8, d9;
+  let e0, e1, e2, e3, e4;
+  c0 = s[0] ^ s[10] ^ s[20] ^ s[30] ^ s[40];
+  c1 = s[1] ^ s[11] ^ s[21] ^ s[31] ^ s[41];
+  c2 = s[2] ^ s[12] ^ s[22] ^ s[32] ^ s[42];
+  c3 = s[3] ^ s[13] ^ s[23] ^ s[33] ^ s[43];
+  c4 = s[4] ^ s[14] ^ s[24] ^ s[34] ^ s[44];
+  c5 = s[5] ^ s[15] ^ s[25] ^ s[35] ^ s[45];
+  c6 = s[6] ^ s[16] ^ s[26] ^ s[36] ^ s[46];
+  c7 = s[7] ^ s[17] ^ s[27] ^ s[37] ^ s[47];
+  c8 = s[8] ^ s[18] ^ s[28] ^ s[38] ^ s[48];
+  c9 = s[9] ^ s[19] ^ s[29] ^ s[39] ^ s[49];
+  const start = 24 - rounds;
+  for (let round = start & ~1; round < 24; round++) {
+    if (round < start)
+      t.set(s);
+    else {
+      const a = s, b = t;
+      d0 = rotl(c3, 1) ^ c8;
+      d1 = c2 ^ c9;
+      d2 = rotl(c5, 1) ^ c0;
+      d3 = c4 ^ c1;
+      d4 = rotl(c7, 1) ^ c2;
+      d5 = c6 ^ c3;
+      d6 = rotl(c9, 1) ^ c4;
+      d7 = c8 ^ c5;
+      d8 = rotl(c1, 1) ^ c6;
+      d9 = c0 ^ c7;
+      e0 = a[0] ^ d0;
+      e1 = rotl(a[12] ^ d2, 22);
+      e2 = rotl(a[25] ^ d5, 22);
+      e3 = rotl(a[37] ^ d7, 11);
+      e4 = rotl(a[48] ^ d8, 7);
+      v = e0 ^ e1 & e2 ^ SHA3_IOTA[round];
+      b[0] = v;
+      c0 = v;
+      v = e1 ^ ~e2 & e3;
+      b[2] = v;
+      c2 = v;
+      v = ~e2 ^ (e3 | e4);
+      b[4] = v;
+      c4 = v;
+      v = e3 ^ e4 & e0;
+      b[6] = v;
+      c6 = v;
+      v = e4 ^ (e0 | e1);
+      b[8] = v;
+      c8 = v;
+      e0 = rotl(a[6] ^ d6, 14);
+      e1 = rotl(a[18] ^ d8, 10);
+      e2 = rotl(a[21] ^ d1, 2);
+      e3 = rotl(a[33] ^ d3, 23);
+      e4 = rotl(a[45] ^ d5, 31);
+      v = e0 ^ e1 & e2;
+      b[10] = v;
+      c0 ^= v;
+      v = e1 ^ (e2 | e3);
+      b[12] = v;
+      c2 ^= v;
+      v = e2 ^ (~e3 | e4);
+      b[14] = v;
+      c4 ^= v;
+      v = e3 ^ e4 & e0;
+      b[16] = v;
+      c6 ^= v;
+      v = e4 ^ (e0 | e1);
+      b[18] = v;
+      c8 ^= v;
+      e0 = rotl(a[3] ^ d3, 1);
+      e1 = rotl(a[14] ^ d4, 3);
+      e2 = rotl(a[27] ^ d7, 13);
+      e3 = rotl(a[38] ^ d8, 4);
+      e4 = rotl(a[40] ^ d0, 9);
+      v = e0 ^ e1 & e2;
+      b[20] = v;
+      c0 ^= v;
+      v = e1 ^ (e2 | e3);
+      b[22] = v;
+      c2 ^= v;
+      v = e2 ^ e3 & e4;
+      b[24] = v;
+      c4 ^= v;
+      v = e3 ^ (e4 | ~e0);
+      b[26] = v;
+      c6 ^= v;
+      v = e4 ^ (e0 | e1);
+      b[28] = v;
+      c8 ^= v;
+      e0 = rotl(a[9] ^ d9, 14);
+      e1 = rotl(a[10] ^ d0, 18);
+      e2 = rotl(a[22] ^ d2, 5);
+      e3 = rotl(a[35] ^ d5, 8);
+      e4 = rotl(a[46] ^ d6, 28);
+      v = e0 ^ (e1 | e2);
+      b[30] = v;
+      c0 ^= v;
+      v = e1 ^ e2 & ~e3;
+      b[32] = v;
+      c2 ^= v;
+      v = e2 ^ e3 & e4;
+      b[34] = v;
+      c4 ^= v;
+      v = e3 ^ (e4 | e0);
+      b[36] = v;
+      c6 ^= v;
+      v = e4 ^ e0 & e1;
+      b[38] = v;
+      c8 ^= v;
+      e0 = rotl(a[4] ^ d4, 31);
+      e1 = rotl(a[17] ^ d7, 28);
+      e2 = rotl(a[29] ^ d9, 20);
+      e3 = rotl(a[31] ^ d1, 21);
+      e4 = rotl(a[42] ^ d2, 1);
+      v = e0 ^ e1 & e2;
+      b[40] = v;
+      c0 ^= v;
+      v = e1 ^ (e2 | ~e3);
+      b[42] = v;
+      c2 ^= v;
+      v = e2 ^ (e3 | e4);
+      b[44] = v;
+      c4 ^= v;
+      v = e3 ^ e4 & e0;
+      b[46] = v;
+      c6 ^= v;
+      v = e4 ^ (e0 | e1);
+      b[48] = v;
+      c8 ^= v;
+      e0 = a[1] ^ d1;
+      e1 = rotl(a[13] ^ d3, 22);
+      e2 = rotl(a[24] ^ d4, 21);
+      e3 = rotl(a[36] ^ d6, 10);
+      e4 = rotl(a[49] ^ d9, 7);
+      v = e0 ^ e1 & e2 ^ SHA3_IOTA[round + 24];
+      b[1] = v;
+      c1 = v;
+      v = e1 ^ ~e2 & e3;
+      b[3] = v;
+      c3 = v;
+      v = ~e2 ^ (e3 | e4);
+      b[5] = v;
+      c5 = v;
+      v = e3 ^ e4 & e0;
+      b[7] = v;
+      c7 = v;
+      v = e4 ^ (e0 | e1);
+      b[9] = v;
+      c9 = v;
+      e0 = rotl(a[7] ^ d7, 14);
+      e1 = rotl(a[19] ^ d9, 10);
+      e2 = rotl(a[20] ^ d0, 1);
+      e3 = rotl(a[32] ^ d2, 22);
+      e4 = rotl(a[44] ^ d4, 30);
+      v = e0 ^ e1 & e2;
+      b[11] = v;
+      c1 ^= v;
+      v = e1 ^ (e2 | e3);
+      b[13] = v;
+      c3 ^= v;
+      v = e2 ^ (~e3 | e4);
+      b[15] = v;
+      c5 ^= v;
+      v = e3 ^ e4 & e0;
+      b[17] = v;
+      c7 ^= v;
+      v = e4 ^ (e0 | e1);
+      b[19] = v;
+      c9 ^= v;
+      e0 = a[2] ^ d2;
+      e1 = rotl(a[15] ^ d5, 3);
+      e2 = rotl(a[26] ^ d6, 12);
+      e3 = rotl(a[39] ^ d9, 4);
+      e4 = rotl(a[41] ^ d1, 9);
+      v = e0 ^ e1 & e2;
+      b[21] = v;
+      c1 ^= v;
+      v = e1 ^ (e2 | e3);
+      b[23] = v;
+      c3 ^= v;
+      v = e2 ^ e3 & e4;
+      b[25] = v;
+      c5 ^= v;
+      v = e3 ^ (e4 | ~e0);
+      b[27] = v;
+      c7 ^= v;
+      v = e4 ^ (e0 | e1);
+      b[29] = v;
+      c9 ^= v;
+      e0 = rotl(a[8] ^ d8, 13);
+      e1 = rotl(a[11] ^ d1, 18);
+      e2 = rotl(a[23] ^ d3, 5);
+      e3 = rotl(a[34] ^ d4, 7);
+      e4 = rotl(a[47] ^ d7, 28);
+      v = e0 ^ (e1 | e2);
+      b[31] = v;
+      c1 ^= v;
+      v = e1 ^ e2 & ~e3;
+      b[33] = v;
+      c3 ^= v;
+      v = e2 ^ e3 & e4;
+      b[35] = v;
+      c5 ^= v;
+      v = e3 ^ (e4 | e0);
+      b[37] = v;
+      c7 ^= v;
+      v = e4 ^ e0 & e1;
+      b[39] = v;
+      c9 ^= v;
+      e0 = rotl(a[5] ^ d5, 31);
+      e1 = rotl(a[16] ^ d6, 27);
+      e2 = rotl(a[28] ^ d8, 19);
+      e3 = rotl(a[30] ^ d0, 20);
+      e4 = rotl(a[43] ^ d3, 1);
+      v = e0 ^ e1 & e2;
+      b[41] = v;
+      c1 ^= v;
+      v = e1 ^ (e2 | ~e3);
+      b[43] = v;
+      c3 ^= v;
+      v = e2 ^ (e3 | e4);
+      b[45] = v;
+      c5 ^= v;
+      v = e3 ^ e4 & e0;
+      b[47] = v;
+      c7 ^= v;
+      v = e4 ^ (e0 | e1);
+      b[49] = v;
+      c9 ^= v;
+    }
+    round++;
+    {
+      const a = t, b = s;
+      d0 = rotl(c3, 1) ^ c8;
+      d1 = c2 ^ c9;
+      d2 = rotl(c5, 1) ^ c0;
+      d3 = c4 ^ c1;
+      d4 = rotl(c7, 1) ^ c2;
+      d5 = c6 ^ c3;
+      d6 = rotl(c9, 1) ^ c4;
+      d7 = c8 ^ c5;
+      d8 = rotl(c1, 1) ^ c6;
+      d9 = c0 ^ c7;
+      e0 = a[0] ^ d0;
+      e1 = rotl(a[12] ^ d2, 22);
+      e2 = rotl(a[25] ^ d5, 22);
+      e3 = rotl(a[37] ^ d7, 11);
+      e4 = rotl(a[48] ^ d8, 7);
+      v = e0 ^ e1 & e2 ^ SHA3_IOTA[round];
+      b[0] = v;
+      c0 = v;
+      v = e1 ^ ~e2 & e3;
+      b[2] = v;
+      c2 = v;
+      v = ~e2 ^ (e3 | e4);
+      b[4] = v;
+      c4 = v;
+      v = e3 ^ e4 & e0;
+      b[6] = v;
+      c6 = v;
+      v = e4 ^ (e0 | e1);
+      b[8] = v;
+      c8 = v;
+      e0 = rotl(a[6] ^ d6, 14);
+      e1 = rotl(a[18] ^ d8, 10);
+      e2 = rotl(a[21] ^ d1, 2);
+      e3 = rotl(a[33] ^ d3, 23);
+      e4 = rotl(a[45] ^ d5, 31);
+      v = e0 ^ e1 & e2;
+      b[10] = v;
+      c0 ^= v;
+      v = e1 ^ (e2 | e3);
+      b[12] = v;
+      c2 ^= v;
+      v = e2 ^ (~e3 | e4);
+      b[14] = v;
+      c4 ^= v;
+      v = e3 ^ e4 & e0;
+      b[16] = v;
+      c6 ^= v;
+      v = e4 ^ (e0 | e1);
+      b[18] = v;
+      c8 ^= v;
+      e0 = rotl(a[3] ^ d3, 1);
+      e1 = rotl(a[14] ^ d4, 3);
+      e2 = rotl(a[27] ^ d7, 13);
+      e3 = rotl(a[38] ^ d8, 4);
+      e4 = rotl(a[40] ^ d0, 9);
+      v = e0 ^ e1 & e2;
+      b[20] = v;
+      c0 ^= v;
+      v = e1 ^ (e2 | e3);
+      b[22] = v;
+      c2 ^= v;
+      v = e2 ^ e3 & e4;
+      b[24] = v;
+      c4 ^= v;
+      v = e3 ^ (e4 | ~e0);
+      b[26] = v;
+      c6 ^= v;
+      v = e4 ^ (e0 | e1);
+      b[28] = v;
+      c8 ^= v;
+      e0 = rotl(a[9] ^ d9, 14);
+      e1 = rotl(a[10] ^ d0, 18);
+      e2 = rotl(a[22] ^ d2, 5);
+      e3 = rotl(a[35] ^ d5, 8);
+      e4 = rotl(a[46] ^ d6, 28);
+      v = e0 ^ (e1 | e2);
+      b[30] = v;
+      c0 ^= v;
+      v = e1 ^ e2 & ~e3;
+      b[32] = v;
+      c2 ^= v;
+      v = e2 ^ e3 & e4;
+      b[34] = v;
+      c4 ^= v;
+      v = e3 ^ (e4 | e0);
+      b[36] = v;
+      c6 ^= v;
+      v = e4 ^ e0 & e1;
+      b[38] = v;
+      c8 ^= v;
+      e0 = rotl(a[4] ^ d4, 31);
+      e1 = rotl(a[17] ^ d7, 28);
+      e2 = rotl(a[29] ^ d9, 20);
+      e3 = rotl(a[31] ^ d1, 21);
+      e4 = rotl(a[42] ^ d2, 1);
+      v = e0 ^ e1 & e2;
+      b[40] = v;
+      c0 ^= v;
+      v = e1 ^ (e2 | ~e3);
+      b[42] = v;
+      c2 ^= v;
+      v = e2 ^ (e3 | e4);
+      b[44] = v;
+      c4 ^= v;
+      v = e3 ^ e4 & e0;
+      b[46] = v;
+      c6 ^= v;
+      v = e4 ^ (e0 | e1);
+      b[48] = v;
+      c8 ^= v;
+      e0 = a[1] ^ d1;
+      e1 = rotl(a[13] ^ d3, 22);
+      e2 = rotl(a[24] ^ d4, 21);
+      e3 = rotl(a[36] ^ d6, 10);
+      e4 = rotl(a[49] ^ d9, 7);
+      v = e0 ^ e1 & e2 ^ SHA3_IOTA[round + 24];
+      b[1] = v;
+      c1 = v;
+      v = e1 ^ ~e2 & e3;
+      b[3] = v;
+      c3 = v;
+      v = ~e2 ^ (e3 | e4);
+      b[5] = v;
+      c5 = v;
+      v = e3 ^ e4 & e0;
+      b[7] = v;
+      c7 = v;
+      v = e4 ^ (e0 | e1);
+      b[9] = v;
+      c9 = v;
+      e0 = rotl(a[7] ^ d7, 14);
+      e1 = rotl(a[19] ^ d9, 10);
+      e2 = rotl(a[20] ^ d0, 1);
+      e3 = rotl(a[32] ^ d2, 22);
+      e4 = rotl(a[44] ^ d4, 30);
+      v = e0 ^ e1 & e2;
+      b[11] = v;
+      c1 ^= v;
+      v = e1 ^ (e2 | e3);
+      b[13] = v;
+      c3 ^= v;
+      v = e2 ^ (~e3 | e4);
+      b[15] = v;
+      c5 ^= v;
+      v = e3 ^ e4 & e0;
+      b[17] = v;
+      c7 ^= v;
+      v = e4 ^ (e0 | e1);
+      b[19] = v;
+      c9 ^= v;
+      e0 = a[2] ^ d2;
+      e1 = rotl(a[15] ^ d5, 3);
+      e2 = rotl(a[26] ^ d6, 12);
+      e3 = rotl(a[39] ^ d9, 4);
+      e4 = rotl(a[41] ^ d1, 9);
+      v = e0 ^ e1 & e2;
+      b[21] = v;
+      c1 ^= v;
+      v = e1 ^ (e2 | e3);
+      b[23] = v;
+      c3 ^= v;
+      v = e2 ^ e3 & e4;
+      b[25] = v;
+      c5 ^= v;
+      v = e3 ^ (e4 | ~e0);
+      b[27] = v;
+      c7 ^= v;
+      v = e4 ^ (e0 | e1);
+      b[29] = v;
+      c9 ^= v;
+      e0 = rotl(a[8] ^ d8, 13);
+      e1 = rotl(a[11] ^ d1, 18);
+      e2 = rotl(a[23] ^ d3, 5);
+      e3 = rotl(a[34] ^ d4, 7);
+      e4 = rotl(a[47] ^ d7, 28);
+      v = e0 ^ (e1 | e2);
+      b[31] = v;
+      c1 ^= v;
+      v = e1 ^ e2 & ~e3;
+      b[33] = v;
+      c3 ^= v;
+      v = e2 ^ e3 & e4;
+      b[35] = v;
+      c5 ^= v;
+      v = e3 ^ (e4 | e0);
+      b[37] = v;
+      c7 ^= v;
+      v = e4 ^ e0 & e1;
+      b[39] = v;
+      c9 ^= v;
+      e0 = rotl(a[5] ^ d5, 31);
+      e1 = rotl(a[16] ^ d6, 27);
+      e2 = rotl(a[28] ^ d8, 19);
+      e3 = rotl(a[30] ^ d0, 20);
+      e4 = rotl(a[43] ^ d3, 1);
+      v = e0 ^ e1 & e2;
+      b[41] = v;
+      c1 ^= v;
+      v = e1 ^ (e2 | ~e3);
+      b[43] = v;
+      c3 ^= v;
+      v = e2 ^ (e3 | e4);
+      b[45] = v;
+      c5 ^= v;
+      v = e3 ^ e4 & e0;
+      b[47] = v;
+      c7 ^= v;
+      v = e4 ^ (e0 | e1);
+      b[49] = v;
+      c9 ^= v;
+    }
+  }
+}
+function unshuffle32(x) {
+  let t = (x ^ x >>> 1) & 572662306;
+  x ^= t ^ t << 1;
+  t = (x ^ x >>> 2) & 202116108;
+  x ^= t ^ t << 2;
+  t = (x ^ x >>> 4) & 15728880;
+  x ^= t ^ t << 4;
+  t = (x ^ x >>> 8) & 65280;
+  return x ^ t ^ t << 8;
+}
+function shuffle32(x) {
+  let t = (x ^ x >>> 8) & 65280;
+  x ^= t ^ t << 8;
+  t = (x ^ x >>> 4) & 15728880;
+  x ^= t ^ t << 4;
+  t = (x ^ x >>> 2) & 202116108;
+  x ^= t ^ t << 2;
+  t = (x ^ x >>> 1) & 572662306;
+  return x ^ t ^ t << 1;
+}
+function toBI(s, words) {
+  for (let i = 0; i < words; i += 2) {
+    const lo = unshuffle32(s[i]);
+    const hi = unshuffle32(s[i + 1]);
+    s[i] = lo & 65535 | hi << 16;
+    s[i + 1] = lo >>> 16 | hi & 4294901760;
+  }
+}
+function fromBI(s, words) {
+  for (let i = 0; i < words; i += 2) {
+    const ev = s[i];
+    const od = s[i + 1];
+    s[i] = shuffle32(ev & 65535 | od << 16);
+    s[i + 1] = shuffle32(ev >>> 16 | od & 4294901760);
+  }
+}
+function flipLC(s) {
+  s[2] = ~s[2];
+  s[3] = ~s[3];
+  s[14] = ~s[14];
+  s[15] = ~s[15];
+  s[16] = ~s[16];
+  s[17] = ~s[17];
+  s[28] = ~s[28];
+  s[29] = ~s[29];
+  s[34] = ~s[34];
+  s[35] = ~s[35];
+  s[44] = ~s[44];
+  s[45] = ~s[45];
+}
+function wipeScratch() {
+  for (let i = 0; i < 50; i++)
+    SHA3_SCRATCH[i] = 0;
+}
+function keccakP1600(s, rounds) {
+  toBI(s, 50);
+  flipLC(s);
+  keccakP1600BI(s, rounds);
+  flipLC(s);
+  fromBI(s, 50);
+  wipeScratch();
+}
+function absorbBlocksBI(s, data, offset, blocks, rateWords, rounds) {
+  toBI(s, 50);
+  flipLC(s);
+  for (let b = 0; b < blocks; b++, offset += rateWords) {
+    for (let i = 0; i < rateWords; i += 2) {
+      const lo = unshuffle32(data[offset + i]);
+      const hi = unshuffle32(data[offset + i + 1]);
+      s[i] ^= lo & 65535 | hi << 16;
+      s[i + 1] ^= lo >>> 16 | hi & 4294901760;
+    }
+    keccakP1600BI(s, rounds);
+  }
+  flipLC(s);
+  fromBI(s, 50);
+  wipeScratch();
+}
+var setBytes = Uint8Array.prototype.set;
+function keccakOneShotCore(input, len, suffix, blockLen, outputLen, state, state32, stateI32) {
+  for (let i = 0; i < len; i++)
+    state[i] = input[i];
+  state[len] ^= suffix;
+  const inWords = (len >>> 3) + 1 << 1;
+  const lastInTail = len >= blockLen - 8;
+  if (lastInTail)
+    state[blockLen - 1] ^= 128;
+  swap32IfBE(state32);
+  toBI(stateI32, inWords);
+  if (!lastInTail)
+    stateI32[(blockLen >>> 2) - 1] = -2147483648;
+  flipLC(stateI32);
+  keccakP1600BI(stateI32, 24);
+  flipLC(stateI32);
+  fromBI(stateI32, outputLen + 7 >>> 3 << 1);
+  swap32IfBE(state32);
+  wipeScratch();
+  const out = new Uint8Array(outputLen);
+  for (let i = 0; i < outputLen; i++)
+    out[i] = state[i];
+  return out;
+}
+var KeccakFixed = class _KeccakFixed {
+  state;
+  pos = 0;
+  posOut = 0;
+  finished = false;
+  state32;
+  stateI32;
+  destroyed = false;
+  blockLen;
+  suffix;
+  outputLen;
+  canXOF = false;
+  constructor(blockLen, suffix, outputLen) {
+    this.blockLen = blockLen;
+    this.suffix = suffix;
+    this.outputLen = outputLen;
+    const buffer = new ArrayBuffer(200);
+    this.state = new Uint8Array(buffer);
+    this.state32 = new Uint32Array(buffer);
+    this.stateI32 = new Int32Array(buffer);
+  }
+  clone() {
+    return this._cloneInto();
+  }
+  keccak() {
+    const { state32 } = this;
+    swap32IfBE(state32);
+    keccakP1600(this.stateI32, 24);
+    swap32IfBE(state32);
+    this.posOut = 0;
+    this.pos = 0;
+  }
+  update(data) {
+    aexists(this);
+    abytes(data);
+    const { blockLen, state, stateI32 } = this;
+    const len = data.length;
+    const blockLen32 = blockLen >>> 2;
+    const dataI32 = data.byteOffset % 4 === 0 && len >= blockLen ? _i32(data) : void 0;
+    for (let pos = 0; pos < len; ) {
+      if (dataI32 !== void 0 && this.pos === 0 && pos % 4 === 0 && len - pos >= blockLen) {
+        const blocks = Math.floor((len - pos) / blockLen);
+        if (isLE && blocks >= 2) {
+          absorbBlocksBI(stateI32, dataI32, pos / 4, blocks, blockLen32, 24);
+          pos += blocks * blockLen;
+          this.posOut = 0;
+          continue;
+        }
+        for (let i = 0, o = pos / 4; i < blockLen32; i++)
+          stateI32[i] ^= dataI32[o + i];
+        pos += blockLen;
+        this.keccak();
+        continue;
+      }
+      const take = Math.min(blockLen - this.pos, len - pos);
+      for (let i = 0; i < take; i++)
+        state[this.pos++] ^= data[pos++];
+      if (this.pos === blockLen)
+        this.keccak();
+    }
+    return this;
+  }
+  digestInto(out) {
+    aexists(this);
+    aoutput(out, this);
+    this.finished = true;
+    const { state, suffix, pos, blockLen, outputLen } = this;
+    state[pos] ^= suffix;
+    state[blockLen - 1] ^= 128;
+    this.keccak();
+    for (let i = 0; i < outputLen; i++)
+      out[i] = state[i];
+    this.destroy();
+  }
+  digest() {
+    aexists(this);
+    const out = new Uint8Array(this.outputLen);
+    this.digestInto(out);
+    return out;
+  }
+  destroy() {
+    this.destroyed = true;
+    this.state.fill(0);
+  }
+  _cloneInto(to) {
+    const { blockLen, suffix, outputLen } = this;
+    to ||= new _KeccakFixed(blockLen, suffix, outputLen);
+    to.blockLen = blockLen;
+    to.state32.set(this.state32);
+    to.pos = this.pos;
+    to.posOut = this.posOut;
+    to.finished = this.finished;
+    to.suffix = suffix;
+    to.outputLen = outputLen;
+    to.destroyed = this.destroyed;
+    return to;
+  }
+};
+var genKeccak = (suffix, blockLen, outputLen, info) => {
+  const stateful = _createHasher(() => new KeccakFixed(blockLen, suffix, outputLen), info);
+  const buf = new ArrayBuffer(200);
+  const sharedState = new Uint8Array(buf);
+  const sharedState32 = new Uint32Array(buf);
+  const sharedStateI32 = new Int32Array(buf);
+  let busy = false;
+  const hashOneShot = (input, len) => {
+    const shared = !busy;
+    const b = shared ? buf : new ArrayBuffer(200);
+    const state = shared ? sharedState : new Uint8Array(b);
+    const state32 = shared ? sharedState32 : new Uint32Array(b);
+    const stateI32 = shared ? sharedStateI32 : new Int32Array(b);
+    if (shared)
+      busy = true;
+    try {
+      return keccakOneShotCore(input, len, suffix, blockLen, outputLen, state, state32, stateI32);
+    } finally {
+      for (let i = 0; i < 50; i++)
+        stateI32[i] = 0;
+      if (shared)
+        busy = false;
+    }
+  };
+  return _wrapShortHash(stateful, blockLen - 1, hashOneShot);
+};
+var keccak_256 = /* @__PURE__ */ genKeccak(1, 136, 32);
+
+// node_modules/@noble/secp256k1/index.js
+var freeze = Object.freeze;
+var P = 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2fn;
+var N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+var Gx = 0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n;
+var Gy = 0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n;
+var secp256k1_CURVE = freeze({
+  p: P,
+  n: N,
+  h: 1n,
+  a: 0n,
+  b: 7n,
+  Gx,
+  Gy
+});
+var L = 32;
+var isBytes2 = (a) => {
+  return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array" && a.BYTES_PER_ELEMENT === 1;
+};
+var abytes2 = (value, length, title = "") => {
+  if (isBytes2(value) && (length === void 0 || value.length === length))
+    return value;
+  const bytes = isBytes2(value);
+  const ofLen = length !== void 0 ? ` of length ${length}` : "";
+  const got = bytes ? `length=${value.length}` : `type=${typeof value}`;
+  const message = (title ? `"${title}" ` : "") + "expected Uint8Array" + ofLen + ", got " + got;
+  if (!bytes)
+    throw new TypeError(message);
+  throw new RangeError(message);
+};
+var abool2 = (value, title) => {
+  if (typeof value !== "boolean")
+    throw new TypeError(`"${title}" expected boolean, got type=${typeof value}`);
+  return value;
+};
+var cloneBytes = (value) => Uint8Array.from(value);
+var snapshotBytes = (value, title, length) => cloneBytes(abytes2(value, length, title));
+var padh = (n, pad) => n.toString(16).padStart(pad, "0");
+var hexes = /* @__PURE__ */ Array.from({ length: 256 }, (_, i) => padh(i, 2));
+var bytesToHex = (bytes) => {
+  const batch = [];
+  let hex = "";
+  for (const byte of abytes2(bytes)) {
+    batch.push(hexes[byte]);
+    if (batch.length === 4096) {
+      hex += batch.join("");
+      batch.length = 0;
+    }
+  }
+  return hex + batch.join("");
+};
+var hexToBytes = (hex) => {
+  const e = "hex invalid";
+  if (typeof hex !== "string")
+    throw new TypeError(e);
+  if (hex.length % 2 || !/^[\da-f]*$/i.test(hex))
+    throw new RangeError(e);
+  const array = new Uint8Array(hex.length / 2);
+  for (let ai = 0, hi = 0; ai < array.length; ai++, hi += 2) {
+    const n1 = hex.charCodeAt(hi);
+    const n23 = hex.charCodeAt(hi + 1);
+    array[ai] = ((n1 & 15) + (n1 >> 6) * 9) * 16 + (n23 & 15) + (n23 >> 6) * 9;
+  }
+  return array;
+};
+var subtle = () => {
+  const s = globalThis?.crypto?.subtle;
+  if (s)
+    return s;
+  throw new Error("crypto.subtle must be defined, consider polyfill");
+};
+var concatBytes = (...arrays) => {
+  let sum2 = 0;
+  for (const a of arrays)
+    sum2 += abytes2(a).length;
+  const res = new Uint8Array(sum2);
+  let pad = 0;
+  for (const a of arrays) {
+    res.set(a, pad);
+    pad += a.length;
+  }
+  return res;
+};
+var big = BigInt;
+var arange = (n, min, max, msg = "bad number: out of range") => {
+  if (typeof n !== "bigint")
+    throw new TypeError("bad number: expected bigint, got " + typeof n);
+  if (min <= n && n < max)
+    return n;
+  throw new RangeError(msg);
+};
+var M = (a, b = P) => (a %= b) >= 0n ? a : b + a;
+var invert = (number, modulo) => {
+  if (number === 0n)
+    throw new Error("invert: expected non-zero number");
+  if (modulo <= 1n)
+    throw new Error("invert: expected modulus > 1, got " + modulo);
+  let a = M(number, modulo);
+  let b = modulo;
+  let x = 0n, u = 1n;
+  while (a !== 0n) {
+    const q2 = b / a;
+    const r = b - a * q2;
+    const m = x - u * q2;
+    b = a, a = r, x = u, u = m;
+  }
+  const gcd = b;
+  if (gcd !== 1n)
+    throw new Error("invert: does not exist");
+  return M(x, modulo);
+};
+var apoint = (p) => {
+  if (p instanceof Point)
+    return p;
+  throw new TypeError("Point expected");
+};
+var E_BADPOINT = "bad point: not on curve";
+var koblitz = (x) => M(M(x * x) * x + 7n);
+var FpIsValid = (n) => arange(n, 0n, P);
+var FpIsValidNot0 = (n) => arange(n, 1n, P);
+var FnIsValidNot0 = (n) => arange(n, 1n, N);
+var isEven = (y) => !(y & 1n);
+var getPrefix = (y) => Uint8Array.of(isEven(y) ? 2 : 3);
+var lift_x = (x) => {
+  const c = koblitz(FpIsValidNot0(x));
+  let r = 1n;
+  for (let num = c, e = (P + 1n) / 4n; e > 0n; e >>= 1n) {
+    if (e & 1n)
+      r = r * num % P;
+    num = num * num % P;
+  }
+  if (M(r * r) !== c)
+    throw new Error("sqrt invalid");
+  return new Point(x, isEven(r) ? r : M(-r), 1n);
+};
+var Point = class _Point {
+  static BASE;
+  static ZERO;
+  X;
+  Y;
+  Z;
+  constructor(X, Y, Z) {
+    this.X = FpIsValid(X);
+    this.Y = FpIsValidNot0(Y);
+    this.Z = FpIsValid(Z);
+    freeze(this);
+  }
+  /** Returns the shared curve metadata object by reference.
+   * It is readonly only at type level, and mutating it won't retarget arithmetic,
+   * which already uses module-load snapshots. */
+  static CURVE() {
+    return secp256k1_CURVE;
+  }
+  /** Create 3d xyz point from 2d xy. (0, 0) => (0, 1, 0), not (0, 0, 1) */
+  static fromAffine(ap) {
+    const { x, y } = ap;
+    return x === 0n && y === 0n ? I : new _Point(x, y, 1n);
+  }
+  /** Convert Uint8Array or hex string to Point. */
+  static fromBytes(bytes) {
+    abytes2(bytes);
+    const length = bytes.length;
+    const head = bytes[0];
+    const x = sliceBytesNumBE(bytes, 1, 33);
+    try {
+      if (length === 33 && (head === 2 || head === 3)) {
+        const p = lift_x(x);
+        return head === 3 ? p.negate() : p;
+      }
+      if (length === 65 && head === 4)
+        return new _Point(x, sliceBytesNumBE(bytes, 33, 65), 1n).assertValidity();
+    } catch (error) {
+      throw new Error(E_BADPOINT);
+    }
+    throw new Error(E_BADPOINT);
+  }
+  static fromHex(hex) {
+    return _Point.fromBytes(hexToBytes(hex));
+  }
+  get x() {
+    return this.toAffine().x;
+  }
+  get y() {
+    return this.toAffine().y;
+  }
+  /** Equality check: compare points P&Q. */
+  equals(other) {
+    const { X: X1, Y: Y1, Z: Z1 } = this;
+    const { X: X2, Y: Y2, Z: Z2 } = apoint(other);
+    return M(X1 * Z2) === M(X2 * Z1) && M(Y1 * Z2) === M(Y2 * Z1);
+  }
+  is0() {
+    return this.Z === 0n;
+  }
+  /** Flip point over y coordinate. */
+  negate() {
+    return new _Point(this.X, M(-this.Y), this.Z);
+  }
+  /** Point doubling: P+P, complete formula. */
+  double() {
+    return this.add(this);
+  }
+  /**
+   * Point addition: P+Q, complete, exception-free formula
+   * (Renes-Costello-Batina, algo 1 of [2015/1060](https://eprint.iacr.org/2015/1060)).
+   * Cost: `12M + 0S + 3*a + 3*b3 + 23add`.
+   */
+  // prettier-ignore
+  add(other) {
+    const { X: X1, Y: Y1, Z: Z1 } = this;
+    const { X: X2, Y: Y2, Z: Z2 } = apoint(other);
+    const a = 0n;
+    const b = 7n;
+    let X3 = 0n, Y3 = 0n, Z3 = 0n;
+    const b3 = M(b * 3n);
+    let t0 = M(X1 * X2), t1 = M(Y1 * Y2), t2 = M(Z1 * Z2), t3 = M(X1 + Y1);
+    let t4 = M(X2 + Y2);
+    t3 = M(t3 * t4);
+    t4 = M(t0 + t1);
+    t3 = M(t3 - t4);
+    t4 = M(X1 + Z1);
+    let t5 = M(X2 + Z2);
+    t4 = M(t4 * t5);
+    t5 = M(t0 + t2);
+    t4 = M(t4 - t5);
+    t5 = M(Y1 + Z1);
+    X3 = M(Y2 + Z2);
+    t5 = M(t5 * X3);
+    X3 = M(t1 + t2);
+    t5 = M(t5 - X3);
+    Z3 = M(a * t4);
+    X3 = M(b3 * t2);
+    Z3 = M(X3 + Z3);
+    X3 = M(t1 - Z3);
+    Z3 = M(t1 + Z3);
+    Y3 = M(X3 * Z3);
+    t1 = M(t0 + t0);
+    t1 = M(t1 + t0);
+    t2 = M(a * t2);
+    t4 = M(b3 * t4);
+    t1 = M(t1 + t2);
+    t2 = M(t0 - t2);
+    t2 = M(a * t2);
+    t4 = M(t4 + t2);
+    t0 = M(t1 * t4);
+    Y3 = M(Y3 + t0);
+    t0 = M(t5 * t4);
+    X3 = M(t3 * X3);
+    X3 = M(X3 - t0);
+    t0 = M(t3 * t1);
+    Z3 = M(t5 * Z3);
+    Z3 = M(Z3 + t0);
+    return new _Point(X3, Y3, Z3);
+  }
+  subtract(other) {
+    return this.add(apoint(other).negate());
+  }
+  /**
+   * Point-by-scalar multiplication. Scalar must be in range 1 <= n < CURVE.n.
+   * Uses {@link wNAF} for base point.
+   * Uses fake point to mitigate leakage shape in JS, not as a hard constant-time guarantee.
+   * @param n scalar by which point is multiplied
+   * @param safe safe mode guards against timing attacks; unsafe mode is faster
+   */
+  multiply(n, safe = true) {
+    abool2(safe, "safe");
+    if (!safe && n === 0n)
+      return I;
+    FnIsValidNot0(n);
+    if (n === 1n)
+      return this;
+    if (this.equals(G))
+      return wNAF(n).p;
+    let p = I;
+    let f = I;
+    let d = this;
+    for (let i = 0; safe ? i < 256 : n > 0n; i++) {
+      if (n & 1n)
+        p = p.add(d);
+      else if (safe)
+        f = f.add(d);
+      d = d.double();
+      n >>= 1n;
+    }
+    return p;
+  }
+  multiplyUnsafe(scalar) {
+    return this.multiply(scalar, false);
+  }
+  /** Convert point to 2d xy affine point. (X, Y, Z) ∋ (x=X/Z, y=Y/Z) */
+  toAffine() {
+    const { X: x, Y: y, Z: z } = this;
+    if (z === 0n)
+      return { x: 0n, y: 0n };
+    if (z === 1n)
+      return { x, y };
+    const iz = invert(z, P);
+    if (M(z * iz) !== 1n)
+      throw new Error("inverse invalid");
+    return { x: M(x * iz), y: M(y * iz) };
+  }
+  /** Checks if the point is valid and on-curve. */
+  assertValidity() {
+    if (this.is0())
+      throw new RangeError("bad point: ZERO");
+    const { x, y } = this.toAffine();
+    FpIsValidNot0(x);
+    FpIsValidNot0(y);
+    if (M(y * y) !== koblitz(x))
+      throw new RangeError(E_BADPOINT);
+    return this;
+  }
+  /** Converts point to 33/65-byte Uint8Array. */
+  toBytes(isCompressed = true) {
+    abool2(isCompressed, "isCompressed");
+    const { x, y } = this.assertValidity().toAffine();
+    const x32b = numTo32b(x);
+    if (isCompressed)
+      return concatBytes(getPrefix(y), x32b);
+    return concatBytes(Uint8Array.of(4), x32b, numTo32b(y));
+  }
+  toHex(isCompressed) {
+    return bytesToHex(this.toBytes(isCompressed));
+  }
+};
+var G = new Point(Gx, Gy, 1n);
+var I = new Point(0n, 1n, 0n);
+Point.BASE = G;
+Point.ZERO = I;
+var bytesToNumBE = (b) => big("0x" + (bytesToHex(b) || "0"));
+var sliceBytesNumBE = (b, from, to) => bytesToNumBE(b.subarray(from, to));
+var numTo32b = (num) => hexToBytes(padh(arange(num, 0n, 2n ** 256n), L * 2));
+var _sha = "SHA-256";
+var hashes = {
+  hmacSha256Async: async (key, message) => {
+    abytes2(key, void 0, "key");
+    const s = subtle();
+    const m = snapshotBytes(message, "message");
+    try {
+      const algo = { name: "HMAC", hash: _sha, length: key.length * 8 };
+      const k = await s.importKey("raw", key, algo, false, ["sign"]);
+      return new Uint8Array(await s.sign("HMAC", k, m));
+    } finally {
+      m.fill(0);
+    }
+  },
+  hmacSha256: void 0,
+  sha256Async: async (msg) => new Uint8Array(await subtle().digest(_sha, abytes2(msg, void 0, "message"))),
+  sha256: void 0
+};
+var precompute = () => {
+  const points = [];
+  let p = G;
+  let b = p;
+  for (let w = 0; w < 33; w++) {
+    b = p;
+    points.push(b);
+    for (let i = 1; i < 128; i++) {
+      b = b.add(p);
+      points.push(b);
+    }
+    p = b.double();
+  }
+  return points;
+};
+var Gpows = void 0;
+var ctneg = (cnd, p) => {
+  const n = p.negate();
+  return cnd ? n : p;
+};
+var wNAF = (n) => {
+  const comp = Gpows || (Gpows = precompute());
+  let p = I;
+  let f = G;
+  for (let w = 0; w < 33; w++) {
+    let wbits = Number(n & 255n);
+    n >>= 8n;
+    if (wbits > 128) {
+      wbits -= 256;
+      n += 1n;
+    }
+    const off = w * 128;
+    const offP = off + Math.abs(wbits) - 1;
+    const isOddW = w % 2 !== 0;
+    const isNeg = wbits < 0;
+    if (wbits === 0) {
+      f = f.add(ctneg(isOddW, comp[off]));
+    } else {
+      p = p.add(ctneg(isNeg, comp[offP]));
+    }
+  }
+  if (n !== 0n)
+    throw new Error("invalid wnaf");
+  return { p, f };
+};
+
+// node_modules/@noble/hashes/hmac.js
+var _HMAC = class {
+  oHash;
+  iHash;
+  blockLen;
+  outputLen;
+  canXOF = false;
+  finished = false;
+  destroyed = false;
+  constructor(hash, key) {
+    ahash(hash);
+    abytes(key, void 0, "key");
+    this.iHash = hash.create();
+    if (typeof this.iHash.update !== "function")
+      throw new Error("expected Hash instance");
+    this.blockLen = this.iHash.blockLen;
+    this.outputLen = this.iHash.outputLen;
+    const blockLen = this.blockLen;
+    const pad = new Uint8Array(blockLen);
+    let hashedKey;
+    let oHash;
+    try {
+      if (key.length > blockLen) {
+        const keyHash = hash.create();
+        try {
+          hashedKey = new Uint8Array(_checkOutputLength(keyHash.outputLen));
+          keyHash.update(key).digestInto(hashedKey);
+        } finally {
+          keyHash.destroy();
+        }
+      }
+      pad.set(hashedKey ?? key);
+      for (let i = 0; i < pad.length; i++)
+        pad[i] ^= 54;
+      this.iHash.update(pad);
+      this.oHash = oHash = hash.create();
+      for (let i = 0; i < pad.length; i++)
+        pad[i] ^= 54 ^ 92;
+      oHash.update(pad);
+    } catch (error) {
+      this.iHash.destroy();
+      oHash?.destroy();
+      throw error;
+    } finally {
+      clean(pad);
+      if (hashedKey)
+        clean(hashedKey);
+    }
+  }
+  update(buf) {
+    aexists(this);
+    this.iHash.update(buf);
+    return this;
+  }
+  digestInto(out) {
+    aexists(this);
+    aoutput(out, this);
+    this.finished = true;
+    const buf = out.subarray(0, this.outputLen);
+    this.iHash.digestInto(buf);
+    this.oHash.update(buf);
+    this.oHash.digestInto(buf);
+    this.destroy();
+  }
+  digest() {
+    aexists(this);
+    return _digestOutput(this);
+  }
+  _cloneInto(to) {
+    const existing = to;
+    to ||= Object.create(Object.getPrototypeOf(this), {});
+    const { oHash, iHash, finished, destroyed, blockLen, outputLen, canXOF } = this;
+    to = to;
+    to.finished = finished;
+    to.destroyed = destroyed;
+    to.blockLen = blockLen;
+    to.outputLen = outputLen;
+    to.canXOF = canXOF;
+    to.oHash = oHash._cloneInto(existing?.oHash);
+    to.iHash = iHash._cloneInto(existing?.iHash);
+    return to;
+  }
+  clone() {
+    return this._cloneInto();
+  }
+  destroy() {
+    this.destroyed = true;
+    this.oHash.destroy();
+    this.iHash.destroy();
+  }
+};
+var hmac = /* @__PURE__ */ (() => {
+  const hmac_ = ((hash, key, message) => _hashOnce(new _HMAC(hash, key), message));
+  hmac_.create = (hash, key) => new _HMAC(hash, key);
+  return hmac_;
+})();
+
+// node_modules/@noble/hashes/_u64.js
+var fromNumH = (n) => n / 2 ** 32 | 0;
+var fromNumL = (n) => n >>> 0;
+function setU64FromNum(view, byteOffset, n, isLE2) {
+  const h = fromNumH(n);
+  const l = fromNumL(n);
+  view.setUint32(byteOffset, isLE2 ? l : h, isLE2);
+  view.setUint32(byteOffset + 4, isLE2 ? h : l, isLE2);
+}
+
+// node_modules/@noble/hashes/_md.js
+var HashMD = class {
+  blockLen;
+  outputLen;
+  canXOF = false;
+  padOffset;
+  isLE;
+  // For partial updates less than block size
+  buffer;
+  view;
+  finished = false;
+  length = 0;
+  pos = 0;
+  destroyed = false;
+  constructor(blockLen, outputLen, padOffset, isLE2) {
+    anumber(blockLen, "blockLen");
+    anumber(outputLen, "outputLen");
+    anumber(padOffset, "padOffset");
+    abool(isLE2, "isLE");
+    this.blockLen = blockLen;
+    this.outputLen = outputLen;
+    this.padOffset = padOffset;
+    this.isLE = isLE2;
+    this.buffer = new Uint8Array(blockLen);
+    this.view = createView(this.buffer);
+  }
+  update(data) {
+    aexists(this);
+    abytes(data);
+    const { view, buffer, blockLen } = this;
+    const len = data.length;
+    let processed = false;
+    for (let pos = 0; pos < len; ) {
+      const take = Math.min(blockLen - this.pos, len - pos);
+      if (take === blockLen) {
+        if (len - pos < 2 * blockLen && data.byteLength - pos >= blockLen) {
+          buffer.set(len === blockLen ? data : data.subarray(pos, pos + blockLen));
+          this.process(view, 0);
+          buffer.fill(0);
+          pos += blockLen;
+          processed = true;
+          continue;
+        }
+        const dataView = createView(data);
+        for (; blockLen <= len - pos; pos += blockLen)
+          this.process(dataView, pos);
+        processed = true;
+        continue;
+      }
+      buffer.set(pos === 0 && take === len ? data : data.subarray(pos, pos + take), this.pos);
+      this.pos += take;
+      pos += take;
+      if (this.pos === blockLen) {
+        this.process(view, 0);
+        this.pos = 0;
+        processed = true;
+      }
+    }
+    this.length += data.length;
+    if (processed)
+      this.roundClean();
+    return this;
+  }
+  digestInto(out) {
+    aexists(this);
+    aoutput(out, this);
+    this.finished = true;
+    const { buffer, view, blockLen, isLE: isLE2 } = this;
+    let { pos } = this;
+    buffer[pos++] = 128;
+    buffer.fill(0, pos);
+    if (this.padOffset > blockLen - pos) {
+      this.process(view, 0);
+      buffer.fill(0);
+    }
+    setU64FromNum(view, blockLen - 8, this.length * 8, isLE2);
+    this.process(view, 0);
+    this.roundClean();
+    const len = this.outputLen;
+    const outLen = len / 4;
+    const state = this.get();
+    if (len % 4 || outLen > state.length)
+      throw new Error("invalid outputLen");
+    for (let i = 0, p = 0; i < outLen; i++, p += 4) {
+      const w = state[i];
+      if (isLE2) {
+        out[p] = w;
+        out[p + 1] = w >>> 8;
+        out[p + 2] = w >>> 16;
+        out[p + 3] = w >>> 24;
+      } else {
+        out[p] = w >>> 24;
+        out[p + 1] = w >>> 16;
+        out[p + 2] = w >>> 8;
+        out[p + 3] = w;
+      }
+    }
+  }
+  digest() {
+    const { buffer, outputLen } = this;
+    this.digestInto(buffer);
+    const res = buffer.slice(0, outputLen);
+    this.destroy();
+    return res;
+  }
+  _cloneIntoMeta(to) {
+    const { buffer, length, finished, destroyed, pos } = this;
+    to.destroyed = destroyed;
+    to.finished = finished;
+    to.length = length;
+    to.pos = pos;
+    if (pos)
+      to.buffer.set(buffer);
+    return to;
+  }
+  clone() {
+    return this._cloneInto();
+  }
+};
+function _primeRoots(out, fn, check) {
+  let h = 0;
+  for (let p = 2, i = 0; i < out.length; p++) {
+    let d = 2;
+    while (p % d)
+      d++;
+    if (d === p) {
+      const w = fn(p) % 1 * 2 ** 32 | 0;
+      out[i++] = w;
+      h = (h << 5) - h + w | 0;
+    }
+  }
+  if (h !== check)
+    throw new Error("invalid SHA2 constants");
+  return out;
+}
+var SHA256_IV = /* @__PURE__ */ _primeRoots(
+  /* @__PURE__ */ new Uint32Array(8),
+  Math.sqrt,
+  -1516613119
+);
+
+// node_modules/@noble/hashes/sha2.js
+var SHA256_K = /* @__PURE__ */ _primeRoots(
+  /* @__PURE__ */ new Int32Array(64),
+  Math.cbrt,
+  -366505483
+);
+var SHA256_W = /* @__PURE__ */ new Int32Array(/* @__PURE__ */ new ArrayBuffer(64));
+var sha256OneShotBusy = false;
+function setBig32(out, pos, word2) {
+  out[pos] = word2 >>> 24;
+  out[pos + 1] = word2 >>> 16;
+  out[pos + 2] = word2 >>> 8;
+  out[pos + 3] = word2;
+}
+var SHA256_S = /* @__PURE__ */ new Int32Array(8);
+function sha256Compress(S, W) {
+  let A = S[0], B = S[1], C = S[2], D = S[3], E = S[4], F7 = S[5], G2 = S[6], H = S[7];
+  let T1 = 0, T2 = 0;
+  for (let i = 0; i < 64; i += 2) {
+    const j = i & 15;
+    let w0 = W[j];
+    if (i >= 16) {
+      const W15 = W[j + 1 & 15], W2 = W[j + 14 & 15];
+      w0 = (w0 + ((W15 >>> 7 | W15 << 25) ^ (W15 >>> 18 | W15 << 14) ^ W15 >>> 3) | 0) + (W[j + 9 & 15] + ((W2 >>> 17 | W2 << 15) ^ (W2 >>> 19 | W2 << 13) ^ W2 >>> 10) | 0) | 0;
+      W[j] = w0;
+    }
+    T1 = ((H + SHA256_K[i] | 0) + w0 | 0) + (G2 ^ E & (F7 ^ G2)) | 0;
+    T1 = T1 + ((E >>> 6 | E << 26) ^ (E >>> 11 | E << 21) ^ (E >>> 25 | E << 7)) | 0;
+    T2 = ((A >>> 2 | A << 30) ^ (A >>> 13 | A << 19) ^ (A >>> 22 | A << 10)) + (A & B ^ C & (A ^ B)) | 0;
+    H = G2;
+    G2 = F7;
+    F7 = E;
+    E = D + T1 | 0;
+    D = C;
+    C = B;
+    B = A;
+    A = T1 + T2 | 0;
+    const j1 = i + 1 & 15;
+    let w1 = W[j1];
+    if (i >= 16) {
+      const W15 = W[j1 + 1 & 15], W2 = W[j1 + 14 & 15];
+      w1 = (w1 + ((W15 >>> 7 | W15 << 25) ^ (W15 >>> 18 | W15 << 14) ^ W15 >>> 3) | 0) + (W[j1 + 9 & 15] + ((W2 >>> 17 | W2 << 15) ^ (W2 >>> 19 | W2 << 13) ^ W2 >>> 10) | 0) | 0;
+      W[j1] = w1;
+    }
+    T1 = ((H + SHA256_K[i + 1] | 0) + w1 | 0) + (G2 ^ E & (F7 ^ G2)) | 0;
+    T1 = T1 + ((E >>> 6 | E << 26) ^ (E >>> 11 | E << 21) ^ (E >>> 25 | E << 7)) | 0;
+    T2 = ((A >>> 2 | A << 30) ^ (A >>> 13 | A << 19) ^ (A >>> 22 | A << 10)) + (A & B ^ C & (A ^ B)) | 0;
+    H = G2;
+    G2 = F7;
+    F7 = E;
+    E = D + T1 | 0;
+    D = C;
+    C = B;
+    B = A;
+    A = T1 + T2 | 0;
+  }
+  S[0] = A + S[0] | 0;
+  S[1] = B + S[1] | 0;
+  S[2] = C + S[2] | 0;
+  S[3] = D + S[3] | 0;
+  S[4] = E + S[4] | 0;
+  S[5] = F7 + S[5] | 0;
+  S[6] = G2 + S[6] | 0;
+  S[7] = H + S[7] | 0;
+}
+function sha256OneShotCore(input, len, IV, outputLen, W, S) {
+  S.set(IV);
+  for (let start = 0; ; start += 64) {
+    const blockLen = Math.min(64, Math.max(0, len - start));
+    let pos = 0;
+    for (; pos + 4 <= blockLen; pos += 4) {
+      const offset = start + pos;
+      W[pos >>> 2] = input[offset] << 24 | input[offset + 1] << 16 | input[offset + 2] << 8 | input[offset + 3];
+    }
+    for (let i = pos >>> 2; i < 16; i++)
+      W[i] = 0;
+    let word2 = 0;
+    let shift = 24;
+    for (; pos < blockLen; pos++, shift -= 8)
+      word2 |= input[start + pos] << shift;
+    if (len >= start && blockLen < 64)
+      W[pos >>> 2] = word2 | 128 << shift;
+    const last = len - start < 56;
+    if (last)
+      W[15] = len * 8;
+    sha256Compress(S, W);
+    if (last)
+      break;
+  }
+  const out = new Uint8Array(outputLen);
+  for (let pos = 0; pos < outputLen; pos += 4)
+    setBig32(out, pos, S[pos >>> 2]);
+  return out;
+}
+function sha256HashOneShot(input, len, IV, outputLen) {
+  const shared = !sha256OneShotBusy;
+  const W = shared ? SHA256_W : new Int32Array(16);
+  const S = shared ? SHA256_S : new Int32Array(8);
+  if (shared)
+    sha256OneShotBusy = true;
+  try {
+    return sha256OneShotCore(input, len, IV, outputLen, W, S);
+  } finally {
+    for (let i = 0; i < 16; i++)
+      W[i] = 0;
+    for (let i = 0; i < 8; i++)
+      S[i] = 0;
+    if (shared)
+      sha256OneShotBusy = false;
+  }
+}
+function sha256Wrap(stateful, IV) {
+  const outputLen = stateful.outputLen;
+  return _wrapShortHash(stateful, 119, (input, len) => sha256HashOneShot(input, len, IV, outputLen));
+}
+var SHA2_32B = class extends HashMD {
+  // Chaining value in one Int32Array(8), updated in place by the shared sha256Compress().
+  S;
+  constructor(outputLen, IV) {
+    super(64, outputLen, 8, false);
+    const S = new Int32Array(8);
+    S.set(IV);
+    this.S = S;
+  }
+  get() {
+    return this.S;
+  }
+  _cloneInto(to) {
+    (to ||= new this.constructor()).S.set(this.S);
+    return this._cloneIntoMeta(to);
+  }
+  process(view, offset) {
+    for (let i = 0; i < 16; i++, offset += 4)
+      SHA256_W[i] = view.getInt32(offset, false);
+    sha256Compress(this.S, SHA256_W);
+  }
+  roundClean() {
+    for (let i = 0; i < 16; i++)
+      SHA256_W[i] = 0;
+  }
+  destroy() {
+    this.destroyed = true;
+    this.buffer.fill(0);
+    for (let i = 0; i < 8; i++)
+      this.S[i] = 0;
+  }
+};
+var _SHA256 = class extends SHA2_32B {
+  constructor() {
+    super(32, SHA256_IV);
+  }
+};
+var sha256 = /* @__PURE__ */ sha256Wrap(
+  /* @__PURE__ */ _createHasher(() => new _SHA256(), /* @__PURE__ */ oidNist(1)),
+  SHA256_IV
+);
+
+// src/msgpack.js
+var enc = new TextEncoder();
+
+// src/sign.js
+hashes.sha256 = sha256;
+hashes.hmacSha256 = (key, msg) => hmac(sha256, key, msg);
+var utf8 = (s) => new TextEncoder().encode(s);
+function cat(...parts) {
+  let n = 0;
+  for (const p of parts) n += p.length;
+  const u = new Uint8Array(n);
+  let o = 0;
+  for (const p of parts) {
+    u.set(p, o);
+    o += p.length;
+  }
+  return u;
+}
+var DOMAIN_TYPEHASH = keccak_256(utf8("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"));
+var AGENT_TYPEHASH = keccak_256(utf8("Agent(string source,bytes32 connectionId)"));
+function u256(n) {
+  const u = new Uint8Array(32);
+  let x = BigInt(n);
+  for (let i = 31; i >= 0; i--) {
+    u[i] = Number(x & 0xffn);
+    x >>= 8n;
+  }
+  return u;
+}
+var DOMAIN_SEPARATOR = keccak_256(cat(DOMAIN_TYPEHASH, keccak_256(utf8("Exchange")), keccak_256(utf8("1")), u256(1337), new Uint8Array(32)));
+
+// src/api.js
+function parsePositions(ch) {
+  return (ch && ch.assetPositions || []).map((ap) => ap.position).filter((p) => Number(p.szi) !== 0).map((p) => ({
+    coin: p.coin,
+    szi: Number(p.szi),
+    entry: Number(p.entryPx),
+    upnl: Number(p.unrealizedPnl),
+    liq: p.liquidationPx ? Number(p.liquidationPx) : null,
+    lev: p.leverage ? p.leverage.value : null,
+    isCross: p.leverage ? p.leverage.type === "cross" : null,
+    pv: Number(p.positionValue)
+  }));
+}
+
+// src/scan.js
+var D20_NEW_FROM = Date.UTC(2026, 11, 18, 0, 0);
+var closed = (a, now) => (a || []).filter((x) => x.T < now).map((x) => ({ t: x.t, T: x.T, o: +x.o, h: +x.h, l: +x.l, c: +x.c }));
+function atr(cd, n, end = cd.length) {
+  if (end < n + 1) return null;
+  let s = 0;
+  for (let i = end - n; i < end; i++) s += Math.max(cd[i].h - cd[i].l, Math.abs(cd[i].h - cd[i - 1].c), Math.abs(cd[i].l - cd[i - 1].c));
+  return s / n;
+}
+
+// src/mentors.js
+var SWING = { minShare: 0.02, freshH: 8, atr4: 2.5, alert: true, lookD: 3 };
+var MENTORS = [
+  { name: "JadeCap", tag: "JC", addr: "0xab18e2c525025d7d447f9a5ac236ed0d85735ddc" },
+  { name: "worldof100x", tag: "100X", addr: "0xeced0f0c7ba03f7e583b56104a42a54f2b8e6210" },
+  { name: "Short Seller", tag: "SS", addr: "0x888e000c78b8f1aada5b3c99f880794907b76d77", rule: SWING },
+  { name: "HYPE Sniper", tag: "HS", addr: "0x1e5cf44f64a66dae56104ed91bf15f6147200ac1", rule: SWING }
+];
+var WHO = Object.fromEntries(MENTORS.map((m) => [m.tag, m.name]));
+function setMentors(list) {
+  const ok = (list || []).filter((m) => m && /^0x[0-9a-fA-F]{40}$/.test(m.addr) && /^[A-Z0-9]{2,6}$/.test(m.tag) && typeof m.name === "string" && m.name.length <= 32).map((m) => ({ name: m.name, tag: m.tag, addr: m.addr, ...m.swing || m.auto ? { rule: SWING } : {} }));
+  if (!ok.length || new Set(ok.map((m) => m.tag)).size !== ok.length) return false;
+  MENTORS.splice(0, MENTORS.length, ...ok);
+  for (const k of Object.keys(WHO)) delete WHO[k];
+  for (const m of ok) WHO[m.tag] = m.name;
+  return true;
+}
+function openTimes(fills) {
+  const out = {};
+  for (const f of fills || []) if (/^Open/.test(f.dir || "") && Number(f.startPosition) === 0) out[f.coin] = Math.max(out[f.coin] || 0, f.time);
+  return out;
+}
+function usualShare(fills, acct) {
+  if (!(acct > 0)) return null;
+  const peaks = [], open = {};
+  for (const f of [...fills || []].sort((a, b) => a.time - b.time)) {
+    const start = Number(f.startPosition), sz = Number(f.sz) * (f.side === "B" ? 1 : -1), end = start + sz, px = Number(f.px);
+    if (start === 0) open[f.coin] = 0;
+    if (f.coin in open) open[f.coin] = Math.max(open[f.coin], Math.abs(end) * px);
+    if (f.coin in open && (end === 0 || Math.sign(end) !== Math.sign(start || end))) {
+      peaks.push(open[f.coin]);
+      delete open[f.coin];
+      if (end !== 0) open[f.coin] = Math.abs(end) * px;
+    }
+  }
+  const big2 = peaks.filter((v) => v >= 0.02 * acct).sort((a, b) => a - b);
+  return big2.length >= 5 ? big2[Math.floor(big2.length / 2)] / acct : null;
+}
+
+// src/vestmentor.js
+var VM = { risk: 50, atr4: 2.5, share: 0.02, freshMin: 240, chase: 0.5, late: 1.5, big: 3, room: 600, stale: 15, keep: 200, tested: { n: 27, won: 22 } };
+var STOCKS = "AAPL AMD AMZN ANT ASTS AVGO BABA COIN COST CRWV EWY GOOGL HIMS HOOD INTC IREN IWM LLY META MSFT MSTR MU NBIS NFLX NOW NVDA ORCL PLTR QQQ SMH SNDK SPCX SPY TSLA TSM".split(" ");
+function vestMarket(coin) {
+  const c = String(coin || "").replace(/^xyz:/, "");
+  if (c === "XYZ100") return { sym: "QQQ-USD-PERP", page: "QQQ-PERP", name: "QQQ (NASDAQ)" };
+  if (c === "SP500") return { sym: "SPX-USD-PERP", page: "SP500-PERP", name: "S&P 500" };
+  return STOCKS.includes(c) ? { sym: `${c}-USD-PERP`, page: `${c}-PERP`, name: c } : null;
+}
+function weekOpen(now) {
+  const t = nyMin(now), m = (t % 1440 + 1440) % 1440, d = new Date(t * 6e4).getUTCDay();
+  return d === 6 ? false : d === 5 ? m < 1200 : d === 0 ? m >= 1200 : true;
+}
+var two = (v) => Math.round(v * 100) / 100;
+var usd = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function mentorTicket({ side: side2, px, distPct, risk = VM.risk }) {
+  if (!(px > 0) || !(distPct > 0) || distPct > 0.4) return null;
+  const d = side2 === "LONG" ? 1 : -1, stop = two(px * (1 - d * distPct)), R = Math.abs(px - stop);
+  if (!(R > 0)) return null;
+  const raw = risk / R, u = raw >= 100 ? Math.floor(raw) : raw >= 1 ? Math.floor(raw * 100) / 100 : Math.floor(raw * 1e4) / 1e4;
+  return u > 0 ? { d, e: two(px), stop, R, units: u, risk: u * R, limit: two(px + d * VM.chase * R) } : null;
+}
+var calgary = (ms, withDay = false) => {
+  const x = new Date(ms - 6 * 36e5), h = x.getUTCHours(), s = `${h % 12 || 12}:${String(x.getUTCMinutes()).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+  return withDay ? `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][x.getUTCDay()]} ${s}` : s;
+};
+var word = (d) => d > 0 ? "LONG" : "SHORT";
+var r1 = (v) => `${v >= 0 ? "+" : "-"}${Math.abs(v).toFixed(1)}R`;
+var resultR = (tr, px) => (px - tr.e) * tr.d / tr.R;
+var tally = (log) => {
+  const r = (log || []).map((x) => x.r);
+  return { n: r.length, won: r.filter((x) => x > 0).length, sum: r.reduce((a, b) => a + b, 0) };
+};
+var tallyLine = (log) => {
+  const T2 = tally(log);
+  return T2.n ? `Mentor alerts so far, on paper: ${T2.n} closed, ${T2.won} won, ${r1(T2.sum)}.` : "No mentor alert has closed yet.";
+};
+function mentorEnter(k, { who, mk, ago, until, open = 0 }) {
+  const n = open + 1, all = n * VM.risk;
+  return [
+    `MENTOR TRADE: ${word(k.d)} ${mk.name}`,
+    `${who} opened it ${ago < 90 ? `${Math.max(1, Math.round(ago))} min` : `${Math.round(ago / 60)} hours`} ago.`,
+    "",
+    `1. Market ${k.d > 0 ? "Buy/Long" : "Sell/Short"}, size ${k.units}`,
+    `2. Stop at ${usd(k.stop)} (about $${Math.round(k.risk)} risk)`,
+    "3. No target. I text you when he gets out. It can take days.",
+    "",
+    `Price now ${usd(k.e)}. Skip it if it's ${k.d > 0 ? "above" : "below"} ${usd(k.limit)}, or after ${calgary(until, true)}.`,
+    ...n > 1 ? ["", `This would be mentor trade ${n} open at once, about $${all} at risk together.${n >= VM.big ? ` Careful: they can lose together, and the account fails $${VM.room} down.` : ""}`] : []
+  ].join("\n");
+}
+var mentorButtons = (k, mk) => [[[`Copy size ${k.units}`, { copy: String(k.units) }], [`Copy stop ${k.stop}`, { copy: String(k.stop) }]], [[`Open ${mk.page} on Vest`, { url: `https://next.vestmarkets.com/trade/${mk.page}` }]]];
+var mentorExit = (tr, r, log) => `CLOSE ${tr.name} NOW, if you took it
+${tr.who} is out. Close your ${word(tr.d).toLowerCase()} at market and cancel the stop.
+On paper ${r1(r)}, about ${r >= 0 ? "+" : "-"}$${Math.abs(Math.round(r * tr.risk))}.
+${tallyLine(log)}`;
+var mentorStopped = (tr, r, log) => `STOPPED OUT: ${tr.name}
+The stop on ${tr.who}'s ${word(tr.d).toLowerCase()} was hit, ${r1(r)}. Nothing to do unless your trade is still open. If it is, close it.
+${tallyLine(log)}`;
+var mentorWeekend = (list) => `WEEKEND: ${list.length} mentor trade${list.length > 1 ? "s" : ""} open (${list.map((x) => x.name).join(", ")})
+Vest locks stocks from 7 pm tonight to 7 pm Sunday, Calgary time. You can't close then, and price can jump past your stop. The test held through weekends.`;
+var mentorTest = (k, mk) => `TEST, there is NO trade now
+${mentorEnter(k, { who: "A mentor", mk, ago: 6, until: Date.now() + VM.freshMin * 6e4 })}`;
+
+// bot/mentorpass.js
+var DAY7 = 864e5;
+var sideOf = (p) => p.szi > 0 ? "LONG" : "SHORT";
+var short = (e) => String(e.message || e).replace(/0x[0-9a-fA-F]{6,}/g, "[wallet]").slice(0, 80);
+async function passMentors({ now, state, hl, vest, send, note = () => {
+} }) {
+  state.old ||= {};
+  state.seen ||= {};
+  state.open ||= [];
+  state.log ||= [];
+  state.gone ||= {};
+  if (!weekOpen(now)) return "Vest is closed for the weekend";
+  const who = MENTORS.filter((m) => m.rule), held = {}, out = [];
+  await Promise.all(who.map(async (m) => {
+    try {
+      const c = await hl({ type: "clearinghouseState", user: m.addr, dex: "xyz" });
+      if (!c || !c.marginSummary) throw new Error("no answer");
+      held[m.tag] = parsePositions(c);
+      m._x = Number(c.marginSummary.accountValue);
+    } catch (e) {
+      note(`${m.name} not read: ${short(e)}`);
+    }
+  }));
+  const candles = {}, bars = async (sym) => candles[sym] ||= (await vest.minutes(sym)).sort((a, b) => a[0] - b[0]), live2 = (b) => b.length && now - b[b.length - 1][0] <= VM.stale * 6e4;
+  const finish = async (tr, px, why, text, silent) => {
+    const r = Math.round(resultR(tr, px) * 100) / 100, log = [...state.log, { who: tr.who, name: tr.name, d: tr.d, t0: tr.t, t1: now, r, why }];
+    await send(text(tr, r, log), silent);
+    state.log = log.slice(-VM.keep);
+    state.open = state.open.filter((x) => x !== tr);
+    delete state.gone[tr.id];
+    state.old[tr.id] = 1;
+    note(`${tr.name} ${tr.who} ${why} ${r}R`);
+    out.push(why);
+  };
+  for (const tr of [...state.open]) {
+    let b;
+    try {
+      b = await bars(tr.sym);
+    } catch (e) {
+      note(`${tr.name} price: ${short(e)}`);
+      continue;
+    }
+    if (!live2(b)) continue;
+    const fresh = b.filter((x) => x[0] > tr.seen), hit = fresh.find((x) => tr.d > 0 ? x[3] <= tr.stop : x[2] >= tr.stop), px = b[b.length - 1][4];
+    if (hit) {
+      const gap = tr.d > 0 ? Math.min(tr.stop, hit[1]) : Math.max(tr.stop, hit[1]);
+      await finish(tr, gap, "stopped", mentorStopped, false);
+      continue;
+    }
+    const done = b.filter((x) => x[0] + 6e4 <= now);
+    if (done.length) tr.seen = Math.max(tr.seen, done[done.length - 1][0]);
+    const P2 = held[tr.tag];
+    if (!P2) continue;
+    if (P2.some((p) => `${tr.tag}:${p.coin}:${sideOf(p)}` === tr.id)) {
+      delete state.gone[tr.id];
+      continue;
+    }
+    state.gone[tr.id] = (state.gone[tr.id] || 0) + 1;
+    if (state.gone[tr.id] >= 2) await finish(tr, px, "he is out", mentorExit, false);
+  }
+  for (const m of who) {
+    const P2 = held[m.tag];
+    if (!P2) continue;
+    const ids = new Set(P2.map((p) => `${m.tag}:${p.coin}:${sideOf(p)}`));
+    if (!state.seen[m.tag]) {
+      state.seen[m.tag] = 1;
+      for (const id of ids) state.old[id] = 1;
+      note(`${m.name}: watching from now, ${ids.size} open already`);
+      continue;
+    }
+    for (const id of Object.keys(state.old)) if (id.startsWith(m.tag + ":") && !ids.has(id)) delete state.old[id];
+    const fresh = P2.filter((p) => {
+      const id = `${m.tag}:${p.coin}:${sideOf(p)}`;
+      return vestMarket(p.coin) && !state.old[id] && !state.open.some((x) => x.id === id);
+    });
+    if (!fresh.length) continue;
+    let acct, fills;
+    try {
+      const [ch, sp, f] = await Promise.all([hl({ type: "clearinghouseState", user: m.addr }), hl({ type: "spotClearinghouseState", user: m.addr }), hl({ type: "userFillsByTime", user: m.addr, startTime: now - 60 * DAY7, aggregateByTime: true })]);
+      if (!ch || !ch.marginSummary || !sp || !Array.isArray(f)) throw new Error("no answer");
+      fills = f;
+      acct = m._x + Number(ch.marginSummary.accountValue) + (sp.balances || []).filter((b) => b.coin === "USDC").reduce((s, b) => s + Number(b.total), 0);
+    } catch (e) {
+      note(`${m.name} account not read: ${short(e)}`);
+      continue;
+    }
+    let recent = fills;
+    if (fills.length >= 2e3) {
+      try {
+        recent = await hl({ type: "userFillsByTime", user: m.addr, startTime: now - 2 * DAY7, aggregateByTime: true });
+      } catch {
+        continue;
+      }
+    }
+    const opened = openTimes(recent), usual = usualShare(fills, acct);
+    for (const p of fresh) {
+      const side2 = sideOf(p), id = `${m.tag}:${p.coin}:${side2}`, mk = vestMarket(p.coin), t0 = opened[p.coin], skip = (why) => {
+        state.old[id] = 1;
+        note(`skip ${mk.name} ${side2} (${m.name}): ${why}`);
+      };
+      if (!t0 || now - t0 > VM.freshMin * 6e4) {
+        skip("not fresh");
+        continue;
+      }
+      if (Math.abs(p.pv) < VM.share * acct) continue;
+      if (usual && Math.abs(p.pv) / acct >= 2 * usual) {
+        skip("twice his usual size");
+        continue;
+      }
+      if (state.open.some((x) => x.sym === mk.sym)) {
+        skip("already an open mentor trade in this market");
+        continue;
+      }
+      let k;
+      try {
+        const b = await bars(mk.sym);
+        if (!live2(b)) continue;
+        const px = b[b.length - 1][4];
+        const c4 = closed(await hl({ type: "candleSnapshot", req: { coin: p.coin, interval: "4h", startTime: now - 8 * DAY7, endTime: now } }), now), a = atr(c4, 14), ref = c4.length ? c4[c4.length - 1].c : 0;
+        if (!(a > 0) || !(ref > 0)) {
+          skip("too little price history");
+          continue;
+        }
+        const mid = Math.abs(p.pv / p.szi), dist = VM.atr4 * a, moved = side2 === "LONG" ? mid - p.entry : p.entry - mid;
+        if (moved / dist > VM.late) {
+          skip("price already ran too far");
+          continue;
+        }
+        k = mentorTicket({ side: side2, px, distPct: dist / mid });
+        if (!k) {
+          skip("no usable ticket");
+          continue;
+        }
+      } catch (e) {
+        note(`${mk.name} price: ${short(e)}`);
+        continue;
+      }
+      await send(mentorEnter(k, { who: m.name, mk, ago: (now - t0) / 6e4, until: t0 + VM.freshMin * 6e4, open: state.open.length }), false, mentorButtons(k, mk));
+      state.open.push({ id, tag: m.tag, who: m.name, sym: mk.sym, name: mk.name, ...k, t: now, seen: Math.floor(now / 6e4) * 6e4 });
+      note(`alert ${mk.name} ${side2} (${m.name}) at ${k.e}, stop ${k.stop}`);
+      out.push("alert");
+    }
+  }
+  const t = nyMin(now), day2 = Math.floor(t / 1440), min = t - day2 * 1440;
+  if (state.open.length && new Date(t * 6e4).getUTCDay() === 5 && min >= 945 && state.wk !== day2) {
+    await send(mentorWeekend(state.open));
+    state.wk = day2;
+    out.push("weekend note");
+  }
+  return out.length ? out.join(", ") : `watching ${Object.keys(held).length} of ${who.length} mentors, ${state.open.length} open`;
+}
+var useList = (json) => {
+  try {
+    return setMentors(JSON.parse(json).mentors);
+  } catch {
+    return false;
+  }
+};
+
 // bot/nqalert.js
 var VEST2 = "https://api-gateway.hz.vestmarkets.com";
 var SYM = "NDX-USD-PERP";
-var DAY7 = 1440;
+var DAY8 = 1440;
 var F6 = Math.floor;
 var wait2 = (ms) => new Promise((r) => setTimeout(r, ms));
 var get = async (url, opt = {}) => {
@@ -748,8 +2710,8 @@ async function askSecond(s, a, feed, now, note = () => {
   try {
     const got = await Promise.race([feed.second(now), new Promise((_, no) => {
       timer = setTimeout(() => no(new Error("second feed too slow")), 5e3);
-    })]), closed = (x, w) => x.filter((b) => b[0] + w * 6e4 <= now).map((b) => [nyMin(b[0]), ...b.slice(1)]).filter((b) => inSession(b[0]));
-    return feedAgrees(s, closed(got.h1, 60), closed(got.m15, 15), a);
+    })]), closed2 = (x, w) => x.filter((b) => b[0] + w * 6e4 <= now).map((b) => [nyMin(b[0]), ...b.slice(1)]).filter((b) => inSession(b[0]));
+    return feedAgrees(s, closed2(got.h1, 60), closed2(got.m15, 15), a);
   } catch (e) {
     note(`two-feed: ${String(e.message).slice(0, 80)}`);
     return null;
@@ -759,7 +2721,7 @@ async function askSecond(s, a, feed, now, note = () => {
 }
 async function pass({ now, state, feed, send, note = () => {
 }, test = false, pause = wait2, mode = "half" }) {
-  const t = nyMin(now), day2 = F6(t / DAY7), m = t - day2 * DAY7, dow = new Date(t * 6e4).getUTCDay(), date = new Date(t * 6e4).toISOString().slice(0, 10), diff = t - (F6(now / 6e4) - 360);
+  const t = nyMin(now), day2 = F6(t / DAY8), m = t - day2 * DAY8, dow = new Date(t * 6e4).getUTCDay(), date = new Date(t * 6e4).toISOString().slice(0, 10), diff = t - (F6(now / 6e4) - 360);
   if (state.day !== day2) Object.assign(state, { day: day2, plan: null, heads: [], down: [], pre: null, order: null, sig: 0, noon: 0, flat: 0, bad: 0 });
   if (!test && (dow === 0 || dow === 6)) return "weekend";
   const shut = SHUT[date] || EARLY[date];
@@ -788,8 +2750,8 @@ async function pass({ now, state, feed, send, note = () => {
     return "waiting for the fill";
   }
   const read = async () => {
-    const [h2, q2] = await Promise.all([feed.bars("1h"), feed.bars("15m")]), ny = (x) => [nyMin(x[0]), ...x.slice(1)], closed = (a2, w) => a2.filter((x) => x[0] + w * 6e4 <= now).map(ny).filter((x) => inSession(x[0]));
-    return { h1: closed(h2, 60), m15: closed(q2, 15), form: q2.filter((x) => x[0] + 9e5 > now).map(ny)[0] || null };
+    const [h2, q2] = await Promise.all([feed.bars("1h"), feed.bars("15m")]), ny = (x) => [nyMin(x[0]), ...x.slice(1)], closed2 = (a2, w) => a2.filter((x) => x[0] + w * 6e4 <= now).map(ny).filter((x) => inSession(x[0]));
+    return { h1: closed2(h2, 60), m15: closed2(q2, 15), form: q2.filter((x) => x[0] + 9e5 > now).map(ny)[0] || null };
   };
   let d, price;
   try {
@@ -846,7 +2808,7 @@ The rule is flat by the end of the day. It's at ${Math.round(price).toLocaleStri
     return "plan";
   }
   const s = X.signals[X.signals.length - 1];
-  if (s && F6((s.t - 1) / DAY7) === day2 && s.t > day2 * DAY7 + NQA.w0) {
+  if (s && F6((s.t - 1) / DAY8) === day2 && s.t > day2 * DAY8 + NQA.w0) {
     state.sig = 1;
     if (mode !== "half" && t - s.t > NQA.late) {
       note("signal seen too late");
@@ -878,7 +2840,7 @@ The rule is flat by the end of the day. It's at ${Math.round(price).toLocaleStri
   }
   if (mode === "half" && d.form && !state.pre && t % 15 >= 15 - NQA.half.warn && m < NQA.w1) {
     const p = walkLevels(d.h1, [...d.m15, d.form], { avg: () => a }).signals.pop();
-    if (p && p.t === d.form[0] + 15 && p.t > day2 * DAY7 + NQA.w0 && F6((p.t - 1) / DAY7) === day2) {
+    if (p && p.t === d.form[0] + 15 && p.t > day2 * DAY8 + NQA.w0 && F6((p.t - 1) / DAY8) === day2) {
       const k = halfTicket(p);
       if (k.grade !== "PASS") {
         await send(warnText(k, p.t, diff));
@@ -896,7 +2858,7 @@ The rule is flat by the end of the day. It's at ${Math.round(price).toLocaleStri
     }
     return "window closed";
   }
-  const alive = (L) => [...X.levels, ...X.swept].some((x) => Math.round(x.L) === L), gone = state.heads.filter((L) => !alive(L) && !(state.down ||= []).includes(L));
+  const alive = (L2) => [...X.levels, ...X.swept].some((x) => Math.round(x.L) === L2), gone = state.heads.filter((L2) => !alive(L2) && !(state.down ||= []).includes(L2));
   if (gone.length) {
     state.down.push(...gone);
     if (!state.heads.some(alive)) {
@@ -915,13 +2877,13 @@ The rule is flat by the end of the day. It's at ${Math.round(price).toLocaleStri
 }
 async function passFade({ now, state, feed, send, note = () => {
 }, test = false, pause = wait2 }) {
-  const t = nyMin(now), day2 = F6(t / DAY7), m = t - day2 * DAY7, dow = new Date(t * 6e4).getUTCDay(), date = new Date(t * 6e4).toISOString().slice(0, 10), diff = t - (F6(now / 6e4) - 360);
+  const t = nyMin(now), day2 = F6(t / DAY8), m = t - day2 * DAY8, dow = new Date(t * 6e4).getUTCDay(), date = new Date(t * 6e4).toISOString().slice(0, 10), diff = t - (F6(now / 6e4) - 360);
   if (state.day !== day2 || state.mode !== "simple") {
     for (const k of Object.keys(state)) delete state[k];
     Object.assign(state, { mode: "simple", day: day2, plan: null, pre: null, tr: null, last: 0, noon: 0, bad: 0, took: 0 });
   }
   if (!test && (dow === 0 || dow === 6)) return "weekend";
-  const shut = SHUT[date] || EARLY[date], tr = state.tr && !state.tr.end ? state.tr : null, more = m < FADE.w1, until = clock(day2 * DAY7 + FADE.w1, diff);
+  const shut = SHUT[date] || EARLY[date], tr = state.tr && !state.tr.end ? state.tr : null, more = m < FADE.w1, until = clock(day2 * DAY8 + FADE.w1, diff);
   const planTime = !state.plan && m >= FADE.plan && m < FADE.w0 + 60, watch = !shut && state.plan && !tr && !state.noon && m >= FADE.plan && m <= FADE.w1 + FADE.late;
   if (!test && !planTime && !watch && !tr) return "nothing due";
   if (planTime && shut && !test) {
@@ -962,8 +2924,8 @@ async function passFade({ now, state, feed, send, note = () => {
     return "in a trade";
   }
   const read = async () => {
-    const [h, q2] = await Promise.all([feed.bars("1h"), feed.bars("15m")]), ny = (x) => [nyMin(x[0]), ...x.slice(1)], closed = (a2, w) => a2.filter((x) => x[0] + w * 6e4 <= now).map(ny).filter((x) => inSession(x[0]));
-    return { h1: closed(h, 60), m15: closed(q2, 15), form: q2.filter((x) => x[0] + 9e5 > now).map(ny)[0] || null };
+    const [h, q2] = await Promise.all([feed.bars("1h"), feed.bars("15m")]), ny = (x) => [nyMin(x[0]), ...x.slice(1)], closed2 = (a2, w) => a2.filter((x) => x[0] + w * 6e4 <= now).map(ny).filter((x) => inSession(x[0]));
+    return { h1: closed2(h, 60), m15: closed2(q2, 15), form: q2.filter((x) => x[0] + 9e5 > now).map(ny)[0] || null };
   };
   let d, price;
   try {
@@ -1012,7 +2974,7 @@ async function passFade({ now, state, feed, send, note = () => {
     await send(p.text);
     return "plan";
   }
-  const s = X.signals.filter((x) => F6((x.t - 1) / DAY7) === day2).reduce((b, x) => !b || x.t > b.t ? x : b, null);
+  const s = X.signals.filter((x) => F6((x.t - 1) / DAY8) === day2).reduce((b, x) => !b || x.t > b.t ? x : b, null);
   if (s && s.t > state.last) {
     const warned = state.pre && state.pre.t === s.t && state.pre.d === s.d;
     if (t - s.t > FADE.late - 2) {
@@ -1035,11 +2997,11 @@ async function passFade({ now, state, feed, send, note = () => {
       const k = fadeTicket(s, price);
       note(`signal ${JSON.stringify({ tf: s.tf, L: s.level, wick: s.wick, ...k })}`);
       if (k.ok) {
-        const two = await askSecond(s, a, feed, now, note);
-        note(`two-feed: ${two === 1 ? "both" : two === 0 ? "Vest only" : "not checked"}`);
-        state.tr = { two, day: day2, t, d: k.d, entry: k.entry, stop: k.stop, R: k.R, tp1: k.tp1, tp2: k.tp2, units: k.units, risk: k.risk, half: 0, end: null };
+        const two2 = await askSecond(s, a, feed, now, note);
+        note(`two-feed: ${two2 === 1 ? "both" : two2 === 0 ? "Vest only" : "not checked"}`);
+        state.tr = { two: two2, day: day2, t, d: k.d, entry: k.entry, stop: k.stop, R: k.R, tp1: k.tp1, tp2: k.tp2, units: k.units, risk: k.risk, half: 0, end: null };
         state.took++;
-        await send(enterText(k, t, s.t + FADE.late, diff, vestLink(k, now), two), false, enterButtons(k, vestLink(k, now)));
+        await send(enterText(k, t, s.t + FADE.late, diff, vestLink(k, now), two2), false, enterButtons(k, vestLink(k, now)));
         return "enter";
       }
       if (warned) await send(noGoText(k.why, more));
@@ -1071,7 +3033,7 @@ async function passFade({ now, state, feed, send, note = () => {
 }
 async function boardPass({ now, state, board, feed, send, note = () => {
 } }) {
-  const t = nyMin(now), day2 = F6(t / DAY7), m = t - day2 * DAY7, dow = new Date(t * 6e4).getUTCDay(), date = new Date(t * 6e4).toISOString().slice(0, 10), diff = t - (F6(now / 6e4) - 360), G = BOARD.gap;
+  const t = nyMin(now), day2 = F6(t / DAY8), m = t - day2 * DAY8, dow = new Date(t * 6e4).getUTCDay(), date = new Date(t * 6e4).toISOString().slice(0, 10), diff = t - (F6(now / 6e4) - 360), G2 = BOARD.gap;
   board.days ||= {};
   if (dow === 0 || dow === 6) return "weekend";
   if (state.mode !== "simple" || state.day !== day2) return "no notes for today";
@@ -1083,16 +3045,16 @@ async function boardPass({ now, state, board, feed, send, note = () => {
     if (i >= 0) rec.fade[i] = row;
     else rec.fade.push(row);
   }
-  if (rec.gap === null && m >= G.end + 1) {
+  if (rec.gap === null && m >= G2.end + 1) {
     if (SHUT[date] || EARLY[date]) rec.gap = { none: 1, gs: 0 };
-    else if (rec.tries >= G.tries) {
+    else if (rec.tries >= G2.tries) {
       rec.gap = { none: 1, gs: 0, err: 1 };
       note("gap test: candles missing, skipped today");
     } else {
       rec.tries++;
       try {
         const [q15, q1] = await Promise.all([feed.bars("15m"), feed.bars("1m")]), ny = (x) => [nyMin(x[0]), ...x.slice(1)], m15 = q15.filter((x) => x[0] + 9e5 <= now).map(ny), m1 = q1.filter((x) => x[0] + 6e4 <= now).map(ny);
-        const a = state.a > 0 ? state.a : normal(m15.filter((x) => inSession(x[0])), day2 * DAY7 + G.open), g = gapDay({ m15, m1, a, day: day2 });
+        const a = state.a > 0 ? state.a : normal(m15.filter((x) => inSession(x[0])), day2 * DAY8 + G2.open), g = gapDay({ m15, m1, a, day: day2 });
         if (g) {
           rec.gap = g;
           note(`gap test: ${g.none ? `no trade (gap ${g.gs.toFixed(1)} candles)` : `${g.d > 0 ? "long" : "short"} ${g.e}, ${g.end}, ${g.r.toFixed(2)}R`}`);
@@ -1136,7 +3098,7 @@ async function main() {
     return;
   }
   if (process.argv[2] === "two") {
-    const ny = (b, w) => b.filter((x) => x[0] + w * 6e4 <= now).map((x) => [nyMin(x[0]), ...x.slice(1)]).filter((x) => inSession(x[0])), [h, q2, two] = await Promise.all([live.bars("1h"), live.bars("15m"), live.second(now)]), V = [ny(h, 60), ny(q2, 15)], S2 = [ny(two.h1, 60), ny(two.m15, 15)], a = normal(S2[1]) || normal(V[1]);
+    const ny = (b, w) => b.filter((x) => x[0] + w * 6e4 <= now).map((x) => [nyMin(x[0]), ...x.slice(1)]).filter((x) => inSession(x[0])), [h, q2, two2] = await Promise.all([live.bars("1h"), live.bars("15m"), live.second(now)]), V = [ny(h, 60), ny(q2, 15)], S2 = [ny(two2.h1, 60), ny(two2.m15, 15)], a = normal(S2[1]) || normal(V[1]);
     const rows = fadeWalk(...V, a).signals;
     console.log(`Vest ${V[1].length} candles, Hyperliquid ${S2[1].length}. Vest signals: ${rows.length}`);
     for (const s of rows) console.log(`${new Date(s.t * 6e4).toISOString().slice(0, 16).replace("T", " ")} New York ${s.d > 0 ? "long" : "short"}: ${feedAgrees(s, ...S2, a) === 1 ? "both feeds" : "Vest only"}`);
@@ -1173,6 +3135,35 @@ async function main() {
       }
     }
   };
+  if (/^mentors/.test(process.argv[2] || "")) {
+    const vf = "./nq-mentors.json", raw = existsSync(vf) ? readFileSync(vf, "utf8") : "{}", vs = JSON.parse(raw), sub = process.argv[2];
+    if (sub === "mentors-show") {
+      console.log((vs.open || []).map((x) => `Open: ${x.name} ${x.d > 0 ? "long" : "short"} from ${x.e}, stop ${x.stop} (${x.who})`).join("\n") || "No mentor trade open.");
+      console.log(tallyLine(vs.log));
+      return;
+    }
+    if (sub === "mentors-test") {
+      const mk = vestMarket("NVDA"), k = mentorTicket({ side: "LONG", px: 140, distPct: 0.05 });
+      await send(mentorTest(k, mk), false, mentorButtons(k, mk));
+      console.log("test sent");
+      return;
+    }
+    if (existsSync("./nq-mentors-off")) {
+      console.log("mentor alerts are off");
+      return;
+    }
+    if (!(existsSync("./mentors.json") && useList(readFileSync("./mentors.json", "utf8")))) note("mentors: audited list not found, using the built-in one");
+    const hl = async (b) => get("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+    const vest = { minutes: async (sym) => ((await get(`${VEST2}/v2/klines?symbol=${sym}&interval=1m&limit=1000`, { headers: { xrestservermm: "restserver0" } })).data || []).map((x) => [Number(x[0]), +x[1], +x[2], +x[3], +x[4]]) };
+    try {
+      console.log(await passMentors({ now, state: vs, hl, vest, send, note: (x) => note("mentors: " + x) }));
+    } catch (e) {
+      note("mentors error: " + String(e.message).slice(0, 120));
+      process.exitCode = 1;
+    }
+    if (JSON.stringify(vs) !== raw) writeFileSync(vf, JSON.stringify(vs));
+    return;
+  }
   const before = JSON.stringify(state);
   let r;
   try {
@@ -1220,3 +3211,8 @@ export {
   passFade,
   passMom
 };
+/*! Bundled license information:
+
+@noble/secp256k1/index.js:
+  (*! noble-secp256k1 - MIT License (c) 2019 Paul Miller (paulmillr.com) *)
+*/
