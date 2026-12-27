@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-27T23:25:11.158Z",
+ "updated": "2026-12-27T23:48:25.000Z",
  "mentors": [
   {
    "name": "worldof100x",
@@ -46,6 +46,14 @@
    "swing": true,
    "fails": 0,
    "since": 1798350037972
+  },
+  {
+   "name": "Swing Bull",
+   "tag": "T288",
+   "addr": "0x2888be6982957103ea88ac10f4179df0a294e877",
+   "swing": true,
+   "fails": 0,
+   "since": 1798415305569
   }
  ],
  "watch": [
@@ -90,11 +98,6 @@
    "name": "Hardware Bull"
   },
   {
-   "addr": "0x2888be6982957103ea88ac10f4179df0a294e877",
-   "name": "Swing Bull",
-   "passes": 2
-  },
-  {
    "addr": "0xae78adaba70f18c15418001263504af373884520",
    "passes": 0,
    "name": "BTC Bull 2"
@@ -129,6 +132,15 @@
     {
      "in": "Tech Bull",
      "why": "added by Jacob"
+    }
+   ]
+  },
+  {
+   "t": 1798415305569,
+   "changes": [
+    {
+     "in": "Swing Bull",
+     "why": "added by Jacob as a 7th mentor after clearing the bar two audits in a row (30 copies at +0.59R); list was full at 6"
     }
    ]
   }
