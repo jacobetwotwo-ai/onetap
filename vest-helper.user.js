@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Vest one-tap helper (NASDAQ alerts)
 // @namespace    https://jacobetwotwo-ai.github.io/onetap/
-// @version      1.3.0
+// @version      1.3.1
 // @description  Fills Vest's order ticket from your own NASDAQ alert link and shows which button to press. It never presses Buy or Sell.
 // @match        https://next.vestmarkets.com/*
 // @run-at       document-start
@@ -36,12 +36,28 @@
   var money = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   function stopLoss(lines, d) {
     for (const x of lines) {
-      const m = /([+-])\$([\d,]+(?:\.\d+)?)/.exec(x.text || "");
-      if (!m) continue;
-      const w = /\b(long|short)\b/i.exec(x.text) || /-(long|short)$/.exec(x.id || ""), sd = w ? w[1].toLowerCase() === "long" ? 1 : -1 : d;
-      if (sd === d === (m[1] === "-")) return parseFloat(m[2].replace(/,/g, ""));
+      const f = estLine(x, d);
+      if (f && f.own === f.sign < 0) return f.usd;
     }
     return NaN;
+  }
+  function estLine(x, d) {
+    const t = String(x.text || "").replace(/[\u2212\u2013]/g, "-"), m = /([+-])\s*\$\s*([\d,]+(?:\.\d+)?)|\$\s*([+-])\s*([\d,]+(?:\.\d+)?)/.exec(t);
+    if (!m) return null;
+    const w = /\b(long|short)\b/i.exec(t) || /-(long|short)$/.exec(x.id || ""), sd = w ? w[1].toLowerCase() === "long" ? 1 : -1 : d;
+    return { sign: (m[1] || m[3]) === "-" ? -1 : 1, usd: parseFloat((m[2] || m[4]).replace(/,/g, "")), own: sd === d };
+  }
+  function titlePrice(title, market = VEST.market) {
+    const m = /^\s*\$([\d,]+(?:\.\d+)?)\s*\|\s*([A-Z0-9-]+)/.exec(String(title || ""));
+    return m && m[2] === market ? parseFloat(m[1].replace(/,/g, "")) : NaN;
+  }
+  function lossCheck(lines, T, title) {
+    const near = (v) => Math.abs(v - T.r) <= 0.35 * T.r, lost = stopLoss(lines, T.d);
+    if (!isNaN(lost)) return [`Vest says the stop loses $${money(lost)} (alert: about $${T.r})`, near(lost)];
+    if (lines.some((x) => estLine(x, T.d))) return ["Vest shows the stop on the wrong side", false];
+    const px = titlePrice(title), calc = (px - T.sl) * T.d * T.u;
+    if (!(px > 0)) return ["Vest shows no loss figure and no price", false];
+    return [`Stop loses about $${money(Math.max(0, calc))} at Vest's price now (my sum, alert: about $${T.r})`, calc > 0 && near(calc)];
   }
 
   // helper/vest-helper.src.js
@@ -137,13 +153,14 @@
     await sleep(500);
     document.activeElement && document.activeElement.blur();
     await sleep(300);
-    const lost = stopLoss([...document.querySelectorAll('[data-testid^="tpsl-est-sl"]')].map((e) => ({ id: e.dataset.testid, text: e.innerText })), T.d);
+    const est = () => [...document.querySelectorAll('[data-testid^="tpsl-est-sl"]')].map((e) => ({ id: e.dataset.testid, text: e.innerText || e.textContent }));
+    await waitFor(() => !isNaN(stopLoss(est(), T.d)), 2e3);
     return [
       ["Market order on " + VEST.market, state("ordertype-tab-market") === "active" && location.pathname.endsWith("/" + VEST.market)],
       [`Size ${T.u} ${VEST.market}`, same(val("size-input"), T.u) && q("size-unit-select").innerText.includes(VEST.market)],
       [`Stop loss ${money(T.sl)}`, same(val("tpsl-input-sl"), T.sl)],
       [`${T.h > 0 ? "Final target" : "Take profit"} ${money(T.tp)}`, same(val("tpsl-input-tp"), T.tp)],
-      [isNaN(lost) ? "Vest shows no loss figure for the stop" : `Vest says the stop loses $${money(lost)} (alert: about $${T.r})`, !isNaN(lost) && Math.abs(lost - T.r) <= 0.35 * T.r]
+      lossCheck(est(), T, document.title)
     ];
   }
   async function fillHalf(T) {
