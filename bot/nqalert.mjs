@@ -223,7 +223,7 @@ function outcome(tr, bars) {
 var DAY3 = 1440;
 var F2 = Math.floor;
 var tod3 = (t) => (t % DAY3 + DAY3) % DAY3;
-var FADE = { np: [[15, 2], [60, 2], [240, 1]], age: 92, life: 7 * DAY3, back: 8, deep: 0.75, pad: 0.024, minK: 0.2, maxK: 9, delay: 2, w0: 480, w1: 720, T1: 2, T2: 8, part: 0, late: 5, warn: 2, risk: 50, flat: 1010, plan: 465, reach: 6, near: 3 };
+var FADE = { np: [[15, 2], [60, 2], [240, 1]], age: 92, life: 7 * DAY3, back: 8, deep: 0.75, pad: 0.024, minK: 0.2, maxK: 9, delay: 1, w0: 480, w1: 720, T1: 2, T2: 8, part: 0, late: 4, warn: 2, risk: 50, flat: 1010, plan: 465, reach: 6, near: 3 };
 function swings(bars, tf, np, upTo) {
   const Z = [];
   for (let k = 2 * np; k < bars.length; k++) {
