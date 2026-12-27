@@ -308,12 +308,12 @@ var tick2 = (v) => Math.round(v * 4) / 4;
 var n02 = (v) => Math.round(v).toLocaleString("en-US");
 var n22 = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function fadeTicket(s, price, risk = FADE.risk) {
-  const stop = tick2(s.wick - s.d * FADE.pad * s.a), R = (price - stop) * s.d, side = s.d > 0 ? "LONG" : "SHORT";
-  if (!(R > 0)) return { ok: false, why: "Price already ran past the stop.", side, d: s.d, stop, R };
-  if (R < FADE.minK * s.a) return { ok: false, why: "The stop would be too tight.", side, d: s.d, stop, R };
-  if (R > FADE.maxK * s.a) return { ok: false, why: "The stop would be too wide.", side, d: s.d, stop, R };
+  const stop = tick2(s.wick - s.d * FADE.pad * s.a), R = (price - stop) * s.d, side2 = s.d > 0 ? "LONG" : "SHORT";
+  if (!(R > 0)) return { ok: false, why: "Price already ran past the stop.", side: side2, d: s.d, stop, R };
+  if (R < FADE.minK * s.a) return { ok: false, why: "The stop would be too tight.", side: side2, d: s.d, stop, R };
+  if (R > FADE.maxK * s.a) return { ok: false, why: "The stop would be too wide.", side: side2, d: s.d, stop, R };
   const units = F2(risk / R * 100) / 100, half = F2(units * FADE.part * 100 + 1e-6) / 100, rest = Math.round((units - half) * 100) / 100;
-  return { ok: units >= 0.02, why: units >= 0.02 ? null : "The size would be too small.", side, d: s.d, entry: price, stop, R, units, half, rest, tp1: tick2(price + s.d * FADE.T1 * R), tp2: tick2(price + s.d * FADE.T2 * R), risk, level: s.level };
+  return { ok: units >= 0.02, why: units >= 0.02 ? null : "The size would be too small.", side: side2, d: s.d, entry: price, stop, R, units, half, rest, tp1: tick2(price + s.d * FADE.T1 * R), tp2: tick2(price + s.d * FADE.T2 * R), risk, level: s.level };
 }
 function fadeTrack(tr, bars) {
   let half = !!tr.half, st = half ? tr.entry : tr.stop, seen = tr.seen ?? tr.t - 1;
@@ -575,27 +575,66 @@ ${lines.join("\n")}
 On paper so far: ${T2.n} ${T2.n === 1 ? "trade" : "trades"}, ${rT(T2.sum)}, ${T2.wins} won. Average ${T2.avg >= 0 ? "+" : "-"}${Math.abs(T2.avg).toFixed(2)}R a trade (the test averaged +${MOM.test.toFixed(2)}R, with 4 in 10 winning).`;
 }
 
+// src/trendlive.js
+var TREND = { limit: 180, goal: 0.8, min: 5, url: "https://jacobetwotwo-ai.github.io/onetap/" };
+var n03 = (v) => Math.round(v).toLocaleString("en-US");
+var side = (d) => d > 0 ? "LONG" : "SHORT";
+var HEAD = "PRACTICE, don't trade this";
+var trendLink = (n, at, k) => `${TREND.url}#tp=${n}-${at}-${k}`;
+var trendSync = (n, at) => `
+
+Practice texts so far: ${n}. Tap to update your count:
+${trendLink(n, at, "s")}`;
+function trendText(ev, by, link) {
+  const res = ev.r == null ? "" : ` It made ${ev.r >= 0 ? "+" : "-"}${Math.abs(ev.r).toFixed(1)}R on paper.`;
+  const body = ev.k === "e" ? `TREND: go ${side(ev.d)} on NASDAQ near ${n03(ev.px)}
+Hard stop at ${n03(ev.stop)}. No target.` : ev.k === "r" ? `TREND: close your ${side(-ev.d).toLowerCase()} and go ${side(ev.d)} on NASDAQ near ${n03(ev.px)}
+Hard stop at ${n03(ev.stop)}. No target.${res}` : ev.k === "f" ? `TREND: end of day, close your ${side(ev.d).toLowerCase()} near ${n03(ev.px)}
+${res.trim()}` : `TREND: close your ${side(ev.d).toLowerCase()} now, near ${n03(ev.px)}
+${res.trim()}`;
+  return `${HEAD}
+${body}
+
+Could you have done it by ${by}? Tap to count it:
+${link}`;
+}
+var trendStopText = (d, stop, r) => `${HEAD}
+TREND: the hard stop on your ${side(d).toLowerCase()} was hit at ${n03(stop)}, ${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(1)}R on paper.
+It would close by itself. Nothing to do.`;
+
 // bot/mompass.js
 var DAY6 = 1440;
 var F5 = Math.floor;
 var wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function passMom({ now, mom, feed, send, note = () => {
-}, pause = wait }) {
+}, pause = wait, practice = false, sent = () => 0 }) {
   const t = nyMin(now), day2 = F5(t / DAY6), m = t - day2 * DAY6, dow = new Date(t * 6e4).getUTCDay(), date = new Date(t * 6e4).toISOString().slice(0, 10), diff = t - (F5(now / 6e4) - 360);
   mom.log ||= [];
   if (dow === 0 || dow === 6 || SHUT[date] || EARLY[date]) return "closed";
   if (mom.day !== day2) Object.assign(mom, { day: day2, band: null, pos: null, chk: 0, o: 0, pc: 0, sent: 0, bad: 0 });
   const k = F5((m - MOM.open) / MOM.step) * MOM.step, slot = MOM.open + k, due = k >= MOM.step && k < MOM.close - MOM.open && m - slot <= 2 && mom.chk !== slot, over = m >= MOM.close;
+  const say = async (ev) => {
+    if (!practice) return;
+    try {
+      if (ev.k === "stop") return await send(trendStopText(ev.d, ev.stop, ev.r), true);
+      const n = (mom.texts || 0) + 1;
+      await send(trendText(ev, clock(t + 3, diff), trendLink(n, F5((sent() || now) / 1e3), ev.k)));
+      mom.texts = n;
+    } catch (e) {
+      note(`trend practice text: ${String(e.message).slice(0, 80)}`);
+    }
+  };
   const close = (px, at, why) => {
     const p = mom.pos, r = momR(p, px);
     mom.log.push({ day: day2, t0: p.t, t1: at, d: p.d, e: p.e, x: px, r: Math.round(r * 1e3) / 1e3, why });
     if (mom.log.length > MOM.keep) mom.log.splice(0, mom.log.length - MOM.keep);
     mom.pos = null;
     note(`momentum paper: ${p.d > 0 ? "long" : "short"} closed (${why}) ${r.toFixed(2)}R`);
+    return { d: p.d, stop: p.stop, r };
   };
   if (!mom.pos && !due) {
     if (over && mom.sent !== day2 && mom.log.some((x) => x.day === day2)) {
-      await send(momText(mom.log, day2, (x) => clock(x, diff)), true);
+      await send(momText(mom.log, day2, (x) => clock(x, diff)) + (practice && mom.texts ? trendSync(mom.texts, F5((sent() || now) / 1e3)) : ""), true);
       mom.sent = day2;
       return "paper text";
     }
@@ -619,8 +658,8 @@ async function passMom({ now, mom, feed, send, note = () => {
   if (mom.pos) {
     const h = momStopHit(mom.pos, bars);
     mom.pos.seen = h.seen;
-    if (h.hit) close(mom.pos.stop, h.at, "stop");
-    else if (over) close(last[4], day2 * DAY6 + MOM.close, "day end");
+    if (h.hit) await say({ ...close(mom.pos.stop, h.at, "stop"), k: "stop" });
+    else if (over) await say({ ...close(last[4], day2 * DAY6 + MOM.close, "day end"), k: "f", px: last[4] });
   }
   if (!due || over) return mom.pos ? "in a paper trade" : "flat";
   try {
@@ -643,16 +682,19 @@ async function passMom({ now, mom, feed, send, note = () => {
     const S = { o: mom.o, pc: mom.pc, c: last[4], vw: bars.reduce((s, x) => s + (x[2] + x[3] + x[4]) / 3, 0) / bars.length }, px = await feed.price();
     mom.chk = slot;
     let act = momCheck(mom.band, k, S, mom.pos ? mom.pos.d : 0);
+    let ended = null;
     if (act === "close") {
-      close(px, t, "band");
+      ended = close(px, t, "band");
       act = momCheck(mom.band, k, S, 0);
     }
     if (act === "long" || act === "short") {
       const d = act === "long" ? 1 : -1, sd = mom.band.sg[MOM.close - MOM.open];
       mom.pos = { d, e: px, sd, stop: momStop(px, d, sd), t, seen: last[0] };
       note(`momentum paper: ${act} at ${Math.round(px)}, hard stop ${Math.round(mom.pos.stop)}`);
+      await say({ k: ended ? "r" : "e", d, px, stop: mom.pos.stop, r: ended ? ended.r : null });
       return "paper " + act;
     }
+    if (ended) await say({ ...ended, k: "x", px });
   } catch (e) {
     note(`momentum check: ${String(e.message).slice(0, 80)}`);
     mom.bad++;
@@ -1144,7 +1186,7 @@ async function main() {
   if (process.argv[2] !== "test") {
     try {
       const mom = readMom(), was = JSON.stringify(mom);
-      await passMom({ now, mom, feed: live, send, note });
+      await passMom({ now, mom, feed: live, send, note, sent: () => Date.now(), practice: !existsSync("./nq-trend-off") });
       if (JSON.stringify(mom) !== was) writeFileSync(mf, JSON.stringify(mom));
     } catch (e) {
       try {
