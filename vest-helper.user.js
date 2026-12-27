@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Vest one-tap helper (NASDAQ alerts)
 // @namespace    https://jacobetwotwo-ai.github.io/onetap/
-// @version      1.4.0
+// @version      1.4.1
 // @description  Fills Vest's order ticket from your own alert link and shows which button to press. It never presses Buy or Sell.
 // @match        https://next.vestmarkets.com/*
 // @run-at       document-start
@@ -100,17 +100,31 @@
     const e = q(id);
     return e ? e.getAttribute("data-state") : null;
   };
+  var unitText = () => {
+    const e = q("size-unit-select") || q("size-unit-toggle");
+    return e ? e.innerText : "";
+  };
   async function pickUnit(T) {
+    await waitFor(() => q("size-unit-select") || q("size-unit-toggle"), 4e3);
+    if (unitText().includes(T.m)) return;
+    const tog = q("size-unit-toggle");
+    if (tog) {
+      press(tog);
+      if (await waitFor(() => unitText().includes(T.m), 1500)) {
+        await sleep(200);
+        return;
+      }
+      throw new Error("the size unit didn't change to " + T.m);
+    }
     const sel = q("size-unit-select");
-    if (!sel) throw new Error("no size unit menu");
-    if (sel.innerText.includes(T.m)) return;
+    if (!sel) throw new Error("no size unit control");
     const key = (el, k) => el.dispatchEvent(new KeyboardEvent("keydown", { key: k, code: k, bubbles: true, cancelable: true }));
     sel.focus();
     key(sel, "ArrowDown");
     const o = await waitFor(() => q("size-unit-option-token"), 2e3);
     if (!o) throw new Error("the size unit menu didn't open");
     key(o, "Enter");
-    if (!await waitFor(() => q("size-unit-select").innerText.includes(T.m), 2e3)) throw new Error("the size unit didn't change to " + T.m);
+    if (!await waitFor(() => unitText().includes(T.m), 2e3)) throw new Error("the size unit didn't change to " + T.m);
     await sleep(200);
   }
   var val = (id) => {
@@ -168,7 +182,7 @@
     await waitFor(() => !isNaN(stopLoss(est(), T.d)), 2e3);
     return [
       ["Market order on " + T.m, state("ordertype-tab-market") === "active" && location.pathname.endsWith("/" + T.m)],
-      [`Size ${T.u} ${T.m}`, same(val("size-input"), T.u) && q("size-unit-select").innerText.includes(T.m)],
+      [`Size ${T.u} ${T.m}`, same(val("size-input"), T.u) && unitText().includes(T.m)],
       [`Stop loss ${money(T.sl)}`, same(val("tpsl-input-sl"), T.sl)],
       T.tp > 0 ? [`${T.h > 0 ? "Final target" : "Take profit"} ${money(T.tp)}`, same(val("tpsl-input-tp"), T.tp)] : ["No take profit", q("tpsl-input-tp").value === ""],
       lossCheck(est(), T, document.title)
@@ -244,7 +258,7 @@ body[data-vh="L"] [data-testid="submit-long"],body[data-vh="S"] [data-testid="su
       e.addEventListener("click", fn);
     }
     if (note) add("small", note);
-    add("small", "Helper " + (true ? "1.4.0" : "test"));
+    add("small", "Helper " + (true ? "1.4.1" : "test"));
   }
   var guard = (v) => {
     if (v) document.body.setAttribute("data-vh", v);
