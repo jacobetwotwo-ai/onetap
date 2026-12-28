@@ -559,7 +559,7 @@ function bandOf(m15, day2, skip = () => false) {
     const a = [...by.get(d).values()];
     return Math.max(...a.map((x) => x[2])) - Math.min(...a.map((x) => x[3]));
   });
-  return { sg, days: days.length, wide: Math.round(rng[rng.length - 1] / (rng.reduce((s, x) => s + x, 0) / rng.length) * 1e3) / 1e3 };
+  return { sg, days: days.length, avg: Math.round(rng.reduce((s, x) => s + x, 0) / rng.length * 100) / 100, wide: Math.round(rng[rng.length - 1] / (rng.reduce((s, x) => s + x, 0) / rng.length) * 1e3) / 1e3 };
 }
 function momCheck(band, k, S2, pos) {
   const g = band && band.sg[k];
@@ -627,7 +627,7 @@ TREND: the hard stop on your ${side(d).toLowerCase()} was hit at ${n03(stop)}, $
 It would close by itself. Nothing to do.`;
 
 // src/nqbreak.js
-var BRK = { or0: 570, or1: 600, last: 900, flat: 955, wide: 1.3, late: 4, cost: 6e-5, keep: 400, minOn: 40, plan: 465, market: "NAS100-PERP", two: { big: 100, small: 50, from: 10300 }, test: 0.2 };
+var BRK = { or0: 570, or1: 600, last: 720, flat: 955, wide: 1.3, stop: 0.3, late: 4, cost: 6e-5, keep: 400, minOn: 40, plan: 465, market: "NAS100-PERP", two: { big: 100, small: 50, from: 10300 }, test: 0.2 };
 var TREND2 = { big: 50, small: 25, from: 10300 };
 var sized = (w) => {
   const from = w.from.toLocaleString("en-US");
@@ -648,23 +648,23 @@ function brkLevels(m15, day2) {
   if (!a || !b || on.length < BRK.minOn) return null;
   return { h: Math.max(a[2], b[2]), l: Math.min(a[3], b[3]), oh: Math.max(...on.map((x) => x[2])), ol: Math.min(...on.map((x) => x[3])) };
 }
-/** The first break of the 30-minute range from 10:00 to 3:00. ok says whether it is also past the overnight high or low. */
+/** The first 1-minute close outside the 30-minute range, 10:00 to noon. ok says whether it is also past the overnight high or low. */
 function brkFirst(v, m1, day2) {
   const D0 = day2 * 1440;
-  for (const [t, o, h, l] of m1) {
+  for (const [t, , , , c] of m1) {
     if (t < D0 + BRK.or1) continue;
     if (t >= D0 + BRK.last) return { none: 1 };
-    const up = h > v.h, dn = l < v.l;
-    if (up && dn) return { t, both: 1 };
-    if (up || dn) {
-      const d = up ? 1 : -1, e = up ? Math.max(v.h, o) : Math.min(v.l, o);
-      return { t, d, e, ok: d > 0 ? e >= v.oh : e <= v.ol };
+    if (c > v.h || c < v.l) {
+      const d = c > v.h ? 1 : -1;
+      return { t, d, e: c, ok: d > 0 ? c > v.oh : c < v.ol };
     }
   }
   return null;
 }
-function brkTicket(d, px, v) {
-  const stop = qt(d > 0 ? v.l : v.h), R = (px - stop) * d;
+/** Stop: 0.3 of the average cash-session range over the last 14 full sessions (avg, in points). */
+function brkTicket(d, px, avg) {
+  if (!(px > 0) || !(avg > 0) || avg > px * 0.1) return null;
+  const stop = qt(px - d * BRK.stop * avg), R = (px - stop) * d;
   if (!(R > 0)) return null;
   const u = (usd2) => Math.floor(usd2 / R * 100) / 100, big2 = u(BRK.two.big), units = u(BRK.two.small);
   return units >= 0.02 ? { d, e: qt(px), stop, R, units, big: big2 } : null;
@@ -687,9 +687,9 @@ var brkPlan = (v) => {
   if (!up && !dn) return `NO BREAKOUT SETUP so far
 The first 30 minutes stayed inside the overnight range (${n02(v.ol)} to ${n02(v.oh)}). I only text if that changes.`;
   return `BREAKOUT LEVELS for NASDAQ
-${up ? `Long above ${n02(v.h)}` : `A break above ${n02(v.h)} doesn't count, it's still under the overnight high`}
-${dn ? `Short below ${n02(v.l)}` : `A break below ${n02(v.l)} doesn't count, it's still over the overnight low`}
-Only the first break counts. I text ENTER NOW if it's a trade.`;
+${up ? `Long if a 1-minute candle closes above ${n02(v.h)}` : `A close above ${n02(v.h)} doesn't count, it's still under the overnight high`}
+${dn ? `Short if a 1-minute candle closes below ${n02(v.l)}` : `A close below ${n02(v.l)} doesn't count, it's still over the overnight low`}
+Only the first close outside counts, until noon New York. Wait for my ENTER NOW text.`;
 };
 var brkNo = (why) => `NO BREAKOUT TRADE TODAY
 ${why} You can stop watching for this one.`;
@@ -704,7 +704,7 @@ Result ${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(1)}R, ${BZ.cash(r)}. Not in? N
 ${brkSum(log)}`.trim();
 var brkTally = (log) => {
   const f = (a) => `${a.length} trades, ${a.reduce((s, x) => s + x.r, 0).toFixed(1)}R, ${a.filter((x) => x.r > 0).length} won`;
-  return log.length ? `Breakout texted: ${f(log.filter((x) => x.told))}. Tracked only (late or off): ${f(log.filter((x) => !x.told))}.` : "No breakout trades yet. It watches from 10:00 am to 3:00 pm New York.";
+  return log.length ? `Breakout texted: ${f(log.filter((x) => x.told))}. Tracked only (late or off): ${f(log.filter((x) => !x.told))}.` : "No breakout trades yet. It watches from 10:00 am to noon New York.";
 };
 
 var TZ = sized(TREND2);
@@ -2918,7 +2918,7 @@ async function passBreak({ now, b, feed, send, note = () => {
   const t = nyMin(now), day2 = Math.floor(t / 1440), D0 = day2 * 1440, m = t - D0, dow = new Date(t * 6e4).getUTCDay(), date = new Date(t * 6e4).toISOString().slice(0, 10), diff = t - (Math.floor(now / 6e4) - 360);
   b.log ||= [];
   if (dow === 0 || dow === 6) return "weekend";
-  if (b.day !== day2) Object.assign(b, { day: day2, wide: null, v: null, tr: null, done: null, planned: 0, bad: 0, told: 0, shut: 0, due: [] });
+  if (b.day !== day2) Object.assign(b, { day: day2, wide: null, avg: null, v: null, tr: null, done: null, planned: 0, bad: 0, told: 0, shut: 0, due: [] });
   const quiet = async (text) => {
     if (!live2) return false;
     try {
@@ -2947,12 +2947,13 @@ async function passBreak({ now, b, feed, send, note = () => {
     }
   }
   if (m < BRK.or0 - 10 || b.done && !b.tr) return "nothing due";
-  if (!(b.wide > 0) && !b.tr) {
+  if (!(b.wide > 0 && b.avg > 0) && !b.tr) {
     try {
       const w = bandOf((await feed.bandBars(now)).filter((x) => x[0] + 9e5 <= now).map((x) => [nyMin(x[0]), ...x.slice(1)]), day2, (d) => !!(SHUT[d] || EARLY[d]));
       if (w && w.wide > 0) {
         b.wide = w.wide;
-        note(`breakout: last full session's range was ${b.wide} times normal`);
+        b.avg = w.avg;
+        note(`breakout: last full session's range was ${b.wide} times normal, average range ${b.avg}`);
       }
     } catch (e) {
       note(`breakout range check: ${String(e.message).slice(0, 80)}`);
@@ -3042,14 +3043,13 @@ async function passBreak({ now, b, feed, send, note = () => {
     if (b.planned === 1 && t - (f?.t ?? t) <= 15) await quiet(brkNo(why));
     return "no trade: " + key;
   };
-  if (!f) return m >= BRK.last ? await no("no break", "Price never left the first 30-minute range by 3:00 pm New York.") : "watching";
-  if (f.none) return await no("no break", "Price never left the first 30-minute range by 3:00 pm New York.");
-  if (f.both) return await no("both sides", "Both sides broke in the same minute.");
-  if (!f.ok) return await no("inside overnight", `The first break went ${f.d > 0 ? "up" : "down"}, but it was still inside the overnight range.`);
-  if (!(b.wide > 0)) return await no("no range check", "I couldn't check yesterday's range, so I'm skipping it to be safe.");
+  if (!f) return m >= BRK.last ? await no("no break", "No 1-minute candle closed outside the first 30-minute range by noon New York.") : "watching";
+  if (f.none) return await no("no break", "No 1-minute candle closed outside the first 30-minute range by noon New York.");
+  if (!f.ok) return await no("inside overnight", `The first close outside went ${f.d > 0 ? "up" : "down"}, but it was still inside the overnight range.`);
+  if (!(b.wide > 0 && b.avg > 0)) return await no("no range check", "I couldn't check yesterday's range, so I'm skipping it to be safe.");
   if (t - f.t > BRK.late) {
-    const z = m1.find((x) => x[0] >= f.t + 2) || m1[m1.length - 1], k2 = brkTicket(f.d, z[1], b.v);
-    if (!k2) return await no("back through", "Price went straight back through the stop.");
+    const z = m1.find((x) => x[0] >= f.t + 2) || m1[m1.length - 1], k2 = brkTicket(f.d, z[1], b.avg);
+    if (!k2) return await no("no ticket", "I couldn't work out a safe size and stop.");
     b.tr = { d: k2.d, e: k2.e, stop: k2.stop, t: z[0], from: z[0], seen: z[0] - 1, told: 0 };
     note(`breakout seen ${t - f.t} minutes late, tracked only: ${side4(k2.d)} ${k2.e}, stop ${k2.stop}`);
     return "tracked only";
@@ -3061,8 +3061,8 @@ async function passBreak({ now, b, feed, send, note = () => {
     note(`breakout price: ${String(e.message).slice(0, 80)}`);
     return "price error";
   }
-  const k = brkTicket(f.d, px, b.v);
-  if (!k) return await no("back through", "Price went straight back through the stop.");
+  const k = brkTicket(f.d, px, b.avg);
+  if (!k) return await no("no ticket", "I couldn't work out a safe size and stop.");
   const p = { d: k.d, e: k.e, stop: k.stop, t, from: t, seen: t - 1, told: 0, late: 0 };
   if (live2) {
     try {
@@ -3612,7 +3612,7 @@ async function main() {
     return;
   }
   if (process.argv[2] === "break-test") {
-    const px = await live.price(), k = brkTicket(1, px, { h: px, l: px - 200, oh: px, ol: px - 300 });
+    const px = await live.price(), k = brkTicket(1, px, 680);
     await send("TEST of the breakout text, there is NO trade now\n" + brkEnter(k, "never"), false, brkButtons(k, now, true));
     console.log("test sent");
     return;
