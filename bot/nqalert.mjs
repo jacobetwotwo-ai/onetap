@@ -3575,11 +3575,15 @@ async function main() {
     };
     ok.push(`Alert code ${createHash("sha256").update(readFileSync(process.argv[1])).digest("hex").slice(0, 16)}`);
     if (!env.TELEGRAM_TOKEN || !env.TELEGRAM_CHAT) bad.push("Telegram is not set up");
-    else try {
-      const r2b = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/getMe`, { signal: AbortSignal.timeout(15e3) });
-      (r2b.ok ? ok : bad).push(r2b.ok ? "Telegram answers" : `Telegram refused the bot (${r2b.status})`);
-    } catch {
-      bad.push("Telegram not reachable");
+    else for (let k = 0; k < 3; k++) {
+      try {
+        const r2b = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/getMe`, { signal: AbortSignal.timeout(15e3) });
+        (r2b.ok ? ok : bad).push(r2b.ok ? "Telegram answers" : `Telegram refused the bot (${r2b.status})`);
+        break;
+      } catch {
+        if (k === 2) bad.push("Telegram not reachable (3 tries)");
+        else await wait2(2e3);
+      }
     }
     try {
       const px = await live.price();
@@ -3632,7 +3636,16 @@ async function main() {
       return;
     }
     if (!(existsSync("./mentors.json") && useList(readFileSync("./mentors.json", "utf8")))) note("mentors: audited list not found, using the built-in one");
-    const hl = async (b) => get("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+    const hl = async (b) => {
+      for (let k = 0; ; k++) {
+        try {
+          return await get("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+        } catch (e) {
+          if (k >= 1 || !/\b429\b/.test(String(e && e.message))) throw e;
+          await wait2(1500 + Math.floor(Math.random() * 1500));
+        }
+      }
+    };
     const vest = { minutes: async (sym) => ((await get(`${VEST2}/v2/klines?symbol=${sym}&interval=1m&limit=1000`, { headers: { xrestservermm: "restserver0" } })).data || []).map((x) => [Number(x[0]), +x[1], +x[2], +x[3], +x[4]]) };
     try {
       console.log(await passMentors({ now, state: vs, hl, vest, send, note: (x) => note("mentors: " + x) }));
