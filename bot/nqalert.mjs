@@ -537,7 +537,7 @@ function scoreText(days, day2, diff = 60) {
 // src/nqmom.js
 var DAY5 = 1440;
 var F4 = Math.floor;
-var MOM = { look: 14, step: 30, open: 570, close: 960, cost: 6e-5, hard: 1, keep: 400, test: 0.055 };
+var MOM = { look: 14, step: 30, open: 570, close: 960, cost: 6e-5, hard: 1, keep: 400, test: 0.055, wide: 1.3 };
 function bandOf(m15, day2, skip = () => false) {
   const by = /* @__PURE__ */ new Map();
   for (const x of m15) {
@@ -560,7 +560,11 @@ function bandOf(m15, day2, skip = () => false) {
     }
     sg[k] = s / days.length;
   }
-  return { sg, days: days.length };
+  const rng = days.map((d) => {
+    const a = [...by.get(d).values()];
+    return Math.max(...a.map((x) => x[2])) - Math.min(...a.map((x) => x[3]));
+  });
+  return { sg, days: days.length, wide: Math.round(rng[rng.length - 1] / (rng.reduce((s, x) => s + x, 0) / rng.length) * 1e3) / 1e3 };
 }
 function momCheck(band, k, S2, pos) {
   const g = band && band.sg[k];
@@ -581,13 +585,18 @@ function momStopHit(p, bars) {
   }
   return { hit: false, seen };
 }
-function momTally(log) {
+var isWide = (band) => !!band && band.wide >= MOM.wide;
+var wideText = (w) => `NO TREND TODAY
+The last full NASDAQ session's range was ${w.toFixed(1)} times normal. Trend has done badly the day after, so there are no Trend entries today.
+Already in one? I still text you when to close.`;
+function momTally(all) {
+  const log = all.filter((x) => !x.sk);
   const n = log.length, sum2 = log.reduce((s, x) => s + x.r, 0);
   return { n, sum: sum2, avg: n ? sum2 / n : 0, wins: log.filter((x) => x.r > 0).length };
 }
 var rT = (r) => `${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(1)}R`;
 function momText(log, day2, clock2) {
-  const today = log.filter((x) => x.day === day2), T2 = momTally(log);
+  const today = log.filter((x) => x.day === day2 && !x.sk), T2 = momTally(log);
   const lines = today.map((x) => `${x.d > 0 ? "Long" : "Short"} ${clock2(x.t0)} to ${clock2(x.t1)}: ${rT(x.r)}${x.why === "stop" ? " (hard stop)" : ""}`);
   return `PAPER ONLY, nothing to do: NASDAQ momentum today
 ${lines.join("\n")}
@@ -661,10 +670,10 @@ async function passMom({ now, mom, feed, send, note = () => {
   const t = nyMin(now), day2 = F5(t / DAY6), m = t - day2 * DAY6, dow = new Date(t * 6e4).getUTCDay(), date = new Date(t * 6e4).toISOString().slice(0, 10), diff = t - (F5(now / 6e4) - 360);
   mom.log ||= [];
   if (dow === 0 || dow === 6 || SHUT[date] || EARLY[date]) return "closed";
-  if (mom.day !== day2) Object.assign(mom, { day: day2, band: null, pos: null, chk: 0, o: 0, pc: 0, sent: 0, bad: 0 });
+  if (mom.day !== day2) Object.assign(mom, { day: day2, band: null, pos: null, chk: 0, o: 0, pc: 0, sent: 0, bad: 0, wsent: 0 });
   const k = F5((m - MOM.open) / MOM.step) * MOM.step, slot = MOM.open + k, due = k >= MOM.step && k < MOM.close - MOM.open && m - slot <= 2 && mom.chk !== slot, over = m >= MOM.close;
   const say = async (ev) => {
-    if (!practice) return;
+    if (!practice || ev.sk) return;
     try {
       if (ev.k === "stop") return await send(trendStopText(ev.d, ev.stop, ev.r), true);
       const n = (mom.texts || 0) + 1;
@@ -722,14 +731,14 @@ async function passMom({ now, mom, feed, send, note = () => {
   }
   const close = (px, at, why) => {
     const p = mom.pos, r = momR(p, px);
-    mom.log.push({ day: day2, t0: p.t, t1: at, d: p.d, e: p.e, x: px, r: Math.round(r * 1e3) / 1e3, why });
+    mom.log.push({ day: day2, t0: p.t, t1: at, d: p.d, e: p.e, x: px, r: Math.round(r * 1e3) / 1e3, why, ...p.sk ? { sk: 1 } : {} });
     if (mom.log.length > MOM.keep) mom.log.splice(0, mom.log.length - MOM.keep);
     mom.pos = null;
     note(`momentum paper: ${p.d > 0 ? "long" : "short"} closed (${why}) ${r.toFixed(2)}R`);
-    return { d: p.d, stop: p.stop, r, why, told: p.told, qs: p.qs };
+    return { d: p.d, stop: p.stop, r, why, told: p.told, qs: p.qs, sk: p.sk };
   };
   if (!mom.pos && !due) {
-    if (over && mom.sent !== day2 && mom.log.some((x) => x.day === day2)) {
+    if (over && mom.sent !== day2 && mom.log.some((x) => x.day === day2 && !x.sk)) {
       await send((live2 ? trendScore : (x) => x)(momText(mom.log, day2, (x) => clock(x, diff))) + (practice && mom.texts ? trendSync(mom.texts, F5((sent() || now) / 1e3)) : ""), true);
       mom.sent = day2;
       return "paper text";
@@ -766,7 +775,7 @@ async function passMom({ now, mom, feed, send, note = () => {
   }
   if (!due || over) return mom.pos ? "in a paper trade" : "flat";
   try {
-    if (!mom.band) {
+    if (!mom.band || mom.band.wide === void 0) {
       const b = bandOf((await feed.bandBars(now)).filter((x) => x[0] + 9e5 <= now).map((x) => [nyMin(x[0]), ...x.slice(1)]), day2, (d) => !!(SHUT[d] || EARLY[d]));
       if (!b) {
         mom.band = "none";
@@ -774,6 +783,15 @@ async function passMom({ now, mom, feed, send, note = () => {
         return "no band today";
       }
       mom.band = b;
+      note(`trend: last full session's range was ${b.wide} times normal${isWide(b) ? ", no entries today" : ""}`);
+    }
+    if (isWide(mom.band) && (live2 || practice) && mom.wsent !== day2) {
+      try {
+        await send(wideText(mom.band.wide), true);
+        mom.wsent = day2;
+      } catch (e) {
+        note(`trend skip text, will retry: ${String(e.message).slice(0, 80)}`);
+      }
     }
     if (!(mom.o > 0) || !(mom.pc > 0)) {
       const q2 = (await feed.bars("15m")).map((x) => [nyMin(x[0]), ...x.slice(1)]), o = q2.find((x) => x[0] === day2 * DAY6 + MOM.open), pc = q2.filter((x) => x[0] < day2 * DAY6 && x[0] - F5(x[0] / DAY6) * DAY6 === MOM.close - 15).pop();
@@ -793,6 +811,15 @@ async function passMom({ now, mom, feed, send, note = () => {
     if (act === "long" || act === "short") {
       const d = act === "long" ? 1 : -1, sd = mom.band.sg[MOM.close - MOM.open];
       mom.pos = { d, e: px, sd, stop: momStop(px, d, sd), t, seen: last[0] };
+      if (isWide(mom.band)) {
+        mom.pos.sk = 1;
+        note(`trend skipped (wide day), tracked on paper: ${act} at ${Math.round(px)}`);
+        if (ended) {
+          await say({ ...ended, k: "x", px });
+          await out(ended);
+        }
+        return "skipped " + act;
+      }
       note(`momentum paper: ${act} at ${Math.round(px)}, hard stop ${Math.round(mom.pos.stop)}`);
       await say({ k: ended ? "r" : "e", d, px, stop: mom.pos.stop, r: ended ? ended.r : null });
       await enter(mom.pos, ended);
@@ -3225,7 +3252,7 @@ async function main() {
   };
   if (process.argv[2] === "mom") {
     const T2 = momTally(readMom().log || []);
-    console.log(T2.n ? `Momentum on paper: ${T2.n} trades, ${T2.sum >= 0 ? "+" : "-"}${Math.abs(T2.sum).toFixed(1)}R, ${T2.wins} won, average ${T2.avg >= 0 ? "+" : "-"}${Math.abs(T2.avg).toFixed(2)}R a trade. The test averaged +${MOM.test.toFixed(2)}R.` : "No paper momentum trades yet. It checks every 30 minutes from 10:00 am to 3:30 pm New York.");
+    console.log(T2.n ? `Momentum on paper: ${T2.n} trades, ${T2.sum >= 0 ? "+" : "-"}${Math.abs(T2.sum).toFixed(1)}R, ${T2.wins} won, average ${T2.avg >= 0 ? "+" : "-"}${Math.abs(T2.avg).toFixed(2)}R a trade. The test averaged +${MOM.test.toFixed(2)}R.${((q2) => q2.length ? ` Skipped after a wide day: ${q2.length}, ${rT(q2.reduce((s, x) => s + x.r, 0))}.` : "")((readMom().log || []).filter((x) => x.sk))}` : "No paper momentum trades yet. It checks every 30 minutes from 10:00 am to 3:30 pm New York.");
     return;
   }
   const send = async (text, silent = false, buttons = null) => {
@@ -3321,7 +3348,9 @@ export {
   live,
   pass,
   passFade,
-  passMom
+  passMom,
+  bandOf,
+  momTally
 };
 /*! Bundled license information:
 
