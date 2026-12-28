@@ -385,27 +385,7 @@ var enterButtons = (k, link = null) => [
   [[`Copy size ${k.units}`, { copy: String(k.units) }], [`Copy stop ${k.stop}`, { copy: String(k.stop) }]],
   [[`Copy ${k.half > 0 ? "final target" : "take profit"} ${k.tp2}`, { copy: String(k.tp2) }]],
   ...k.half > 0 ? [[[`Copy third size ${k.half}`, { copy: String(k.half) }], [`Copy third price ${k.tp1}`, { copy: String(k.tp1) }]]] : [],
-  ...link ? [[["Fill my ticket on Vest", { url: link }]]] : []
-];
-var enterText2 = (big2, k, by, diff = 60, two2) => `ENTER NOW: ${k.side} NASDAQ on Vest
-Get in by ${clock(by, diff)} or skip it.
-
-1. ${k.d > 0 ? "Long" : "Short"} NAS100-PERP at market
-${sizeLines(big2.units, k.units)}
-2. Stop loss at ${n22(k.stop)}
-3. Limit to close a third: ${buy(k.d)} ${big2.half} (big) or ${k.half} (small) at ${n22(k.tp1)}
-4. Limit to close the rest: ${buy(k.d)} ${big2.rest} (big) or ${k.rest} (small) at ${n22(k.tp2)}
-
-${riskLine} Price is near ${n02(k.entry)}.
-Then leave it alone. I'll text you when to move the stop.${two2 === void 0 ? "" : `
-
-${twoText(two2)}`}`;
-var enterButtons2 = (big2, k, linkBig = null, link = null) => [
-  sizeButtons(big2.units, k.units),
-  [[`Copy stop ${k.stop}`, { copy: String(k.stop) }]],
-  sizeButtons(big2.half, k.half, "third"),
-  [[`Third price ${k.tp1}`, { copy: String(k.tp1) }], [`Final target ${k.tp2}`, { copy: String(k.tp2) }]],
-  ...link && linkBig ? [[["Fill ticket, $150", { url: linkBig }], ["Fill ticket, $50", { url: link }]]] : []
+  ...link ? [[["Fill ticket, $50", { url: link }]]] : []
 ];
 var stopButtons = (tr) => [[[`Copy new stop ${tr.entry}`, { copy: String(tr.entry) }]]];
 var noGoText = (why, more) => `CANCEL: no NASDAQ trade
@@ -3097,8 +3077,8 @@ async function passFade({ now, state, feed, send, note = () => {
     const p = fadeMorning({ levels: X.levels, price, a, now: t, diff });
     if (test) {
       await send("TEST, not a trade\n" + p.text);
-      const x = { d: -1, wick: price + 0.5 * a, level: price + 0.3 * a, a }, k = fadeTicket(x, price), big2 = fadeTicket(x, price, TWO.big);
-      await send("TEST of the entry text, there is NO trade now\n" + enterText2(big2, k, t + FADE.late, diff), false, enterButtons2(big2, k, vestLink(big2, now, true), vestLink(k, now, true)));
+      const x = { d: -1, wick: price + 0.5 * a, level: price + 0.3 * a, a }, k = fadeTicket(x, price);
+      await send("TEST of the entry text, there is NO trade now\n" + enterText(k, t, t + FADE.late, diff), false, enterButtons(k, vestLink(k, now, true)));
       return "test";
     }
     state.plan = p.kind;
@@ -3129,11 +3109,11 @@ async function passFade({ now, state, feed, send, note = () => {
       const k = fadeTicket(s, price);
       note(`signal ${JSON.stringify({ tf: s.tf, L: s.level, wick: s.wick, ...k })}`);
       if (k.ok) {
-        const big2 = fadeTicket(s, k.entry, TWO.big), two2 = await askSecond(s, a, feed, now, note);
+        const two2 = await askSecond(s, a, feed, now, note);
         note(`two-feed: ${two2 === 1 ? "both" : two2 === 0 ? "Vest only" : "not checked"}`);
         state.tr = { two: two2, day: day2, t, d: k.d, entry: k.entry, stop: k.stop, R: k.R, tp1: k.tp1, tp2: k.tp2, units: k.units, risk: k.risk, half: 0, end: null };
         state.took++;
-        await send(big2.ok && k.half > 0 ? enterText2(big2, k, s.t + FADE.late, diff, two2) : enterText(k, t, s.t + FADE.late, diff, vestLink(k, now), two2), false, big2.ok && k.half > 0 ? enterButtons2(big2, k, vestLink(big2, now), vestLink(k, now)) : enterButtons(k, vestLink(k, now)));
+        await send(enterText(k, t, s.t + FADE.late, diff, null, two2), false, enterButtons(k, vestLink(k, now)));
         return "enter";
       }
       if (warned) await send(noGoText(k.why, more));
