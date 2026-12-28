@@ -8,12 +8,16 @@
 #   nq fade live | paper   the fade sends texts only when live (paper since Dec 28)
 #   nq mentors [on | off | test | run]   mentor stock and index alerts for Vest (texts only). Plain "nq mentors" prints what is open and the paper score
 #   nq two    print the last days' signals on both price feeds (sends nothing)
+#   nq doctor   full health check, printed (sends nothing)     nq watch   what the watchdog sees now     nq watch test   send a test text
+#   A watchdog runs every 10 minutes and texts when a timer stopped, runs keep failing, a check fails, or this server runs older code than the repo
 #   nq entry simple   15m, 1H and 4H levels, market entry, a third off at 1.5R, stop to entry there, the rest at 8R (since Dec 26)
 #   nq entry half     4H levels, limit at half the wick     nq entry market   4H levels, market order at the close
 set -euo pipefail
 cd /opt/manager
-curl -fsSL "https://jacobetwotwo-ai.github.io/onetap/bot/nqalert.mjs?v=$(date +%s)" -o nqalert.new && node --check nqalert.new 2>/dev/null || true
-grep -q "NASDAQ" nqalert.new && mv nqalert.new nqalert.mjs
+curl -fsSL "https://jacobetwotwo-ai.github.io/onetap/bot/nqalert.mjs?v=$(date +%s)" -o nqalert.new.mjs || true
+if [ -s nqalert.new.mjs ] && grep -q "NASDAQ" nqalert.new.mjs && /usr/bin/node --check nqalert.new.mjs 2>/dev/null; then mv nqalert.new.mjs nqalert.mjs
+else echo "New alert code NOT installed (download failed or the file is broken). The old code keeps running."; rm -f nqalert.new.mjs; fi
+rm -f nqalert.new
 [ -f .nq-simple ] || { echo simple > nq-entry; touch .nq-simple; }  # one-time switch to the simple rules; nq entry half goes back
 cat > /etc/systemd/system/nq-alert.service <<'EOF'
 [Unit]
@@ -22,6 +26,7 @@ Description=NASDAQ level alerts (Telegram only, never trades)
 Type=oneshot
 WorkingDirectory=/opt/manager
 ExecStart=/usr/bin/node /opt/manager/nqalert.mjs
+ExecStartPost=/usr/bin/touch /opt/manager/nq-beat
 TimeoutStartSec=55
 EOF
 cat > /etc/systemd/system/nq-alert.timer <<'EOF'
@@ -40,6 +45,7 @@ Description=Mentor stock and index alerts for Vest (Telegram only, never trades)
 Type=oneshot
 WorkingDirectory=/opt/manager
 ExecStart=/usr/bin/node /opt/manager/nqalert.mjs mentors
+ExecStartPost=/usr/bin/touch /opt/manager/nq-mentors-beat
 TimeoutStartSec=100
 EOF
 cat > /etc/systemd/system/nq-mentors.timer <<'EOF'
@@ -51,6 +57,75 @@ AccuracySec=1s
 [Install]
 WantedBy=timers.target
 EOF
+cat > /etc/systemd/system/nq-watch.service <<'EOF'
+[Unit]
+Description=Watchdog for the alert server (Telegram only, never trades)
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/nq-watch
+TimeoutStartSec=150
+EOF
+cat > /etc/systemd/system/nq-watch.timer <<'EOF'
+[Unit]
+Description=Every 10 minutes, day and night
+[Timer]
+OnCalendar=*-*-* *:3/10:50
+AccuracySec=1s
+[Install]
+WantedBy=timers.target
+EOF
+cat > /usr/local/bin/nq-watch <<'EOF'
+#!/usr/bin/env bash
+# Watchdog for the alert server. Looks at timers, file ages, disk and the alert code's own check, and texts on Telegram
+# when the same problem shows on two runs in a row (numbers in the wording are ignored when comparing). Texts again after a day if it is still there, and once when it clears.
+# It reads no trading key and places nothing.   nq-watch show: print only   nq-watch test: send a test text
+D="${NQ_DIR:-/opt/manager}"; cd "$D" || exit 0
+now=$(date +%s); P=""; NL=$'\n'
+add() { P="${P}${P:+$NL}- $1"; }
+age() { if [ -f "$1" ]; then echo $(( (now - $(stat -c %Y "$1")) / 60 )); else echo 99999; fi; }
+long() { if [ "$1" -gt 9999 ]; then echo "a long time"; else echo "$1 minutes"; fi; }
+say() {
+  local tok chat
+  tok=$(sed -n 's/^TELEGRAM_TOKEN=//p' .env 2>/dev/null | head -1 | tr -d "\"'\r "); chat=$(sed -n 's/^TELEGRAM_CHAT=//p' .env 2>/dev/null | head -1 | tr -d "\"'\r ")
+  [ -n "$tok" ] && [ -n "$chat" ] || return 1
+  printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$tok" | curl -fsS -m 20 -K - --data-urlencode "chat_id=${chat}" --data-urlencode "text=$1" >/dev/null 2>&1
+}
+if [ "${1:-}" = test ]; then if say "SERVER CHECK: test. This is what a watchdog text looks like. Nothing is wrong."; then echo "test sent"; else echo "could not send"; fi; exit 0; fi
+ny=$(TZ=America/New_York date +%u%H%M); dow=${ny:0:1}; hm=$((10#${ny:1}))
+insession=0; if [ "$dow" -le 5 ] && [ "$hm" -ge 715 ] && [ "$hm" -le 1655 ]; then insession=1; fi
+if [ ! -f nq-off ]; then
+  systemctl is-active --quiet nq-alert.timer || add "the NASDAQ alert timer is stopped"
+  if [ "$insession" = 1 ]; then a=$(age nq-beat); if [ "$a" -gt 12 ]; then add "NASDAQ alerts (breakout, Trend) have not had a clean run for $(long "$a")"; fi; fi
+fi
+systemctl is-active --quiet nq-mentors.timer || add "the mentor alert timer is stopped"
+a=$(age nq-mentors-beat); if [ "$a" -gt 16 ]; then add "mentor alerts have not had a clean run for $(long "$a")"; fi
+if systemctl is-enabled --quiet trade-manager.timer 2>/dev/null; then systemctl is-active --quiet trade-manager.timer || add "the trade manager timer is stopped"; fi
+use=$(df --output=pcent "$D" 2>/dev/null | tail -1 | tr -dc 0-9); if [ -n "$use" ] && [ "$use" -ge 92 ]; then add "the disk is ${use}% full"; fi
+if [ "$insession" = 1 ] && [ -f nqalert.mjs ]; then
+  out=$(timeout 90 /usr/bin/node nqalert.mjs doctor 2>/dev/null)
+  while IFS= read -r l; do case "$l" in PROBLEM:*) add "${l#PROBLEM: }" ;; esac; done <<< "$out"
+fi
+if [ "$(( (now / 600) % 6 ))" = 0 ] || [ "${1:-}" = show ]; then
+  if curl -fsSL -m 30 "https://raw.githubusercontent.com/jacobetwotwo-ai/onetap/main/bot/nqalert.mjs" -o .nq-repo.tmp 2>/dev/null && grep -q "NASDAQ" .nq-repo.tmp; then
+    if [ "$(sha256sum < .nq-repo.tmp)" = "$(sha256sum < nqalert.mjs)" ]; then rm -f nq-drift; elif [ ! -f nq-drift ]; then echo "$now" > nq-drift; fi
+  fi
+  rm -f .nq-repo.tmp
+fi
+if [ -f nq-drift ]; then d=$(( (now - $(cat nq-drift 2>/dev/null || echo "$now")) / 60 )); if [ "$d" -ge 90 ]; then add "this server runs older alert code than the repo (for $((d / 60)) hours). Fix: nq update"; fi; fi
+if [ "${1:-}" = show ]; then if [ -n "$P" ]; then printf 'Watchdog sees:\n%s\n' "$P"; else echo "Watchdog: all clear."; fi; exit 0; fi
+key=$(printf '%s' "$P" | tr -d '0-9'); seen=$(cat nq-watch-seen 2>/dev/null || true); sent=$(sed 1d nq-watch-sent 2>/dev/null || true); at=$(head -1 nq-watch-sent 2>/dev/null || echo 0)
+printf '%s' "$key" > nq-watch-seen
+if [ -n "$P" ]; then
+  if [ "$key" = "$seen" ] && { [ "$key" != "$sent" ] || [ $(( now - ${at:-0} )) -ge 86400 ]; }; then
+    if say "SERVER CHECK: needs a look${NL}${P}${NL}Tell your trading coach chat and it will fix it."; then printf '%s\n%s' "$now" "$key" > nq-watch-sent; fi
+  fi
+elif [ -s nq-watch-sent ] && [ -z "$seen" ]; then
+  if say "SERVER CHECK: back to normal."; then rm -f nq-watch-sent; fi
+fi
+exit 0
+EOF
+chmod +x /usr/local/bin/nq-watch
+touch nq-beat nq-mentors-beat
 cat > /usr/local/bin/nq <<'EOF'
 #!/usr/bin/env bash
 cd /opt/manager
@@ -64,13 +139,15 @@ case "${1:-}" in
   fade) case "${2:-}" in live) touch nq-fade-live; echo "Fade texts: live from the next morning." ;; paper) rm -f nq-fade-live; echo "Fade: paper only." ;; *) [ -f nq-fade-live ] && echo "Fade texts: live" || echo "Fade: paper only" ;; esac ;;
   mentors) case "${2:-}" in off) touch nq-mentors-off; echo "Mentor alerts off." ;; on) rm -f nq-mentors-off; echo "Mentor alerts on." ;; test) /usr/bin/node nqalert.mjs mentors-test ;; run) /usr/bin/node nqalert.mjs mentors ;; *) [ -f nq-mentors-off ] && echo "Mentor alerts: off" || echo "Mentor alerts: on"; /usr/bin/node nqalert.mjs mentors-show ;; esac ;;
   two) /usr/bin/node nqalert.mjs two ;;
+  doctor) /usr/local/bin/nq-watch show; /usr/bin/node nqalert.mjs doctor; systemctl list-timers 'nq-*' trade-manager.timer --no-pager 2>/dev/null | head -6 ;;
+  watch) /usr/local/bin/nq-watch "${2:-show}" ;;
   entry) case "${2:-}" in simple|half|market) echo "$2" > nq-entry; echo "Entry is now: $2" ;; *) echo "Entry: $(cat nq-entry 2>/dev/null || echo simple). Change it with: nq entry simple, nq entry half, or nq entry market" ;; esac ;;
-  off) systemctl disable --now nq-alert.timer; echo "NASDAQ alerts off." ;;
-  on) systemctl enable --now nq-alert.timer; echo "NASDAQ alerts on." ;;
+  off) touch nq-off; systemctl disable --now nq-alert.timer; echo "NASDAQ alerts off." ;;
+  on) rm -f nq-off; systemctl enable --now nq-alert.timer; echo "NASDAQ alerts on." ;;
   update) curl -fsSL "https://jacobetwotwo-ai.github.io/onetap/bot/nq-setup.sh?v=$(date +%s)" | bash; exit ;;  # exit: this file was just rewritten under the running shell
-  *) echo "nq test | log | board | break | fade | mom | two | mentors | trend on | trend practice | trend off | entry simple | entry half | entry market | off | on | update" ;;
+  *) echo "nq test | log | board | break | fade | mom | two | mentors | doctor | watch | trend on | trend practice | trend off | entry simple | entry half | entry market | off | on | update" ;;
 esac
 EOF
 chmod +x /usr/local/bin/nq
-systemctl daemon-reload; systemctl enable --now nq-alert.timer nq-mentors.timer >/dev/null 2>&1
+systemctl daemon-reload; [ -f nq-off ] || systemctl enable --now nq-alert.timer >/dev/null 2>&1; systemctl enable --now nq-mentors.timer nq-watch.timer >/dev/null 2>&1
 echo "NASDAQ alerts installed."; systemctl list-timers nq-alert.timer --no-pager | head -2

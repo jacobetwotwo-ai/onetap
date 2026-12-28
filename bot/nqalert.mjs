@@ -1,5 +1,6 @@
 // bot/nqalert.js
 import { readFileSync, writeFileSync, appendFileSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
 
 // src/nqwatch.js
 var DAY = 1440;
@@ -18,14 +19,8 @@ var inSession = (e) => {
 var WATCH = { start: Date.UTC(2026, 11, 23, 15, 45), end: Date.UTC(2026, 11, 31, 22, 0), coin: "xyz:XYZ100", hlFee: 18e-5 };
 
 // src/twosize.js
-var TWO = { big: 150, small: 50, start: 1e4 };
-var S = TWO.start.toLocaleString("en-US");
-var sizeLines = (a, b) => `   $${S} or more: size ${a}
-   Under $${S}: size ${b}`;
-var riskLine = `Check your account first. The big size risks about $${TWO.big}, the small one about $${TWO.small}.`;
+var MG = { n: 10, up: 0.35, cap: 2, half: { big: 50, small: 25, from: 10300 }, full: { big: 100, small: 50, from: 10300 } };
 var cash = (v) => `${v >= 0 ? "+" : "-"}$${Math.abs(Math.round(v))}`;
-var bothCash = (r) => `about ${cash(r * TWO.big)} on the big size, ${cash(r * TWO.small)} on the small one`;
-var sizeButtons = (a, b, word2 = "size") => [[`$${TWO.big}: ${word2} ${a}`, { copy: String(a) }], [`$${TWO.small}: ${word2} ${b}`, { copy: String(b) }]];
 
 // src/nqalert.js
 var DAY2 = 1440;
@@ -2674,12 +2669,31 @@ function weekOpen(now) {
 }
 var two = (v) => Math.round(v * 100) / 100;
 var usd = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-function mentorTicket({ side: side3, px, distPct, risk = VM.risk }) {
+var wOf = (k) => k.w ? { big: k.w[0], small: k.w[1], from: MG.half.from } : { big: 150, small: 50, from: 1e4 };
+var r2 = (v) => `${v >= 0 ? "+" : "-"}${Math.abs(v).toFixed(2)}R`;
+var mentorGate = (log) => {
+  const T2 = tally(log), avg = T2.n ? T2.sum / T2.n : 0, stage = T2.n < MG.n ? "half" : avg >= MG.up ? "full" : avg < 0 ? "paper" : "half";
+  return { n: T2.n, avg, stage, w: MG[stage === "full" ? "full" : "half"] };
+};
+var gateLine = (g) => {
+  const sz = (w) => `$${w.small}, or $${w.big} at $${w.from.toLocaleString("en-US")} or more`, score = g.n ? `${g.n} closed on paper, ${r2(g.avg)} on average` : "none closed yet";
+  if (g.stage === "full") return `Mentor size: full (${sz(MG.full)}). ${score}. Back to half under ${r2(MG.up)}, paper only under zero.`;
+  if (g.stage === "paper") return `Mentor alerts: paper only, no texts. ${score}. They come back by themselves at zero or better.`;
+  return `Mentor size: half (${sz(MG.half)}). ${score}. Full size needs ${MG.n} closed at ${r2(MG.up)} or better${g.n < MG.n ? `, ${MG.n - g.n} to go` : ""}; under zero they go paper only.`;
+};
+var gateText = (g, was) => g.stage === "paper" ? `MENTOR ALERTS: paused, paper only
+The paper score is under zero: ${g.n} closed, ${r2(g.avg)} on average.
+I keep scoring them and turn the texts back on by myself if the score recovers. If you hold a mentor trade, I still text you when to close it.` : g.stage === "full" ? `MENTOR ALERTS: full size from now
+They passed the test: ${g.n} closed, ${r2(g.avg)} on average.
+Size goes from $${MG.half.small} to $${MG.full.small} a trade ($${MG.full.big} at $${MG.full.from.toLocaleString("en-US")} or more).` : `MENTOR ALERTS: ${was === "paper" ? "back on, at half size" : "back to half size"}
+Paper score: ${g.n} closed, ${r2(g.avg)} on average.
+Size is $${MG.half.small} a trade ($${MG.half.big} at $${MG.half.from.toLocaleString("en-US")} or more).`;
+function mentorTicket({ side: side3, px, distPct, w = MG.half }) {
   if (!(px > 0) || !(distPct > 0) || distPct > 0.4) return null;
   const d = side3 === "LONG" ? 1 : -1, stop = two(px * (1 - d * distPct)), R = Math.abs(px - stop);
   if (!(R > 0)) return null;
-  const cut = (raw) => raw >= 100 ? Math.floor(raw) : raw >= 1 ? Math.floor(raw * 100) / 100 : Math.floor(raw * 1e4) / 1e4, u = cut(risk / R);
-  return u > 0 ? { d, e: two(px), stop, R, units: u, big: cut(TWO.big / R), risk: u * R, limit: two(px + d * VM.chase * R) } : null;
+  const cut = (raw) => raw >= 100 ? Math.floor(raw) : raw >= 1 ? Math.floor(raw * 100) / 100 : Math.floor(raw * 1e4) / 1e4, u = cut(w.small / R);
+  return u > 0 ? { d, e: two(px), stop, R, units: u, big: cut(w.big / R), risk: u * R, limit: two(px + d * VM.chase * R), w: [w.big, w.small] } : null;
 }
 var calgary = (ms, withDay = false) => {
   const x = new Date(ms - 6 * 36e5), h = x.getUTCHours(), s = `${h % 12 || 12}:${String(x.getUTCMinutes()).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
@@ -2697,25 +2711,25 @@ var tallyLine = (log) => {
   return T2.n ? `Mentor alerts so far, on paper: ${T2.n} closed, ${T2.won} won, ${r1(T2.sum)}.` : "No mentor alert has closed yet.";
 };
 function mentorEnter(k, { who, mk, ago, until, open = 0 }) {
-  const n = open + 1, all = `$${n * TWO.big} on the big size or $${n * TWO.small} on the small one`;
+  const n = open + 1, W = wOf(k), all = `$${n * W.big} on the big size or $${n * W.small} on the small one`;
   return [
     `MENTOR TRADE: ${word(k.d)} ${mk.name}`,
     `${who} opened it ${ago < 90 ? `${Math.max(1, Math.round(ago))} min` : `${Math.round(ago / 60)} hours`} ago.`,
     "",
     `1. Market ${k.d > 0 ? "Buy/Long" : "Sell/Short"}`,
-    sizeLines(k.big, k.units),
+    sized(W).lines(k.big, k.units),
     `2. Stop at ${usd(k.stop)}`,
     "3. No target. I text you when he gets out. It can take days.",
     "",
     `Price now ${usd(k.e)}. Skip it if it's ${k.d > 0 ? "above" : "below"} ${usd(k.limit)}, or after ${calgary(until, true)}.`,
-    riskLine,
+    sized(W).risk,
     ...n > 1 ? ["", `This would be mentor trade ${n} open at once: about ${all} at risk together.${n >= VM.big ? ` Careful: they can lose together, and the account fails $${VM.room} down.` : ""}`] : []
   ].join("\n");
 }
-var mentorButtons = (k, mk, { now = Date.now(), until = now + VM.freshMin * 6e4, test = false } = {}) => [sizeButtons(k.big, k.units), [[`Copy stop ${k.stop}`, { copy: String(k.stop) }]], [[k.big, TWO.big], [k.units, TWO.small]].map(([u, r]) => [`Fill ticket, $${r}`, { url: openLink({ d: k.d, u, stop: k.stop, e: k.e, r }, mk.page, now, { kind: "M", fresh: (until - now) / 6e4, test }) }])];
+var mentorButtons = (k, mk, { now = Date.now(), until = now + VM.freshMin * 6e4, test = false } = {}) => [sized(wOf(k)).buttons(k.big, k.units), [[`Copy stop ${k.stop}`, { copy: String(k.stop) }]], [[k.big, wOf(k).big], [k.units, wOf(k).small]].map(([u, r]) => [`Fill ticket, $${r}`, { url: openLink({ d: k.d, u, stop: k.stop, e: k.e, r }, mk.page, now, { kind: "M", fresh: (until - now) / 6e4, test }) }])];
 var mentorExit = (tr, r, log) => `CLOSE ${tr.name} NOW, if you took it
 ${tr.who} is out. Close your ${word(tr.d).toLowerCase()} at market and cancel the stop.
-On paper ${r1(r)}, ${bothCash(r)}.
+On paper ${r1(r)}, ${sized(wOf(tr)).cash(r)}.
 ${tallyLine(log)}`;
 var mentorStopped = (tr, r, log) => `STOPPED OUT: ${tr.name}
 The stop on ${tr.who}'s ${word(tr.d).toLowerCase()} was hit, ${r1(r)}. Nothing to do unless your trade is still open. If it is, close it.
@@ -2736,7 +2750,14 @@ async function passMentors({ now, state, hl, vest, send, note = () => {
   state.open ||= [];
   state.log ||= [];
   state.gone ||= {};
+  state.stage ||= "half";
   if (!weekOpen(now)) return "Vest is closed for the weekend";
+  const g0 = mentorGate(state.log);
+  if (g0.stage !== state.stage) {
+    await send(gateText(g0, state.stage));
+    note(`size gate: ${state.stage} to ${g0.stage} (${g0.n} closed, ${r2(g0.avg)})`);
+    state.stage = g0.stage;
+  }
   const who = MENTORS.filter((m) => m.rule), held = {}, out = [];
   await Promise.all(who.map(async (m) => {
     try {
@@ -2751,7 +2772,7 @@ async function passMentors({ now, state, hl, vest, send, note = () => {
   const candles = {}, bars = async (sym) => candles[sym] ||= (await vest.minutes(sym)).sort((a, b) => a[0] - b[0]), live2 = (b) => b.length && now - b[b.length - 1][0] <= VM.stale * 6e4;
   const finish = async (tr, px, why, text, silent) => {
     const r = Math.round(resultR(tr, px) * 100) / 100, log = [...state.log, { who: tr.who, name: tr.name, d: tr.d, t0: tr.t, t1: now, r, why }];
-    await send(text(tr, r, log), silent);
+    if (!tr.q) await send(text(tr, r, log), silent);
     state.log = log.slice(-VM.keep);
     state.open = state.open.filter((x) => x !== tr);
     delete state.gone[tr.id];
@@ -2838,6 +2859,11 @@ async function passMentors({ now, state, hl, vest, send, note = () => {
         skip("already an open mentor trade in this market");
         continue;
       }
+      if (state.open.length >= MG.cap) {
+        skip(`already ${MG.cap} mentor trades open`);
+        continue;
+      }
+      const gate = mentorGate(state.log);
       let k;
       try {
         const b = await bars(mk.sym);
@@ -2853,7 +2879,7 @@ async function passMentors({ now, state, hl, vest, send, note = () => {
           skip("price already ran too far");
           continue;
         }
-        k = mentorTicket({ side: side3, px, distPct: dist / mid });
+        k = mentorTicket({ side: side3, px, distPct: dist / mid, w: gate.w });
         if (!k) {
           skip("no usable ticket");
           continue;
@@ -2862,15 +2888,17 @@ async function passMentors({ now, state, hl, vest, send, note = () => {
         note(`${mk.name} price: ${short(e)}`);
         continue;
       }
-      await send(mentorEnter(k, { who: m.name, mk, ago: (now - t0) / 6e4, until: t0 + VM.freshMin * 6e4, open: state.open.length }), false, mentorButtons(k, mk, { now, until: t0 + VM.freshMin * 6e4 }));
-      state.open.push({ id, tag: m.tag, who: m.name, sym: mk.sym, name: mk.name, ...k, t: now, seen: Math.floor(now / 6e4) * 6e4 });
-      note(`alert ${mk.name} ${side3} (${m.name}) at ${k.e}, stop ${k.stop}`);
-      out.push("alert");
+      const quiet = gate.stage === "paper";
+      if (!quiet) await send(mentorEnter(k, { who: m.name, mk, ago: (now - t0) / 6e4, until: t0 + VM.freshMin * 6e4, open: state.open.filter((x) => !x.q).length }), false, mentorButtons(k, mk, { now, until: t0 + VM.freshMin * 6e4 }));
+      state.open.push({ id, tag: m.tag, who: m.name, sym: mk.sym, name: mk.name, ...k, t: now, seen: Math.floor(now / 6e4) * 6e4, ...quiet ? { q: 1 } : {} });
+      note(`${quiet ? "paper only" : "alert"} ${mk.name} ${side3} (${m.name}) at ${k.e}, stop ${k.stop}`);
+      out.push(quiet ? "paper" : "alert");
     }
   }
   const t = nyMin(now), day2 = Math.floor(t / 1440), min = t - day2 * 1440;
-  if (state.open.length && new Date(t * 6e4).getUTCDay() === 5 && min >= 945 && state.wk !== day2) {
-    await send(mentorWeekend(state.open));
+  const mine = state.open.filter((x) => !x.q);
+  if (mine.length && new Date(t * 6e4).getUTCDay() === 5 && min >= 945 && state.wk !== day2) {
+    await send(mentorWeekend(mine));
     state.wk = day2;
     out.push("weekend note");
   }
@@ -3536,6 +3564,49 @@ async function main() {
       }
     }
   };
+  if (process.argv[2] === "doctor") {
+    const bad = [], ok = [], J = (f) => {
+      try {
+        return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null;
+      } catch {
+        bad.push(`${f.slice(2)} is damaged`);
+        return null;
+      }
+    };
+    ok.push(`Alert code ${createHash("sha256").update(readFileSync(process.argv[1])).digest("hex").slice(0, 16)}`);
+    if (!env.TELEGRAM_TOKEN || !env.TELEGRAM_CHAT) bad.push("Telegram is not set up");
+    else try {
+      const r2b = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/getMe`, { signal: AbortSignal.timeout(15e3) });
+      (r2b.ok ? ok : bad).push(r2b.ok ? "Telegram answers" : `Telegram refused the bot (${r2b.status})`);
+    } catch {
+      bad.push("Telegram not reachable");
+    }
+    try {
+      const px = await live.price();
+      (px > 0 ? ok : bad).push(px > 0 ? "Vest prices answer" : "Vest sent no price");
+    } catch {
+      bad.push("Vest prices not answering");
+    }
+    try {
+      const m = await get("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "allMids" }) });
+      (m && typeof m === "object" ? ok : bad).push(m && typeof m === "object" ? "Hyperliquid answers" : "Hyperliquid sent nothing");
+    } catch {
+      bad.push("Hyperliquid not answering");
+    }
+    const ml = J("./mentors.json");
+    if (!ml || !Array.isArray(ml.mentors)) bad.push("the audited mentor list is missing, alerts use the built-in one");
+    else {
+      const d = (now - Date.parse(ml.updated)) / 864e5;
+      (d <= 9 ? ok : bad).push(d <= 9 ? `Mentor list: ${ml.mentors.length} mentors, audited ${Math.max(0, Math.round(d))} days ago` : `the mentor list is ${Math.round(d)} days old, the Sunday audit did not land`);
+    }
+    for (const f of ["./nq-state.json", "./nq-break.json", "./nq-mom.json", "./nq-board.json"]) J(f);
+    const vs = J("./nq-mentors.json") || {};
+    ok.push(`Breakout ${existsSync("./nq-break-off") ? "off" : "live"}, Trend ${existsSync("./nq-trend-off") ? "off" : existsSync("./nq-trend-practice") ? "practice" : "live"}, fade ${existsSync("./nq-fade-live") ? "live" : "paper"}, mentor alerts ${existsSync("./nq-mentors-off") ? "off" : "on"}`);
+    ok.push(gateLine(mentorGate(vs.log)));
+    console.log([...bad.map((x) => "PROBLEM: " + x), ...ok.map((x) => "ok: " + x)].join("\n"));
+    process.exitCode = bad.length ? 1 : 0;
+    return;
+  }
   if (process.argv[2] === "break-test") {
     const px = await live.price(), k = brkTicket(1, px, { h: px, l: px - 200, oh: px, ol: px - 300 });
     await send("TEST of the breakout text, there is NO trade now\n" + brkEnter(k, "never"), false, brkButtons(k, now, true));
@@ -3545,8 +3616,9 @@ async function main() {
   if (/^mentors/.test(process.argv[2] || "")) {
     const vf = "./nq-mentors.json", raw = existsSync(vf) ? readFileSync(vf, "utf8") : "{}", vs = JSON.parse(raw), sub = process.argv[2];
     if (sub === "mentors-show") {
-      console.log((vs.open || []).map((x) => `Open: ${x.name} ${x.d > 0 ? "long" : "short"} from ${x.e}, stop ${x.stop} (${x.who})`).join("\n") || "No mentor trade open.");
+      console.log((vs.open || []).map((x) => `Open: ${x.name} ${x.d > 0 ? "long" : "short"} from ${x.e}, stop ${x.stop} (${x.who})${x.q ? ", paper only" : ""}`).join("\n") || "No mentor trade open.");
       console.log(tallyLine(vs.log));
+      console.log(gateLine(mentorGate(vs.log)));
       return;
     }
     if (sub === "mentors-test") {
@@ -3624,6 +3696,15 @@ async function main() {
 }
 if (/nqalert\.mjs$/.test(process.argv[1] || "")) main();
 export {
+  passMentors,
+  mentorGate,
+  gateLine,
+  gateText,
+  mentorTicket,
+  mentorEnter,
+  mentorButtons,
+  mentorExit,
+  MG,
   askSecond,
   boardPass,
   keyboard,
