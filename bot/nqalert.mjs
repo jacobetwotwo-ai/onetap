@@ -522,15 +522,15 @@ function twoTotals(list) {
 function scoreText(days, day2, diff = 60) {
   const rec = days[day2] || { fade: [], gap: null }, tot = paperTotals(days), L2 = [`NASDAQ scorecard, ${dayName(day2)} (paper only, no orders)`, ""];
   const done = (rec.fade || []).filter((x) => x.end);
-  if (!done.length) L2.push("Fade alert: no trade today.");
-  for (const x of done) L2.push(`Fade alert: ${x.d > 0 ? "LONG" : "SHORT"} at ${clock(x.t, diff)}, ${rText(fadeR(x))}. ${fadeHow(x)}.${x.two === 1 ? " Both feeds showed it." : x.two === 0 ? " Only Vest showed it." : ""}`);
+  if (!done.length) L2.push("Fade (paper): no trade today.");
+  for (const x of done) L2.push(`Fade (paper): ${x.d > 0 ? "LONG" : "SHORT"} at ${clock(x.t, diff)}, ${rText(fadeR(x))}. ${fadeHow(x)}.${x.two === 1 ? " Both feeds showed it." : x.two === 0 ? " Only Vest showed it." : ""}`);
   const g = rec.gap;
   L2.push(g && !g.none && g.end ? `Opening gap test: ${g.d > 0 ? "LONG" : "SHORT"} at the open, ${rText(g.r)}. ${gapHow(g)}.` : "Opening gap test: no gap big enough today.");
   const part = (name, x) => x.n ? `${name} ${rText(x.r)} over ${x.n}${name === "fade" ? ` trade${x.n === 1 ? "" : "s"}` : ""}` : `${name}: none yet`;
   L2.push("", `Since ${tot.first == null ? dayName(day2) : dayName(tot.first)}: ${part("fade", tot.fade)}. ${part("Gap test", tot.gap).replace(/^G/, "G")}.`);
   const T2 = twoTotals(Object.values(days).flatMap((d) => (d.fade || []).map((x) => ({ two: x.two, r: fadeR(x) }))));
   if (T2.both.n + T2.only.n) L2.push(`Two-feed count: both feeds ${rText(T2.both.r)} over ${T2.both.n}, Vest only ${rText(T2.only.r)} over ${T2.only.n}. Judged at ${T2.need} trades.`);
-  L2.push("", done.length ? "Tap to put it in your app and log what you did:" : "Tap to put it in your app:", boardLink(days, day2));
+  L2.push("", "Tap to put it in your app:", boardLink(days, day2));
   return L2.join("\n");
 }
 
@@ -586,8 +586,8 @@ function momStopHit(p, bars) {
   return { hit: false, seen };
 }
 var isWide = (band) => !!band && band.wide >= MOM.wide;
-var wideText = (w) => `NO TREND TODAY
-The last full NASDAQ session's range was ${w.toFixed(1)} times normal. Trend has done badly the day after, so there are no Trend entries today.
+var wideText = (w) => `NO TREND OR BREAKOUT TODAY
+The last full NASDAQ session's range was ${w.toFixed(1)} times normal. Both have done badly the day after, so there are no new entries today.
 Already in one? I still text you when to close.`;
 function momTally(all) {
   const log = all.filter((x) => !x.sk);
@@ -631,27 +631,110 @@ var trendStopText = (d, stop, r) => `${HEAD}
 TREND: the hard stop on your ${side(d).toLowerCase()} was hit at ${n03(stop)}, ${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(1)}R on paper.
 It would close by itself. Nothing to do.`;
 
+// src/nqbreak.js
+var BRK = { or0: 570, or1: 600, last: 900, flat: 955, wide: 1.3, late: 4, cost: 6e-5, keep: 400, minOn: 40, plan: 465, market: "NAS100-PERP", two: { big: 100, small: 50, from: 10300 }, test: 0.2 };
+var TREND2 = { big: 50, small: 25, from: 10300 };
+var sized = (w) => {
+  const from = w.from.toLocaleString("en-US");
+  return {
+    lines: (a, b) => `   $${from} or more: size ${a}
+   Under $${from}: size ${b}`,
+    risk: `Check your account first. The big size risks about $${w.big}, the small one about $${w.small}.`,
+    cash: (r) => `about ${cash(r * w.big)} on the big size, ${cash(r * w.small)} on the small one`,
+    buttons: (a, b) => [[`$${w.big}: size ${a}`, { copy: String(a) }], [`$${w.small}: size ${b}`, { copy: String(b) }]]
+  };
+};
+var BZ = sized(BRK.two);
+var side4 = (d) => d > 0 ? "LONG" : "SHORT";
+var qt = (v) => Math.round(v * 4) / 4;
+/** Today's levels from closed 15-minute candles [t, o, h, l, c] in New York minutes, or null when any part is missing. */
+function brkLevels(m15, day2) {
+  const D0 = day2 * 1440, a = m15.find((x) => x[0] === D0 + BRK.or0), b = m15.find((x) => x[0] === D0 + BRK.or0 + 15), on = m15.filter((x) => x[0] >= D0 - 360 && x[0] < D0 + BRK.or0);
+  if (!a || !b || on.length < BRK.minOn) return null;
+  return { h: Math.max(a[2], b[2]), l: Math.min(a[3], b[3]), oh: Math.max(...on.map((x) => x[2])), ol: Math.min(...on.map((x) => x[3])) };
+}
+/** The first break of the 30-minute range from 10:00 to 3:00. ok says whether it is also past the overnight high or low. */
+function brkFirst(v, m1, day2) {
+  const D0 = day2 * 1440;
+  for (const [t, o, h, l] of m1) {
+    if (t < D0 + BRK.or1) continue;
+    if (t >= D0 + BRK.last) return { none: 1 };
+    const up = h > v.h, dn = l < v.l;
+    if (up && dn) return { t, both: 1 };
+    if (up || dn) {
+      const d = up ? 1 : -1, e = up ? Math.max(v.h, o) : Math.min(v.l, o);
+      return { t, d, e, ok: d > 0 ? e >= v.oh : e <= v.ol };
+    }
+  }
+  return null;
+}
+function brkTicket(d, px, v) {
+  const stop = qt(d > 0 ? v.l : v.h), R = (px - stop) * d;
+  if (!(R > 0)) return null;
+  const u = (usd2) => Math.floor(usd2 / R * 100) / 100, big2 = u(BRK.two.big), units = u(BRK.two.small);
+  return units >= 0.02 ? { d, e: qt(px), stop, R, units, big: big2 } : null;
+}
+var brkR = (p, x) => ((x - p.e) * p.d - BRK.cost * p.e) / Math.abs(p.e - p.stop);
+var brkEnter = (k, by) => [
+  `ENTER NOW: ${side4(k.d)} BREAKOUT on NASDAQ`,
+  `Get in by ${by} or skip it.`,
+  "",
+  `1. ${k.d > 0 ? "Long" : "Short"} NAS100-PERP at market`,
+  BZ.lines(k.big, k.units),
+  `2. Stop loss at ${n22(k.stop)}`,
+  "",
+  `No target. Leave it alone until I text you at the end of the day. NASDAQ is near ${n02(k.e)}.`,
+  BZ.risk
+].join("\n");
+var brkButtons = (k, now, test = false) => [BZ.buttons(k.big, k.units), [[`Copy stop ${k.stop}`, { copy: String(k.stop) }]], [[k.big, BRK.two.big], [k.units, BRK.two.small]].map(([u, r]) => [`Fill ticket, $${r}`, { url: openLink({ d: k.d, u, stop: k.stop, e: k.e, r }, BRK.market, now, { kind: "T", fresh: BRK.late, test }) }])];
+var brkPlan = (v) => {
+  const up = v.h >= v.oh, dn = v.l <= v.ol;
+  if (!up && !dn) return `NO BREAKOUT SETUP so far
+The first 30 minutes stayed inside the overnight range (${n02(v.ol)} to ${n02(v.oh)}). I only text if that changes.`;
+  return `BREAKOUT LEVELS for NASDAQ
+${up ? `Long above ${n02(v.h)}` : `A break above ${n02(v.h)} doesn't count, it's still under the overnight high`}
+${dn ? `Short below ${n02(v.l)}` : `A break below ${n02(v.l)} doesn't count, it's still over the overnight low`}
+Only the first break counts. I text ENTER NOW if it's a trade.`;
+};
+var brkNo = (why) => `NO BREAKOUT TRADE TODAY
+${why} You can stop watching for this one.`;
+var brkSum = (log) => {
+  const a = log.filter((x) => x.told), s = a.reduce((x, y) => x + y.r, 0);
+  return a.length ? `Breakouts texted so far: ${a.length}, ${s >= 0 ? "+" : "-"}${Math.abs(s).toFixed(1)}R, ${a.filter((x) => x.r > 0).length} won.` : "";
+};
+var brkExit = (p, r, why, log) => `${why === "stop" ? `BREAKOUT STOPPED OUT
+NASDAQ should have hit your stop at ${n22(p.stop)}. Check that Vest shows no NAS100 trade. If it's still open, close it.` : `CLOSE BREAKOUT NOW: end of the day
+If you're in, close your NAS100 ${side4(p.d).toLowerCase()} at market and cancel the stop.`}
+Result ${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(1)}R, ${BZ.cash(r)}. Not in? Nothing to do.
+${brkSum(log)}`.trim();
+var brkTally = (log) => {
+  const f = (a) => `${a.length} trades, ${a.reduce((s, x) => s + x.r, 0).toFixed(1)}R, ${a.filter((x) => x.r > 0).length} won`;
+  return log.length ? `Breakout texted: ${f(log.filter((x) => x.told))}. Tracked only (late or off): ${f(log.filter((x) => !x.told))}.` : "No breakout trades yet. It watches from 10:00 am to 3:00 pm New York.";
+};
+
+var TZ = sized(TREND2);
+
 // src/trendticket.js
-var TT = { sym: "QQQ-USD-PERP", page: "QQQ-PERP", risk: 50, late: 3 };
+var TT = { sym: "QQQ-USD-PERP", page: "QQQ-PERP", risk: TREND2.small, late: 3 };
 var n23 = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 var side2 = (d) => d > 0 ? "LONG" : "SHORT";
 var low = (d) => side2(d).toLowerCase();
-var rr = (r) => `${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(1)}R, ${bothCash(r)}`;
+var rr = (r) => `${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(1)}R, ${TZ.cash(r)}`;
 function trendTicket(d, px, sd) {
   if (!(px > 0) || !(sd > 0) || sd > 0.2) return null;
-  const stop = Math.round(px * (1 - d * sd) * 100) / 100, R = Math.abs(px - stop), units = Math.floor(TT.risk / R * 100) / 100, big2 = Math.floor(TWO.big / R * 100) / 100;
+  const stop = Math.round(px * (1 - d * sd) * 100) / 100, R = Math.abs(px - stop), units = Math.floor(TT.risk / R * 100) / 100, big2 = Math.floor(TREND2.big / R * 100) / 100;
   return units > 0 ? { d, e: Math.round(px * 100) / 100, stop, units, big: big2, risk: units * R } : null;
 }
 var trendEnter = (k, by, old = null) => [
   `ENTER NOW: ${side2(k.d)} TREND on Vest`,
   `Get in by ${by} or skip it.`,
   "",
-  ...old ? [`1. Close your QQQ ${low(old.d)} at market and cancel its stop, if you have one (${rr(old.r)} on paper)`, `2. ${k.d > 0 ? "Long" : "Short"} QQQ-PERP at market`, sizeLines(k.big, k.units), `3. Stop loss at ${n23(k.stop)}`] : [`1. ${k.d > 0 ? "Long" : "Short"} QQQ-PERP at market`, sizeLines(k.big, k.units), `2. Stop loss at ${n23(k.stop)}`],
+  ...old ? [`1. Close your QQQ ${low(old.d)} at market and cancel its stop, if you have one (${rr(old.r)} on paper)`, `2. ${k.d > 0 ? "Long" : "Short"} QQQ-PERP at market`, TZ.lines(k.big, k.units), `3. Stop loss at ${n23(k.stop)}`] : [`1. ${k.d > 0 ? "Long" : "Short"} QQQ-PERP at market`, TZ.lines(k.big, k.units), `2. Stop loss at ${n23(k.stop)}`],
   "",
   `No target. I text you when to close. QQQ is near ${n23(k.e)}.`,
-  riskLine
+  TZ.risk
 ].join("\n");
-var trendButtons = (k, now, turn = false) => [sizeButtons(k.big, k.units), [[`Copy stop ${k.stop}`, { copy: String(k.stop) }]], [["Fill ticket, $150", { url: openLink({ d: k.d, u: k.big, stop: k.stop, e: k.e, r: TWO.big }, TT.page, now, { turn }) }], ["Fill ticket, $50", { url: openLink({ d: k.d, u: k.units, stop: k.stop, e: k.e, r: TWO.small }, TT.page, now, { turn }) }]]];
+var trendButtons = (k, now, turn = false) => [TZ.buttons(k.big, k.units), [[`Copy stop ${k.stop}`, { copy: String(k.stop) }]], [[`Fill ticket, $${TREND2.big}`, { url: openLink({ d: k.d, u: k.big, stop: k.stop, e: k.e, r: TREND2.big }, TT.page, now, { turn }) }], [`Fill ticket, $${TREND2.small}`, { url: openLink({ d: k.d, u: k.units, stop: k.stop, e: k.e, r: TREND2.small }, TT.page, now, { turn }) }]]];
 var tooLate = (d, name) => `TOO LATE: don't enter the ${name} ${low(d)} now
 If you're already in, nothing changes. Keep your stop where it is.
 If you're not, skip it and wait for the next ENTER NOW.`;
@@ -2801,6 +2884,172 @@ var useList = (json) => {
   }
 };
 
+// bot/breakpass.js
+async function passBreak({ now, b, feed, send, note = () => {
+}, live: live2 = true, fadeLive = false }) {
+  const t = nyMin(now), day2 = Math.floor(t / 1440), D0 = day2 * 1440, m = t - D0, dow = new Date(t * 6e4).getUTCDay(), date = new Date(t * 6e4).toISOString().slice(0, 10), diff = t - (Math.floor(now / 6e4) - 360);
+  b.log ||= [];
+  if (dow === 0 || dow === 6) return "weekend";
+  if (b.day !== day2) Object.assign(b, { day: day2, wide: null, v: null, tr: null, done: null, planned: 0, bad: 0, told: 0, shut: 0, due: [] });
+  const quiet = async (text) => {
+    if (!live2) return false;
+    try {
+      await send(text, true);
+      return true;
+    } catch (e) {
+      note(`breakout text: ${String(e.message).slice(0, 80)}`);
+      return false;
+    }
+  };
+  if (SHUT[date] || EARLY[date]) {
+    if (!b.shut && !fadeLive && m >= BRK.plan && await quiet(morning({ levels: [], price: 0, a: 1, now: t, diff }).text)) b.shut = 1;
+    return "closed";
+  }
+  const flush = async () => {
+    while (b.due?.length) {
+      await send(b.due[0]);
+      b.due.shift();
+    }
+  };
+  if (live2 && b.due?.length) {
+    try {
+      await flush();
+    } catch (e) {
+      note(`breakout close text, will retry: ${String(e.message).slice(0, 80)}`);
+    }
+  }
+  if (m < BRK.or0 - 10 || b.done && !b.tr) return "nothing due";
+  if (!(b.wide > 0) && !b.tr) {
+    try {
+      const w = bandOf((await feed.bandBars(now)).filter((x) => x[0] + 9e5 <= now).map((x) => [nyMin(x[0]), ...x.slice(1)]), day2, (d) => !!(SHUT[d] || EARLY[d]));
+      if (w && w.wide > 0) {
+        b.wide = w.wide;
+        note(`breakout: last full session's range was ${b.wide} times normal`);
+      }
+    } catch (e) {
+      note(`breakout range check: ${String(e.message).slice(0, 80)}`);
+    }
+  }
+  if (b.wide >= BRK.wide && !b.tr) {
+    b.done = "wide";
+    note("breakout: no trade today, the day after a wide day");
+    return "wide day";
+  }
+  if (m < BRK.or1) return "waiting for the range";
+  let m1;
+  try {
+    const ny = (x) => [nyMin(x[0]), ...x.slice(1)];
+    if (!b.v) {
+      b.v = brkLevels((await feed.bars("15m")).filter((x) => x[0] + 9e5 <= now).map(ny), day2);
+      if (!b.v) throw new Error("the first 30 minutes or the overnight candles are missing");
+      note(`breakout levels ${JSON.stringify(b.v)}`);
+    }
+    m1 = (await feed.bars("1m")).filter((x) => x[0] + 6e4 <= now).map(ny).filter((x) => x[0] >= D0 + BRK.or1);
+    if (!m1.length && m > BRK.or1 + 1) throw new Error("no 1-minute candles");
+    if (!b.tr && m > BRK.or1 + 1 && m1[0][0] !== D0 + BRK.or1) throw new Error("1-minute candles don't reach back to 10:00");
+    b.bad = 0;
+  } catch (e) {
+    note(`breakout feed: ${String(e.message).slice(0, 90)}`);
+    b.bad++;
+    if (b.bad >= 5 && !b.told && !b.done && m < BRK.last) {
+      if (await quiet(b.tr ? `I can't read Vest's NASDAQ prices right now. Your breakout stop still protects you at ${n22(b.tr.stop)}. Close by hand at 3:55 pm New York if I don't text.` : "I can't read Vest's NASDAQ prices right now, so treat today as no breakout trade unless I text ENTER NOW.")) b.told = 1;
+    }
+    return "feed error";
+  }
+  if (b.tr) {
+    const p = b.tr;
+    let end = null, x = 0, at = t;
+    for (const [bt, o, h, l] of m1) {
+      if (bt < p.from || bt <= p.seen) continue;
+      p.seen = bt;
+      if (bt >= D0 + BRK.flat) break;
+      if (p.d > 0 ? l <= p.stop : h >= p.stop) {
+        end = "stop";
+        x = bt > p.from && (p.d > 0 ? o < p.stop : o > p.stop) ? o : p.stop;
+        at = bt;
+        break;
+      }
+    }
+    if (!end && m >= BRK.flat) {
+      const z = m1.filter((y) => y[0] < D0 + BRK.flat).pop();
+      if (z) {
+        end = "day end";
+        x = z[4];
+      }
+    }
+    if (end) {
+      const r = Math.round(brkR(p, x) * 1e3) / 1e3;
+      b.log.push({ day: day2, t0: p.t, t1: at, d: p.d, e: p.e, s: p.stop, x: qt(x), r, why: end, told: p.told });
+      if (b.log.length > BRK.keep) b.log.splice(0, b.log.length - BRK.keep);
+      b.tr = null;
+      b.done = end;
+      note(`breakout closed (${end}) ${r.toFixed(2)}R${p.told ? "" : ", tracked only"}`);
+      if (live2 && p.told) {
+        (b.due ||= []).push(brkExit(p, r, end, b.log));
+        try {
+          await flush();
+        } catch (e) {
+          note(`breakout close text, will retry: ${String(e.message).slice(0, 80)}`);
+        }
+      }
+      return "closed " + end;
+    }
+    if (live2 && p.told && !p.late && t >= p.t + BRK.late) {
+      try {
+        if (t < p.t + 10) await send(tooLate(p.d, "breakout"));
+        p.late = 1;
+      } catch (e) {
+        note(`breakout text: ${String(e.message).slice(0, 80)}`);
+      }
+    }
+    return "in a trade";
+  }
+  if (!b.planned) {
+    if (m >= BRK.or1 + 20 || await quiet(brkPlan(b.v)) || !live2) b.planned = m >= BRK.or1 + 20 ? 2 : 1;
+  }
+  const f = brkFirst(b.v, m1, day2);
+  const no = async (key, why) => {
+    b.done = key;
+    note(`breakout: no trade (${key})`);
+    if (b.planned === 1 && t - (f?.t ?? t) <= 15) await quiet(brkNo(why));
+    return "no trade: " + key;
+  };
+  if (!f) return m >= BRK.last ? await no("no break", "Price never left the first 30-minute range by 3:00 pm New York.") : "watching";
+  if (f.none) return await no("no break", "Price never left the first 30-minute range by 3:00 pm New York.");
+  if (f.both) return await no("both sides", "Both sides broke in the same minute.");
+  if (!f.ok) return await no("inside overnight", `The first break went ${f.d > 0 ? "up" : "down"}, but it was still inside the overnight range.`);
+  if (!(b.wide > 0)) return await no("no range check", "I couldn't check yesterday's range, so I'm skipping it to be safe.");
+  if (t - f.t > BRK.late) {
+    const z = m1.find((x) => x[0] >= f.t + 2) || m1[m1.length - 1], k2 = brkTicket(f.d, z[1], b.v);
+    if (!k2) return await no("back through", "Price went straight back through the stop.");
+    b.tr = { d: k2.d, e: k2.e, stop: k2.stop, t: z[0], from: z[0], seen: z[0] - 1, told: 0 };
+    note(`breakout seen ${t - f.t} minutes late, tracked only: ${side4(k2.d)} ${k2.e}, stop ${k2.stop}`);
+    return "tracked only";
+  }
+  let px;
+  try {
+    px = await feed.price();
+  } catch (e) {
+    note(`breakout price: ${String(e.message).slice(0, 80)}`);
+    return "price error";
+  }
+  const k = brkTicket(f.d, px, b.v);
+  if (!k) return await no("back through", "Price went straight back through the stop.");
+  const p = { d: k.d, e: k.e, stop: k.stop, t, from: t, seen: t - 1, told: 0, late: 0 };
+  if (live2) {
+    try {
+      await send(brkEnter(k, clock(t + BRK.late, diff)), false, brkButtons(k, now));
+      p.told = 1;
+    } catch (e) {
+      note(`breakout entry text: ${String(e.message).slice(0, 80)}`);
+      return "entry text failed, will retry";
+    }
+  }
+  b.tr = p;
+  note(`breakout ${live2 ? "texted" : "tracked"}: ${side4(k.d)} ${k.units} or ${k.big} at ${k.e}, stop ${k.stop}`);
+  return "enter";
+}
+
 // bot/nqalert.js
 var VEST2 = "https://api-gateway.hz.vestmarkets.com";
 var SYM = "NDX-USD-PERP";
@@ -3236,6 +3485,19 @@ async function main() {
     console.log(ks.length ? scoreText(b.days, ks[ks.length - 1], nyMin(now) - (F6(now / 6e4) - 360)) : "No mornings on the scoreboard yet. The first row comes after the next NASDAQ session.");
     return;
   }
+  const kf = "./nq-break.json", readBreak = () => {
+    try {
+      return existsSync(kf) ? JSON.parse(readFileSync(kf, "utf8")) : {};
+    } catch {
+      return {};
+    }
+  }, breakLive = !existsSync("./nq-break-off"), fadeLive = existsSync("./nq-fade-live");
+  if (process.argv[2] === "break") {
+    const k = readBreak();
+    console.log(brkTally(k.log || []));
+    if (k.v) console.log(`Today: range ${k.v.l} to ${k.v.h}, overnight ${k.v.ol} to ${k.v.oh}, yesterday ${k.wide} times normal. ${k.tr ? `Open ${side4(k.tr.d)} from ${k.tr.e}${k.tr.told ? "" : " (tracked only)"}` : k.done || "watching"}.`);
+    return;
+  }
   if (process.argv[2] === "two") {
     const ny = (b, w) => b.filter((x) => x[0] + w * 6e4 <= now).map((x) => [nyMin(x[0]), ...x.slice(1)]).filter((x) => inSession(x[0])), [h, q2, two2] = await Promise.all([live.bars("1h"), live.bars("15m"), live.second(now)]), V = [ny(h, 60), ny(q2, 15)], S2 = [ny(two2.h1, 60), ny(two2.m15, 15)], a = normal(S2[1]) || normal(V[1]);
     const rows = fadeWalk(...V, a).signals;
@@ -3274,6 +3536,12 @@ async function main() {
       }
     }
   };
+  if (process.argv[2] === "break-test") {
+    const px = await live.price(), k = brkTicket(1, px, { h: px, l: px - 200, oh: px, ol: px - 300 });
+    await send("TEST of the breakout text, there is NO trade now\n" + brkEnter(k, "never"), false, brkButtons(k, now, true));
+    console.log("test sent");
+    return;
+  }
   if (/^mentors/.test(process.argv[2] || "")) {
     const vf = "./nq-mentors.json", raw = existsSync(vf) ? readFileSync(vf, "utf8") : "{}", vs = JSON.parse(raw), sub = process.argv[2];
     if (sub === "mentors-show") {
@@ -3303,10 +3571,24 @@ async function main() {
     if (JSON.stringify(vs) !== raw) writeFileSync(vf, JSON.stringify(vs));
     return;
   }
-  const before = JSON.stringify(state);
+  if (process.argv[2] !== "test") {
+    try {
+      const b = readBreak(), was = JSON.stringify(b);
+      console.log("breakout: " + await passBreak({ now, b, feed: live, send, note, live: breakLive, fadeLive }));
+      if (JSON.stringify(b) !== was) writeFileSync(kf, JSON.stringify(b));
+    } catch (e) {
+      try {
+        note("breakout: " + String(e.message).slice(0, 120));
+      } catch {
+      }
+    }
+  }
+  const before = JSON.stringify(state), today = F6(nyMin(now) / DAY8), hush = mode === "simple" && !fadeLive && process.argv[2] !== "test" && (state.day !== today || !!state.paper);
   let r;
   try {
-    r = await (mode === "simple" ? passFade : pass)({ now, state, feed: live, send, note, mode, test: process.argv[2] === "test" });
+    r = await (mode === "simple" ? passFade : pass)({ now, state, feed: live, send: hush ? async () => {
+    } : send, note, mode, test: process.argv[2] === "test" });
+    if (hush) state.paper = 1;
   } catch (e) {
     note("error: " + e.message);
     process.exitCode = 1;
@@ -3350,7 +3632,18 @@ export {
   passFade,
   passMom,
   bandOf,
-  momTally
+  momTally,
+  passBreak,
+  brkLevels,
+  brkFirst,
+  brkTicket,
+  brkEnter,
+  brkButtons,
+  brkPlan,
+  trendTicket,
+  trendEnter,
+  trendButtons,
+  nyMin
 };
 /*! Bundled license information:
 
