@@ -3191,7 +3191,7 @@ async function readMentors(hl, now = Date.now()) {
 var copyable = (r) => !!(r.swing && !r.small && !r.stale && r.rate && r.rate.ok && r.rate.grade !== "weak" && r.openedAt);
 var copyKey = (r) => `${r.tag}:${r.coin}:${r.side}:${r.openedAt}`;
 var COPY_PCT = { base: 2, boost: 3, against: 1 };
-var MENTOR_BUDGET = 4;
+var MENTOR_BUDGET = 5;
 function mentorRiskPct(state, snap, stopFor, name) {
   if (!snap || !(snap.equity > 0)) return 0;
   let t = 0;
