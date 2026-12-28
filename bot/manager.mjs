@@ -3191,6 +3191,24 @@ async function readMentors(hl, now = Date.now()) {
 var copyable = (r) => !!(r.swing && !r.small && !r.stale && r.rate && r.rate.ok && r.rate.grade !== "weak" && r.openedAt);
 var copyKey = (r) => `${r.tag}:${r.coin}:${r.side}:${r.openedAt}`;
 var COPY_PCT = { base: 2, boost: 3, against: 1 };
+var MENTOR_BUDGET = 4;
+function mentorRiskPct(state, snap, stopFor, name) {
+  if (!snap || !(snap.equity > 0)) return 0;
+  let t = 0;
+  for (const [coin, c] of Object.entries(state.copies || {})) {
+    if (c.mentor !== name) continue;
+    const p = (snap.positions || []).find((x) => x.coin === coin);
+    if (!p) continue;
+    const st = stopFor(coin);
+    t += st === null ? Math.abs(p.pv) : Math.max(0, (p.szi > 0 ? p.entry - st : st - p.entry) * Math.abs(p.szi));
+  }
+  return t / snap.equity * 100;
+}
+function budgetCut(riskPct, used, budget = MENTOR_BUDGET) {
+  const left = Math.floor((budget - used) * 10) / 10;
+  if (left < 1) return { go: false, riskPct: 0, why: `his copies already risk ${used.toFixed(1)}% of ${budget}% per mentor` };
+  return left < riskPct ? { go: true, riskPct: left, why: `cut to ${left}%, his copies already risk ${used.toFixed(1)}% of ${budget}%` } : { go: true, riskPct, why: "" };
+}
 var copyRisk = (r, ag) => ag && ag.warn ? COPY_PCT.against : ag && ag.agree || r.rate && r.rate.fade === true ? COPY_PCT.boost : COPY_PCT.base;
 function usualShare(fills, acct) {
   if (!(acct > 0)) return null;
@@ -3216,7 +3234,7 @@ function autoCopyPlan(r, { usual = null, base = COPY_PCT.base, boost = COPY_PCT.
   const fade = r.rate.fade === true, ag = !!(agree && agree.agree);
   return { go: true, riskPct: fade || ag ? boost : base, why: ag ? `${agree.with.join(", ")} in it too (tested stronger)` : fade ? "fading the last 5 days (tested stronger)" : "standard copy" };
 }
-function copyAlerts(rows, state, now = Date.now(), round = (c, x) => x, watchRows = []) {
+function copyAlerts(rows, state, now = Date.now(), round = (c, x) => x, watchRows = [], usedBy = null) {
   state.alerted ||= {};
   const out = [];
   for (const r of rows || []) {
@@ -3224,7 +3242,8 @@ function copyAlerts(rows, state, now = Date.now(), round = (c, x) => x, watchRow
     const key = copyKey(r);
     if (state.alerted[key]) continue;
     state.alerted[key] = now;
-    const ag = agreement(r, rows, watchRows), pct = copyRisk(r, ag), side = r.side.toLowerCase();
+    const ag = agreement(r, rows, watchRows), want = copyRisk(r, ag), side = r.side.toLowerCase();
+    const bc = usedBy ? budgetCut(want, usedBy(r.who)) : { go: true, riskPct: want, why: "" }, pct = bc.go ? bc.riskPct : 1;
     const stop = round(r.coin, r.rate.stop), mins = Math.max(1, Math.round((now - r.openedAt) / 6e4));
     const exp = new Date(now + 36e5).toISOString().replace(/[-T:]/g, "").slice(0, 12);
     const hash = `#copy-${r.coin}-${r.side}-${String(stop).replace(".", "p")}-${r.tag}-r${pct}-exp${exp}`;
@@ -3232,8 +3251,11 @@ function copyAlerts(rows, state, now = Date.now(), round = (c, x) => x, watchRow
     const line = ag.warn ? `
 CAREFUL: ${ag.against.join(", ")} ${ag.against.length > 1 ? "are" : "is"} on the other side. Copies like this lost on average. Auto-copy skips it.` : ag.agree ? `
 MENTORS AGREE: ${ag.with.join(", ")} ${ag.with.length > 1 ? "are" : "is"} ${side} too. Tested stronger, so ${pct}% risk.` : "";
+    const bline = !bc.go ? `
+BUDGET FULL: ${bc.why}. Auto-copy skips it. Skip it, or 1% at most.` : bc.why ? `
+SMALLER: ${bc.why}.` : "";
     const tm = copyTiming(r, now);
-    out.push({ key, hash, text: `COPY${tm ? " (" + tm.word.toUpperCase() + ")" : ""}: ${r.who} opened ${r.coin.replace(/^xyz:/, "")} ${r.side} ~${usd} at ${r.entry}, ${mins < 120 ? mins + " min" : Math.round(mins / 60) + " h"} ago (now ${r.mid}). Stop ${stop}${r.rate.ownStop ? " (his isn't visible)" : " (his)"}. Tap to copy at ${pct}%, out when he's out.${line}` });
+    out.push({ key, hash, text: `COPY${tm ? " (" + tm.word.toUpperCase() + ")" : ""}: ${r.who} opened ${r.coin.replace(/^xyz:/, "")} ${r.side} ~${usd} at ${r.entry}, ${mins < 120 ? mins + " min" : Math.round(mins / 60) + " h"} ago (now ${r.mid}). Stop ${stop}${r.rate.ownStop ? " (his isn't visible)" : " (his)"}. Tap to copy at ${pct}%, out when he's out.${line}${bline}` });
   }
   for (const k of Object.keys(state.alerted)) if (now - state.alerted[k] > 7 * D2) delete state.alerted[k];
   return out;
@@ -3358,7 +3380,7 @@ function grade(s, { equity, month }) {
   }
   return { g: "none", why: [] };
 }
-function decide(list, graded, { held = /* @__PURE__ */ new Set(), max = 6 } = {}) {
+function decide(list, graded, { held = /* @__PURE__ */ new Set(), max = 8 } = {}) {
   const changes = [], mentors = [], watch = [];
   for (const m of list.mentors) {
     const g = graded[m.addr.toLowerCase()];
@@ -4000,7 +4022,7 @@ async function main() {
       log(STATE, { now, note: "followers: " + String(e.message || e).slice(0, 120) });
     }
   }
-  const alerts = mentors ? copyAlerts(rows, state, now, (c, x) => Number(roundPrice(x, hl.assets[c] ? hl.assets[c].szDecimals : 2)), watch.rows) : [];
+  const alerts = mentors ? copyAlerts(rows, state, now, (c, x) => Number(roundPrice(x, hl.assets[c] ? hl.assets[c].szDecimals : 2)), watch.rows, (name) => mentorRiskPct(state, snap, stopFor, name)) : [];
   for (const a of alerts) report.push(a.text);
   const tix = scan ? ticketAlerts(scan.items, snap.positions, state, now) : [];
   for (const t of tix) report.unshift(t.text);
@@ -4061,6 +4083,7 @@ async function main() {
     state.copied ||= {};
     state.peak = Math.max(state.peak || 0, snap.equity);
     const KILL = Number(process.env.KILL_DD || 35) / 100, killed = 1 - snap.equity / state.peak >= KILL, pre = LIVE ? "L:" : "D:";
+    const placedBy = {};
     for (const r of rows.filter(copyable)) {
       const key2 = pre + copyKey(r);
       if (state.copied[key2]) continue;
@@ -4097,7 +4120,13 @@ async function main() {
         say("skipped, " + d.why);
         continue;
       }
-      const riskPct = killed ? 1 : d.riskPct, dec = hl.asset(coin).szDecimals, stop = Number(roundPrice(r.rate.stop, dec));
+      const bc = budgetCut(killed ? 1 : d.riskPct, mentorRiskPct(state, snap, stopFor, r.who) + (placedBy[r.who] || 0));
+      if (!bc.go) {
+        say("skipped, " + bc.why, true);
+        continue;
+      }
+      if (bc.why) d.why += "; " + bc.why;
+      const riskPct = bc.riskPct, dec = hl.asset(coin).szDecimals, stop = Number(roundPrice(r.rate.stop, dec));
       const heat = (snap.positions.reduce((t, p) => {
         const st = stopFor(p.coin);
         return t + (st === null ? Math.abs(p.pv) : Math.max(0, (p.szi > 0 ? p.entry - st : st - p.entry) * Math.abs(p.szi)));
@@ -4113,6 +4142,7 @@ async function main() {
         p.tag = "COPY";
         if (r.tp) p.target = Number(roundPrice(r.tp, dec));
         const steps = await placeManual(hl, p, { dryRun: !LIVE });
+        placedBy[r.who] = (placedBy[r.who] || 0) + riskPct;
         say(`${p.units} at market, ${riskPct}% risk (${d.why}${killed ? ", kill switch: 1%" : ""}), stop ${p.stop}${p.target ? ", target " + p.target : ""} \u2192 ${steps.map((x) => x.label).join(" / ")}`, true);
       } catch (e) {
         say("NOT DONE: " + String(e.message || e).slice(0, 160), true);
