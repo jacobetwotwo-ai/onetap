@@ -106,7 +106,7 @@ if [ "$insession" = 1 ] && [ -f nqalert.mjs ]; then
   while IFS= read -r l; do case "$l" in PROBLEM:*) add "${l#PROBLEM: }" ;; esac; done <<< "$out"
 fi
 if [ "$(( (now / 600) % 6 ))" = 0 ] || [ "${1:-}" = show ]; then
-  if curl -fsSL -m 30 "https://raw.githubusercontent.com/jacobetwotwo-ai/onetap/main/bot/nqalert.mjs" -o .nq-repo.tmp 2>/dev/null && grep -q "NASDAQ" .nq-repo.tmp; then
+  if curl -fsSL -m 30 "https://raw.githubusercontent.com/jacobetwotwo-ai/onetap/main/bot/nqalert.mjs?x=${now}" -o .nq-repo.tmp 2>/dev/null && grep -q "NASDAQ" .nq-repo.tmp; then
     if [ "$(sha256sum < .nq-repo.tmp)" = "$(sha256sum < nqalert.mjs)" ]; then rm -f nq-drift; elif [ ! -f nq-drift ]; then echo "$now" > nq-drift; fi
   fi
   rm -f .nq-repo.tmp
