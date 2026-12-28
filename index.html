@@ -800,7 +800,7 @@ body{position:relative;height:100dvh}
 
 /* v0.64: trend drill and the whole book */
 .seg.dfive{grid-template-columns:repeat(5,1fr)}.seg.dfive button{padding-left:2px;padding-right:2px;font-size:12px}
-.dstats.mm4{grid-template-columns:repeat(4,1fr)}
+.seg.dsix{grid-template-columns:repeat(3,1fr)}.seg.dsix button{padding:9px 2px;font-size:13px}.dstats.mm4{grid-template-columns:repeat(4,1fr)}
 line.lv.bd{stroke:#d4af37;stroke-dasharray:5 3}line.lv.vw{stroke:#8d94a6;stroke-dasharray:2 3}.t-bd{fill:#6b5716}.t-vw{fill:#474c5a}
 .mmread{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;opacity:.9;padding:6px 2px}.mmread i{display:inline-block;width:12px;height:0;border-top:2px dashed #d4af37;margin-right:5px;vertical-align:middle}.mmread i.k-vw{border-color:#8d94a6}
 .bookplan .bp{display:grid;grid-template-columns:52px 1fr;gap:2px 8px;padding:8px 0;border-top:1px solid rgba(255,255,255,.08);font-size:13px;line-height:1.4}.bookplan .bp i{font-style:normal;font-size:12px;opacity:.75}.bookplan .bp i.you{color:#7f9dff;opacity:1}.bookplan .bp i.auto{color:#d4af37;opacity:1}.bookplan .bp span{grid-column:2}
@@ -5676,7 +5676,7 @@ line.lv.bd{stroke:#d4af37;stroke-dasharray:5 3}line.lv.vw{stroke:#8d94a6;stroke-
 
   // src/studydata.js
   var STUDY = {
-    updated: "2026-12-27",
+    updated: "2026-12-28",
     sources: [
       {
         id: "house",
@@ -5775,17 +5775,42 @@ line.lv.bd{stroke:#d4af37;stroke-dasharray:5 3}line.lv.vw{stroke:#8d94a6;stroke-
         note: "About 22% winners. Leans on ZEC and SOL. 2026 alone was +0.11R."
       },
       {
+        id: "nq-breakout",
+        name: "NASDAQ overnight breakout",
+        from: ["house"],
+        market: "NASDAQ",
+        status: "Live alerts from Dec 29",
+        kb: true,
+        insample: true,
+        doc: "nq-overnight-breakout-2026-12-28",
+        recent: { n: 331, avg: 0.17 },
+        long: { n: 1301, avg: 0.08 },
+        note: "First break of the 9:30 to 10:00 range that is also past the overnight high or low. 53% win, 1 to 2 a week. Recent is since 2023, filled 2 minutes late. Long is 2005 to 2020 with on-time fills, about half that when late. About flat since July 2026, and the filters were picked partly on these years, so plan on +0.1R."
+      },
+      {
+        id: "nq-trend",
+        name: "NASDAQ trend band, with the wide day skip",
+        from: ["house"],
+        market: "NASDAQ",
+        status: "Live alerts, half size",
+        kb: true,
+        doc: "weighted-strategy-matrix-2026-12-28",
+        recent: { n: 1112, avg: 0.08 },
+        long: { avg: 0.03, big: true },
+        note: "Recent is since 2020, filled 2 minutes late, skipping the day after a range 1.3 times normal or more. Often the same side as the breakout, so it runs at half its size."
+      },
+      {
         id: "nq-fade",
         name: "NASDAQ old-level fade",
         from: ["house", "richko", "ict"],
         derived: true,
         market: "NASDAQ",
-        status: "Alerts from Dec 28",
+        status: "Paper only",
         kb: true,
         doc: "skip-rules-and-two-feed-test-2026-12-26",
         recent: { n: 402, avg: 0.13 },
         long: { avg: 0.14, big: true },
-        note: "A third off at 1.5R, stop to entry, the rest at 8R. 40 to 44% win, about 1.2 trades a week. Recent is broker prices, May 2020 to Dec 2026, filled 2 minutes after the close. The earlier +0.28R was one kind stretch."
+        note: "A third off at 1.5R, stop to entry, the rest at 8R. 40 to 44% win, about 1.2 trades a week. Recent is broker prices, May 2020 to Dec 2026, filled 2 minutes after the close. Moved to paper Dec 28, 2026: 2024 about flat, 2025 good, 2026 slightly down, and it lost 0.3 to 0.5R a trade since July."
       },
       {
         id: "copies",
@@ -6680,6 +6705,41 @@ line.lv.bd{stroke:#d4af37;stroke-dasharray:5 3}line.lv.vw{stroke:#8d94a6;stroke-
     return { n, you, mom, d20, all: you + mom + d20, down, helped };
   }
 
+  // src/brkdrill.js
+  var BK_MIN = 30;
+  var BK_BASE = { go: [191, 0.24, 0.57], in: [271, 0, 0.44], wide: [117, -0.09, 0.44] };
+  var BK_TXT = { go: "Real breakout", in: "Still inside the overnight range", wide: "Day after a wide day" };
+  var BK_TWO = { big: 100, small: 50, from: "$10,300" };
+  function brkCard(s, book) {
+    const x = book && book[s.id];
+    if (!x || !x.f || !BK_TXT[x.k]) return null;
+    const p = (v) => s.base + v, t = x.t;
+    return { id: s.id, kind: x.k, d: x.f[0], m: x.f[1], i: Math.floor((x.f[1] - START_MIN) / 5) + 1, px: p(x.f[2]), h: p(x.h), l: p(x.l), oh: p(x.oh), ol: p(x.ol), w: x.w, want: x.k === "go" ? x.f[0] : 0, t: t ? { d: t[0], m0: t[1], e: p(t[2]), m1: t[3], x: p(t[4]), r: t[5], why: t[6] } : null };
+  }
+  function brkDeck(sess, book) {
+    return (sess || []).map((s) => brkCard(s, book)).filter((c) => c && c.t && (c.kind !== "in" || hash3(c.id + "bi") % 5 < 2)).sort((a, b2) => hash3(a.id + "bk") - hash3(b2.id + "bk") || (a.id < b2.id ? -1 : 1));
+  }
+  function gradeBrk(c, ans) {
+    const ok = ans === c.want, up = c.d > 0, sd = up ? "long" : "short", ln = up ? c.oh : c.ol, nm = up ? "overnight high" : "overnight low", pts2 = [], n = (v) => Math.round(v).toLocaleString("en-US"), [, avg, won] = BK_BASE[c.kind];
+    if (c.kind === "wide") pts2.push(`Yesterday's range was ${c.w.toFixed(1)} times normal. At 1.3 or more the rule sits out, whatever the chart does.`);
+    else if (c.kind === "in") pts2.push(`It broke ${up ? "up" : "down"} at ${n(c.px)}, but the ${nm} was at ${n(ln)}, ${n(Math.abs(ln - c.px))} points further. No trade, and no second try that day.`);
+    else pts2.push(`The first break went ${up ? "up" : "down"} at ${n(c.px)}, already past the ${nm} at ${n(ln)}. Yesterday was a normal day (${c.w.toFixed(1)} times). ${up ? "Long" : "Short"}, stop at the other side of the range, ${n(up ? c.l : c.h)}.`);
+    const t = c.t;
+    pts2.push(c.kind === "go" ? `The trade: ${sd} from ${n(t.e)}, ${t.why === "s" ? "stopped out" : `held to 3:55 pm, out at ${n(t.x)}`}. It made ${r1(t.r)}.${ok && t.r < 0 ? " A right call that lost. Nearly half do." : ""}` : `Taking it anyway would have made ${r1(t.r)} this time.${t.r > 0 ? " One day proves nothing." : ""}`);
+    pts2.push(`In this kind of spot the trade averaged ${avg > 0 ? "+" : ""}${avg.toFixed(2)}R and won ${Math.round(won * 100)}%.`);
+    if (!ok && c.kind === "go" && ans === -c.want) pts2.push("That is fading the break. The rule goes with it.");
+    return { ok, head: ok ? { go: "With the break", in: "Right to pass", wide: "Right to sit out" }[c.kind] : { go: ans === 0 ? "Passed on a real one" : "Wrong way", in: "Not far enough yet", wide: "A day to sit out" }[c.kind], points: pts2 };
+  }
+  function brkStats(log2) {
+    const v = Object.values(log2 || {}).filter((x) => x && BK_TXT[x.k]), n = v.length, okN = v.filter((x) => x.ok).length, by = {};
+    for (const k of Object.keys(BK_TXT)) {
+      const a = v.filter((x) => x.k === k);
+      by[k] = { n: a.length, ok: a.filter((x) => x.ok).length };
+    }
+    const weak = Object.entries(by).filter(([, b2]) => b2.n >= 3 && b2.ok / b2.n < 0.8).sort((a, b2) => a[1].ok / a[1].n - b2[1].ok / b2[1].n)[0], ready = n >= BK_MIN && okN / n >= 0.9;
+    return { n, ok: okN, pct: n ? okN / n : 0, by, ready, say: !n ? "The rule is mechanical, so aim for 9 in 10." : ready ? "You read the breakout like the rule does." : weak ? `Slips most on: ${BK_TXT[weak[0]].toLowerCase()} (${weak[1].ok} of ${weak[1].n}).` : n < BK_MIN ? `${BK_MIN - n} more for a read. Goal: 9 in 10.` : "Under 9 in 10. Check yesterday's range first, then the overnight line." };
+  }
+
   // src/twosize.js
   var TWO = { big: 150, small: 50, start: 1e4 };
   var S = TWO.start.toLocaleString("en-US");
@@ -6719,11 +6779,21 @@ ${link}` : ""}`;
 
   // src/entrydrill.js
   var F2 = Math.floor;
-  var ED = { limit: 180, fast: 90, need: 10, sizeTol: 0.011, pxTol: 0.5 };
-  function ticketOf(d, risk = FADE.risk) {
-    const R = Math.abs(d.e - d.s), units = F2(risk / R * 100) / 100, half = F2(units * FADE.part * 100 + 1e-6) / 100, rest = Math.round((units - half) * 100) / 100;
-    return { side: d.d > 0 ? "LONG" : "SHORT", d: d.d, entry: d.e, stop: d.s, R, units, half, rest, tp1: Math.round((d.e + d.d * FADE.T1 * R) * 4) / 4, tp2: Math.round((d.e + d.d * FADE.T2 * R) * 4) / 4, risk };
+  var ED = { limit: 240, fast: 90, need: 10, sizeTol: 0.011, pxTol: 0.5 };
+  function ticketOf(d, risk = BK_TWO.small) {
+    const R = Math.abs(d.e - d.s), units = F2(risk / R * 100) / 100, big = F2(BK_TWO.big / R * 100) / 100;
+    return { side: d.d > 0 ? "LONG" : "SHORT", d: d.d, entry: d.e, stop: d.s, R, units, big, half: 0, rest: units, risk };
   }
+  var brkText = (k, by) => `ENTER NOW: ${k.side} BREAKOUT on NASDAQ
+Get in by ${by} or skip it.
+
+1. ${k.d > 0 ? "Long" : "Short"} NAS100-PERP at market
+   ${BK_TWO.from} or more: size ${k.big}
+   Under ${BK_TWO.from}: size ${k.units}
+2. Stop loss at ${p2(k.stop)}
+
+No target. Leave it alone until I text you at the end of the day. NASDAQ is near ${n05(k.entry)}.
+Check your account first. The big size risks about $${BK_TWO.big}, the small one about $${BK_TWO.small}.`;
   var num = (v) => {
     const x = Number(String(v ?? "").replace(/[$,\s]/g, ""));
     return String(v ?? "").trim() !== "" && Number.isFinite(x) ? x : NaN;
@@ -6732,8 +6802,8 @@ ${link}` : ""}`;
   function gradeEntry(k, inp, secs2) {
     const errs = [], size = num(inp.size), stop = num(inp.stop);
     if (inp.side !== k.d) errs.push({ kind: "side", text: inp.side ? `Wrong side. The text said ${k.side}. On a real account that is a full loss the wrong way.` : "No side picked." });
-    if (!(size > 0)) errs.push({ kind: "size", text: `No size. The text said ${k.units}.` });
-    else if (Math.abs(size - k.units) > ED.sizeTol) errs.push({ kind: "size", text: `Size ${size}, the text said ${k.units}. You would be risking about $${Math.round(size * k.R)}, not $${k.risk}.` });
+    if (!(size > 0)) errs.push({ kind: "size", text: `No size. The small size in the text was ${k.units}.` });
+    else if (Math.abs(size - k.units) > ED.sizeTol) errs.push({ kind: "size", text: `Size ${size}, the small size in the text was ${k.units}. You would be risking about $${Math.round(size * k.R)}, not $${k.risk}.` });
     if (!(stop > 0)) errs.push({ kind: "stop", text: `No stop. The text said ${p2(k.stop)}. Never place it without one.` });
     else if (Math.abs(stop - k.stop) > ED.pxTol) errs.push({ kind: "stop", text: (stop - k.entry) * k.d >= 0 ? `Stop ${p2(stop)} is on the wrong side of the price. The text said ${p2(k.stop)}.` : `Stop ${p2(stop)}, the text said ${p2(k.stop)}.` });
     const late = secs2 > ED.limit;
@@ -6760,9 +6830,9 @@ ${link}` : ""}`;
   }
   var clockText = (secs2) => `${F2(secs2 / 60)}:${String(F2(secs2 % 60)).padStart(2, "0")}`;
   function entryVerdict(g) {
-    if (g.late) return { head: "Too late", text: `${clockText(g.secs)}. The text says get in within 3 minutes or skip it. Past that the tested edge is mostly gone.` };
+    if (g.late) return { head: "Too late", text: `${clockText(g.secs)}. The text gives you 4 minutes, then says to skip it.` };
     if (g.errs.length) return { head: g.errs.length === 1 ? "One mistake" : `${g.errs.length} mistakes`, text: `${clockText(g.secs)}. Speed only counts when the ticket is right.` };
-    return g.fast ? { head: "Clean and fast", text: `${clockText(g.secs)}. That is on time. By 7 minutes after the candle closed, the edge was gone in our tests.` } : { head: "Clean", text: `${clockText(g.secs)}. Right, and inside the 3 minutes. Under 1:30 is the goal: every minute after the text costs a little.` };
+    return g.fast ? { head: "Clean and fast", text: `${clockText(g.secs)}. That is on time. Entered 2 minutes late the breakout made +0.17R a trade, 5 minutes late +0.13R.` } : { head: "Clean", text: `${clockText(g.secs)}. Right, and inside the 4 minutes. Under 1:30 is the goal: every minute after the text costs a little.` };
   }
   function addRun(stat, g) {
     const s = { n: 0, clean: 0, streak: 0, best: 0, times: [], side: 0, size: 0, stop: 0, late: 0, limN: 0, limOk: 0, ...stat || {} };
@@ -8304,11 +8374,13 @@ ${link}` : ""}`;
   function liveView() {
     const days = store.get("liveDays", []), mine = store.get("liveMine", {}), st = liveStats(days, mine), usd2 = (r) => `${r < 0 ? "-" : ""}$${Math.abs(Math.round(r * 50))}`;
     const note = S2.liveNote && Date.now() - S2.liveNote.at < 45e3 ? `<div class="card thin lbnote">${h(S2.liveNote.text)}</div>` : "";
-    const how = `<div class="row2" style="padding:6px 2px">Your server keeps one row for every NASDAQ morning: what the alert's trade made on paper, as texted, entered on time. Nothing is placed. On a day with a trade it sends one quiet Telegram text with a link. Tap the link and that morning lands here, with the mornings before it.<br><br><b>Log what you did</b> on each alert: took it (with your fill price), missed it, skipped it, or did it your own way. A fill worse than the alert's price comes straight off your result, so the board shows what being late or missing a text costs in dollars.<br><br><b>The range</b> says whether the live results are inside what luck explains for that many trades. Plan on about +0.1R a trade: that is what the rule made on 2020 to 2026 broker prices, 40 to 44% won. One trade swings about 2R, so the first ten trades prove little either way.<br><br><b>Two-feed note.</b> Each alert says whether a second price feed (Hyperliquid's NASDAQ) shows the same signal. In tests on two other feeds, shared signals made +0.23R and the rest lost 0.16R. It has not been tested on Vest, so it is only counted. Take every alert the same way until ${BOARD.twoNeed} are in.<br><br><b>Opening gap test.</b> When the 9:30 open is one normal candle or more from yesterday's 4:00 pm close, the server pretends to trade back toward that close: stop 1.5 candles, out at the close, the stop or noon. It made about +0.05R a trade since 2020 and only works entered in the first minute, so only a bot could trade it. It stays on paper until it shows +0.15R over 100 trades.</div>`;
-    const trend = `<div class="card dscore tpcard"><div class="row1"><span class="coin">Trend, live</span><span class="row2">$150 or $50</span></div><div class="row2">From Monday, Dec 28. ENTER NOW gives you 3 minutes, then TOO LATE says to skip it. You place each trade on QQQ-PERP yourself, so it can't cancel out a fade trade on NAS100. No target: close when the text says so. Texts come from 9:00 am to 3:00 pm Calgary time.<br><br><b>Every Vest alert shows two sizes.</b> Use the $150 one while the account is at $10,000 or more, the $50 one while it is under. The scores here stay on $50.<br><br>Plan on about +0.03R a trade, 4 in 10 won. Being in on time matters most. A close done up to 10 minutes late cost little in our tests.</div></div>`;
-    if (!days.length) return { a: `${note}<div class="card"><div class="row1"><span class="coin">NASDAQ alerts, live</span></div><div class="row2">Nothing here yet. After a NASDAQ morning with a trade, your Telegram gets a quiet scorecard text. Tap its link and the morning lands here. The first session is Monday.</div></div>${trend}`, b: fold("live-how", "How this works", how, true) };
+    const how = `<div class="row2" style="padding:6px 2px"><b>The fade is paper only since Dec 28.</b> Weighted to recent years it made +0.06R a trade, within luck, and it lost 0.3 to 0.5R a trade since July. The server still keeps one row for every morning: what the fade would have made, entered on time. On a day with one it sends a quiet text with a link that puts it here.<br><br><b>The range</b> says whether the live results are inside what luck explains for that many trades. Plan on about +0.1R a trade: that is what the rule made on 2020 to 2026 broker prices, 40 to 44% won. One trade swings about 2R, so the first ten trades prove little either way.<br><br><b>Two-feed note.</b> Each alert says whether a second price feed (Hyperliquid's NASDAQ) shows the same signal. In tests on two other feeds, shared signals made +0.23R and the rest lost 0.16R. It has not been tested on Vest, so it is only counted. It is judged once ${BOARD.twoNeed} are in.<br><br><b>Opening gap test.</b> When the 9:30 open is one normal candle or more from yesterday's 4:00 pm close, the server pretends to trade back toward that close: stop 1.5 candles, out at the close, the stop or noon. It made about +0.05R a trade since 2020 and only works entered in the first minute, so only a bot could trade it. It stays on paper until it shows +0.15R over 100 trades.</div>`;
+    const trend = `<div class="card dscore tpcard"><div class="row1"><span class="coin">Breakout, live</span><span class="row2">$50 or $100</span></div><div class="row2">Live from Tuesday, Dec 29. At 9:00 am Calgary a quiet text gives the levels. ENTER NOW gives you 4 minutes, then TOO LATE says to skip it. NAS100-PERP, stop at the other side of the range, no target, closed by text at 2:55 pm. Each closing text keeps the running score.<br><br>Plan on about +0.1R a trade, about half won. Judge it after 30 trades, not before.</div></div>
+    <div class="card dscore tpcard"><div class="row1"><span class="coin">Trend, live</span><span class="row2">$25 or $50</span></div><div class="row2">Half size since Dec 28, because it is often the same side as the breakout. You place it on QQQ-PERP. 3 minutes to get in. No texts the day after a very wide day. Plan on about +0.04R a trade, 4 in 10 won.</div></div>
+    <div class="card thin"><div class="row2"><b>Which size?</b> The bigger one only while the account is at $10,300 or more. Under that, the smaller one.</div></div>`;
+    if (!days.length) return { a: `${note}${trend}<div class="card"><div class="row1"><span class="coin">Fade, on paper</span></div><div class="row2">Nothing to trade here since Dec 28. On a morning with a fade the server sends a quiet scorecard link; tap it and the paper result lands here.</div></div>`, b: fold("live-how", "How the paper scores work", how, false) };
     for (const r of st.rows.slice(-4)) loadLiveChart(r.day);
-    const top = `<div class="card dscore"><div class="row1"><span class="coin">NASDAQ alerts, live</span><span class="row2">${st.mornings} morning${st.mornings === 1 ? "" : "s"}</span></div>
+    const top = `<div class="card dscore"><div class="row1"><span class="coin">Fade, on paper</span><span class="row2">${st.mornings} morning${st.mornings === 1 ? "" : "s"}</span></div>
     <div class="dstats"><div><span>Alert on paper</span><b class="${!st.n ? "dim" : st.paper > 0 ? "good" : "bad"}">${st.n ? rText(st.paper) : "\u2013"}</b><small>${st.n} trade${st.n === 1 ? "" : "s"}</small></div><div><span>You</span><b class="${!st.logged ? "dim" : st.you > 0 ? "good" : st.you < 0 ? "bad" : ""}">${st.logged ? rText(st.you) : "\u2013"}</b><small>${st.logged} logged</small></div><div><span>Late or missed</span><b class="${st.late + Math.max(0, st.missR) > 0.05 ? "bad" : "dim"}">${st.logged ? "-" + (st.late + Math.max(0, st.missR)).toFixed(1) + "R" : "\u2013"}</b><small>${st.logged ? usd2(-(st.late + Math.max(0, st.missR))) + " at $50" : "cost so far"}</small></div></div>
     <div class="row2">${h(st.say)}</div>${st.logged ? `<div class="row2 psplit">${[st.tookN ? `Took ${st.tookN}${st.late > 0.05 ? `, fills cost ${st.late.toFixed(1)}R` : ", on the alert's price"}` : "", st.missN ? `missed ${st.missN} (they made ${rText(st.missR)})` : "", st.skipN ? `skipped ${st.skipN} (they made ${rText(st.skipR)})` : ""].filter(Boolean).join(" \xB7 ")}.</div>` : ""}</div>`;
     const F4 = S2.liveForm, ask = (r) => {
@@ -8316,7 +8388,7 @@ ${link}` : ""}`;
       return `<div class="card lbask"><div class="row1"><span class="coin">${h(dayName(r.day))} \xB7 <b class="${r.x.d > 0 ? "long" : "short"}">${r.x.d > 0 ? "LONG" : "SHORT"}</b> at ${h(liveClock(r.x.t))}</span><span class="${r.paper > 0 ? "good" : "bad"}" style="font:700 17px var(--display)">${rText(r.paper)}</span></div><div class="row2">The alert said ${r.x.d > 0 ? "long" : "short"} near ${priceText(r.x.e)}, stop ${priceText(r.x.s)}. ${h(fadeHow(r.x))}. What did you do?</div>
       ${open ? `<div class="lbform"><label>${F4.act === "took" ? "Your fill price on Vest" : "Your result in dollars (a loss as -25)"}<input id="lbval" type="text" inputmode="decimal" value="${F4.act === "took" ? r.x.e : ""}" placeholder="${F4.act === "took" ? r.x.e : "0"}"></label><div class="dbtns"><button class="primary" data-lbsave="${k}">Save</button><button class="ghost" data-lbcancel="1">Back</button></div></div>` : `<div class="lbbtns"><button class="ghost" data-lbact="took" data-lbkey="${k}">Took it</button><button class="ghost" data-lbact="missed" data-lbkey="${k}">Missed it</button><button class="ghost" data-lbact="skipped" data-lbkey="${k}">Skipped it</button><button class="ghost" data-lbact="other" data-lbkey="${k}">My own way</button></div>`}</div>`;
     };
-    const asks = st.unlogged.slice().reverse().slice(0, 3).map(ask).join("");
+    const asks = st.unlogged.filter((r) => r.day <= 20815).slice().reverse().slice(0, 3).map(ask).join("");
     const done2 = st.rows.filter((r) => r.res).reverse().slice(0, 30).map((r) => {
       const L2 = liveLesson(r), k = tradeKey(r.x), acts = { took: "Took it", missed: "Missed", skipped: "Skipped", other: "Own way" };
       return `<details class="card src lbday" data-fold="lb-${k}" ${FOLDS["lb-" + k] ?? false ? "open" : ""}><summary><span><b>${h(dayName(r.day))}</b> <span class="${r.x.d > 0 ? "long" : "short"}">${r.x.d > 0 ? "long" : "short"}</span> <span class="row2">${h(acts[r.mine.act] || "")}</span></span><span class="lbnum"><span class="row2">alert ${rText(r.paper)}</span> <b class="${r.res.r > 0 ? "good" : r.res.r < 0 ? "bad" : "dim"}">${rText(r.res.r)}</b></span></summary>
@@ -8325,8 +8397,8 @@ ${link}` : ""}`;
     const gl = st.gaps.slice().reverse().slice(0, 8).map((x) => `<div class="row1"><span>${h(dayName(x.day))} <span class="${x.g.d > 0 ? "long" : "short"}">${x.g.d > 0 ? "long" : "short"}</span> <span class="row2">${h(gapHow(x.g).toLowerCase())}</span></span><b class="${x.g.r > 0 ? "good" : "bad"}">${rText(x.g.r)}</b></div>`).join("");
     const gap = `<div class="card dscore"><div class="row1"><span class="coin">Opening gap test</span><span class="row2">paper only</span></div><div class="dstats"><div><span>Total</span><b class="${!st.gapN ? "dim" : st.gapR > 0 ? "good" : "bad"}">${st.gapN ? rText(st.gapR) : "\u2013"}</b><small>${st.gapN} trade${st.gapN === 1 ? "" : "s"}</small></div><div><span>Each</span><b>${st.gapN ? rTxt(st.gapR / st.gapN) : "\u2013"}</b><small>tested +0.05R</small></div><div><span>Bar</span><b>+0.15R</b><small>over 100</small></div></div><div class="row2">${h(st.gapSay)}</div>${gl ? `<div class="group lbgaps">${gl}</div>` : ""}</div>`;
     const tw = st.two, tc = (l, x) => `<div><span>${l}</span><b class="${!x.n ? "dim" : x.r > 0 ? "good" : "bad"}">${x.n ? rText(x.r) : "\u2013"}</b><small>${x.n} trade${x.n === 1 ? "" : "s"}</small></div>`;
-    const two = `<div class="card dscore"><div class="row1"><span class="coin">Two-feed count</span><span class="row2">note only</span></div><div class="dstats">${tc("Both feeds", tw.both)}${tc("Only Vest", tw.only)}<div><span>Judged at</span><b>${tw.need}</b><small>${tw.both.n + tw.only.n} so far</small></div></div><div class="row2">Take every alert the same way until then.</div></div>`;
-    return { a: `${note}${top}${trend}${asks ? `<h3>Log these</h3>${asks}` : ""}${done2 ? `<h3>Your mornings</h3>${done2}` : ""}`, b: `${two}${gap}${fold("live-how", "How this works", how, false)}` };
+    const two = `<div class="card dscore"><div class="row1"><span class="coin">Two-feed count</span><span class="row2">note only</span></div><div class="dstats">${tc("Both feeds", tw.both)}${tc("Only Vest", tw.only)}<div><span>Judged at</span><b>${tw.need}</b><small>${tw.both.n + tw.only.n} so far</small></div></div><div class="row2">Only counted, nothing to trade.</div></div>`;
+    return { a: `${note}${trend}${top}${asks ? `<h3>Log these</h3>${asks}` : ""}${done2 ? `<h3>Your mornings</h3>${done2}` : ""}`, b: `${two}${gap}${fold("live-how", "How the paper scores work", how, false)}` };
   }
   var perTxt = (p, label) => p ? `<span>${label} <b class="${p.avg >= BAR.thin ? "good" : p.avg <= 0 ? "bad" : ""}">${rTxt(p.avg)}</b>${p.n ? ` <span class="dim">(${p.n.toLocaleString("en-US")})</span>` : ""}</span>` : "";
   function studyView() {
@@ -8369,7 +8441,7 @@ ${link}` : ""}`;
   function loadDrills() {
     if (S2.drills || S2.drillsLoading || location.protocol === "file:") return;
     S2.drillsLoading = true;
-    fetch("drills.json", { cache: "force-cache" }).then((r) => r.ok ? r.json() : null).then((j) => {
+    fetch("tickets.json", { cache: "force-cache" }).then((r) => r.ok ? r.json() : null).then((j) => {
       S2.drillsLoading = false;
       if (j && Array.isArray(j.drills) && j.drills.length) S2.drills = j.drills;
       else S2.drillsErr = true;
@@ -8382,20 +8454,23 @@ ${link}` : ""}`;
   }
   function pathCard() {
     const lv = levelStats(store.get("lvStat2", {})), P2 = S2.play, sc = P2 && P2.sess ? playScore(store.get("playLog", {}), P2.sess) : null, dz = P2 && P2.sess ? discretion(store.get("playLog", {}), P2.sess) : null;
+    const bs = brkStats(store.get("bkLog", {})), es = entryStats(store.get("edStat2", null));
     const steps = [
-      { name: "Find the levels", need: "10 charts, 3 in 4 of the 1H chart's levels found", have: lv.n ? `${lv.n} chart${lv.n === 1 ? "" : "s"}, ${(lv.pct * 100).toFixed(0)}% found` : "not started", done: lv.ready, go: "levels" },
-      { name: "Trade the setup with the coach", need: "20 sessions with the coach on", have: sc ? `${sc.coachN} session${sc.coachN === 1 ? "" : "s"}` : "", done: !!sc && sc.coachN >= 20, go: "play" },
-      { name: "Trade it on your own", need: "20 sessions coach off: 3 of 4 setups caught, 3 of 4 no trade days sat out", have: sc ? `${sc.soloN} session${sc.soloN === 1 ? "" : "s"}, ${sc.soloCaught} of ${sc.soloSetups} caught, ${sc.soloQuietOk} of ${sc.soloQuiet} sat out` : "", done: !!sc && sc.soloN >= 20 && sc.soloSetups >= 4 && sc.soloCaught / sc.soloSetups >= 0.75 && sc.soloQuiet >= 4 && sc.soloQuietOk / sc.soloQuiet >= 0.75, go: "play" },
+      { name: "Read the breakout", need: "30 mornings in the Breakout drill, 9 in 10 right", have: bs.n ? `${bs.n} call${bs.n === 1 ? "" : "s"}, ${(bs.pct * 100).toFixed(0)}% right` : "not started", done: bs.ready, go: "drills", mode: "brk" },
+      { name: "Enter it on time", need: "10 clean tickets in a row, each under 1:30", have: es.n ? `best ${es.best} in a row` : "not started", done: es.ready, go: "drills", mode: "entry" },
       { name: "Read the trend rule", need: "30 checks in the Trend drill, 9 in 10 right", have: (() => {
         const m = momStats(store.get("mmLog", {}));
         return m.n ? `${m.n} check${m.n === 1 ? "" : "s"}, ${(m.pct * 100).toFixed(0)}% right` : "not started";
       })(), done: momStats(store.get("mmLog", {})).ready, go: "drills", mode: "mom" },
+      { name: "Find the levels", need: "10 charts, 3 in 4 of the 1H chart's levels found", have: lv.n ? `${lv.n} chart${lv.n === 1 ? "" : "s"}, ${(lv.pct * 100).toFixed(0)}% found` : "not started", done: lv.ready, go: "levels" },
+      { name: "Play the fade with the coach", need: "20 sessions with the coach on", have: sc ? `${sc.coachN} session${sc.coachN === 1 ? "" : "s"}` : "", done: !!sc && sc.coachN >= 20, go: "play" },
+      { name: "Play it on your own", need: "20 sessions coach off: 3 of 4 setups caught, 3 of 4 no trade days sat out", have: sc ? `${sc.soloN} session${sc.soloN === 1 ? "" : "s"}, ${sc.soloCaught} of ${sc.soloSetups} caught, ${sc.soloQuietOk} of ${sc.soloQuiet} sat out` : "", done: !!sc && sc.soloN >= 20 && sc.soloSetups >= 4 && sc.soloCaught / sc.soloSetups >= 0.75 && sc.soloQuiet >= 4 && sc.soloQuietOk / sc.soloQuiet >= 0.75, go: "play" },
       { name: "Prove your discretion", need: "50 days you differed from the rules, ahead by more than luck", have: dz ? `${dz.k} day${dz.k === 1 ? "" : "s"}, ${dz.total >= 0 ? "+" : ""}${dz.total.toFixed(1)}R` : "", done: !!dz && dz.k >= 50 && dz.verdict === "adding", go: "play" }
     ];
     const at2 = steps.findIndex((x) => !x.done), td = dose();
-    return `<div class="card path"><div class="row1"><span class="coin">Your path</span><span class="row2">${at2 < 0 ? "all five done" : `step ${at2 + 1} of 5`}</span></div>
+    return `<div class="card path"><div class="row1"><span class="coin">Your path</span><span class="row2">${at2 < 0 ? "all done" : `step ${at2 + 1} of ${steps.length}`}</span></div>
     ${steps.map((x, k) => `<button class="pstep ${x.done ? "done" : k === at2 ? "now" : ""}" data-sstab="${x.go}"${x.mode ? ` data-smode="${x.mode}"` : ""}><i>${x.done ? "" : k + 1}</i><span><b>${x.name}</b><small>${x.done ? x.have : `${x.need}${x.have ? " \xB7 " + x.have : ""}`}</small></span></button>`).join("")}
-    <div class="row2">Real money follows the alert until step 5 is done.</div>
+    <div class="row2">Steps 1 to 3 are the two trades that get real money. Steps 4 to 7 train your eye on the fade, which is on paper. Real money follows the texts, not your own calls, until step 7 is done.</div>
     <div class="row2 pdose">Today: <b>${td.lv}</b> level chart${td.lv === 1 ? "" : "s"} \xB7 <b>${td.nt}</b> trade-day call${td.nt === 1 ? "" : "s"} \xB7 <b>${td.pl}</b> session${td.pl === 1 ? "" : "s"} \xB7 <b>${td.mo || 0}</b> drill call${td.mo === 1 ? "" : "s"} \xB7 <b>${td.ed || 0}</b> ticket${td.ed === 1 ? "" : "s"}. A good day is about 3, 10, 5, 15 and 3. Short and daily beats long and rare.</div></div>`;
   }
   function studyLevels() {
@@ -8437,11 +8512,15 @@ ${link}` : ""}`;
     return { a, b: `${score}${pathCard()}${fold("lv-how", "How to spot a level", how, true)}${st.n ? `<button class="ghost" data-lvreset="1">Reset my score</button>` : ""}` };
   }
   function studyDrills() {
-    let mode = store.get("drillMode", "enter");
-    if (!["enter", "manage", "mom", "day", "entry"].includes(mode)) mode = "enter";
-    const seg = `<div class="seg four sub dfive">${[["enter", "Fade"], ["manage", "Manage"], ["mom", "Trend"], ["day", "Day?"], ["entry", "Ticket"]].map(([k, l]) => `<button data-dmode="${k}" class="${mode === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
-    const v = mode === "day" ? studyTradeDay() : mode === "entry" ? studyEntry() : mode === "manage" ? studyManage() : mode === "mom" ? studyMom() : studyEnter();
-    return { a: seg + v.a, b: v.b || "" };
+    let mode = store.get("drillMode", "brk");
+    if (!store.get("drillV2", 0)) {
+      store.set("drillV2", 1);
+      store.set("drillMode", mode = "brk");
+    }
+    if (!["brk", "enter", "manage", "mom", "day", "entry"].includes(mode)) mode = "brk";
+    const seg = `<div class="seg four sub dsix">${[["brk", "Breakout"], ["mom", "Trend"], ["entry", "Ticket"], ["enter", "Fade"], ["manage", "Fade exit"], ["day", "Fade day?"]].map(([k, l]) => `<button data-dmode="${k}" class="${mode === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+    const v = mode === "day" ? studyTradeDay() : mode === "entry" ? studyEntry() : mode === "manage" ? studyManage() : mode === "mom" ? studyMom() : mode === "enter" ? studyEnter() : studyBrk(), old = mode === "enter" || mode === "manage" || mode === "day" ? `<div class="row2" style="padding:0 2px 8px">The fade is paper only since Dec 28. Practice for your eye, no texts to trade.</div>` : "";
+    return { a: seg + old + v.a, b: v.b || "" };
   }
   function momentChart(s, at2, { lines = [], marks = [], reveal = false, clean: clean2 = false } = {}) {
     const w = S2.drillW || Math.min(window.innerWidth, 560) - 100, hh = Math.round(Math.min(360, Math.max(210, window.innerHeight - bottomNav() - 470)));
@@ -8517,6 +8596,50 @@ ${link}` : ""}`;
       if (!typing() && !S2.busy) render();
     });
   }
+  function loadBrk() {
+    if (S2.brk || S2.brkBusy || location.protocol === "file:") return;
+    S2.brkBusy = true;
+    fetch("break.json?d=1", { cache: "force-cache" }).then((r) => r.ok ? r.json() : null).then((j) => {
+      S2.brkBusy = false;
+      if (j && j.s) S2.brk = j.s;
+      else S2.brkErr = true;
+      if (!typing() && !S2.busy) render();
+    }).catch(() => {
+      S2.brkBusy = false;
+      S2.brkErr = true;
+      if (!typing() && !S2.busy) render();
+    });
+  }
+  function studyBrk() {
+    if (!S2.pool || !S2.pool.sess.length) loadPool();
+    if (!S2.brk && !S2.brkErr) loadBrk();
+    const P2 = S2.pool;
+    if (!P2 || !P2.sess.length || !S2.brk) return { a: poolWait(S2.brkErr ? { err: true } : P2) };
+    const log2 = store.get("bkLog", {}), st = brkStats(log2), deck = brkDeck(P2.sess, S2.brk), left = deck.filter((c) => !log2[c.id]).length;
+    let card = S2.bk && deck.find((c) => c.id === S2.bk.id);
+    if (!card) {
+      card = nextCard(deck, log2);
+      if (left < 3) loadPool();
+      if (card) S2.bk = { id: card.id, ans: null };
+    }
+    const cell = (k) => {
+      const b2 = st.by[k];
+      return `<div><span>${{ go: "Real ones", in: "Inside night", wide: "Wide day" }[k]}</span><b class="${b2.n < 3 ? "dim" : b2.ok / b2.n >= 0.9 ? "good" : "bad"}">${b2.n ? `${b2.ok}/${b2.n}` : "\u2013"}</b><small>right</small></div>`;
+    };
+    const score = `<div class="card dscore"><div class="row1"><span class="coin">Your breakout reads</span><span class="row2">${st.n} call${st.n === 1 ? "" : "s"}${st.n ? ` \xB7 ${(st.pct * 100).toFixed(0)}%` : ""}</span></div><div class="dstats">${["go", "in", "wide"].map(cell).join("")}</div><div class="hbar"><i style="width:${Math.min(100, st.n / BK_MIN * 100).toFixed(0)}%"></i></div><div class="row2">${h(st.say)}</div></div>`;
+    const how = `<div class="row2" style="padding:6px 2px"><b>The idea.</b> The first half hour sets a range. When price leaves it and is also past everything traded overnight, no one who traded since last evening is on the other side in profit. Days like that tend to keep going.<br><br><b>The rule, New York time.</b><br>1. Mark the high and low of 9:30 to 10:00, and of the night (6:00 pm to 9:30 am).<br>2. If yesterday's range was 1.3 times normal or more, no trade today.<br>3. From 10:00 to 3:00, only the first break of the half hour range counts. It must also be past the overnight high for a long, or the overnight low for a short.<br>4. Stop at the other side of the half hour range.<br>5. No target. Out at 3:55 pm.<br><br><b>Managing it.</b> There is nothing to manage. Targets, part profits and moving the stop to entry did not beat holding to the close.<br><br><b>What to expect.</b> One or two trades a week, about 53% won, up to 9 losers in a row in the tests. Weighted to recent years it made +0.22R a trade entered 2 minutes late, the best of what we trade. It has been about flat since July 2026 and was only found on Dec 28, so plan on +0.1R.<br><br><b>Size.</b> $${BK_TWO.small} while the account is under ${BK_TWO.from}, $${BK_TWO.big} above. Calgary is one hour behind New York in winter and two in summer. Most breaks come in the first half hour after 10:00 New York.</div>`;
+    const tail = `${score}${fold("bk-how", "How the breakout works", how, !st.n)}${st.n ? `<button class="ghost" data-bkreset="1">Reset my breakout reads</button>` : ""}`;
+    if (!card) return { a: P2.k >= PLAY_PARTS / 2 || P2.loading ? `<div class="empty">Loading more mornings\u2026</div>` : `<div class="card thin">You have read every breakout in the deck. Reset to go again.</div>`, b: tail };
+    const s0 = decodeSession(P2.sess.find((q) => q.id === card.id)), s = { ...s0, levels: [] }, D5 = S2.bk, nc = s.ctx.length, done2 = D5.ans != null, t = card.t;
+    const lines = [{ p: card.h, cls: "bd", label: "Range high" }, { p: card.l, cls: "bd", label: "Range low" }, { p: card.oh, cls: "k", label: "Overnight high" }, { p: card.ol, cls: "k", label: "Overnight low" }], marks = done2 && card.kind === "go" ? [{ i: nc + card.i - 1, p: card.px, d: card.d, cls: "al" }] : [];
+    const read = `<div class="mmread"><span>Half hour <b>${priceText(card.l)}</b> to <b>${priceText(card.h)}</b></span><span>Overnight <b>${priceText(card.ol)}</b> to <b>${priceText(card.oh)}</b></span><span>Yesterday's range <b>${card.w.toFixed(1)}x normal</b></span></div>`;
+    let body;
+    if (done2) {
+      const g = gradeBrk(card, D5.ans);
+      body = `${momentChart(s, card.i, { lines, marks, reveal: true, clean: true })}${read}<div class="dres ${g.ok ? "good" : "bad"}"><b>${g.ok ? "Right" : "Wrong"}</b><span>${h(g.head)}.</span></div><ul class="why kept">${g.points.map((x) => `<li>${h(x)}</li>`).join("")}</ul><div class="row2 pday">${h(s.day)}. The shaded part is what came next.${dayCut(card.i)}</div><button class="primary" data-bknext="1">Next morning</button>`;
+    } else body = `${momentChart(s, card.i, { lines, marks, clean: true })}${read}<div class="pcoach idle"><span><b>${clock3(card.m, 0)} New York. Price just broke ${card.d > 0 ? "above" : "below"} the half hour range at ${priceText(card.px)}. What does the breakout rule do?</b></span></div><div class="dbtns three even moans"><button class="primary long" data-bkans="1">Long</button><button class="ghost" data-bkans="0">No trade</button><button class="primary short" data-bkans="-1">Short</button></div>`;
+    return { a: `<div class="pline"><span>NASDAQ breakout \xB7 morning ${Math.min(deck.length, deck.length - left + (done2 ? 0 : 1))} of ${deck.length}${P2.k >= PLAY_PARTS / 2 ? "+" : ""}</span></div><div class="card drill play">${body}</div>`, b: tail };
+  }
   function studyMom() {
     if (!S2.pool || !S2.pool.sess.length) loadPool();
     if (!S2.book && !S2.bookErr) loadBook();
@@ -8540,7 +8663,7 @@ ${link}` : ""}`;
       return `<div><span>${{ go: "Go", wait: "Stay out", hold: "Hold", out: "Get out" }[k]}</span><b class="${b2.n < 3 ? "dim" : b2.ok / b2.n >= 0.9 ? "good" : "bad"}">${b2.n ? `${b2.ok}/${b2.n}` : "\u2013"}</b><small>right</small></div>`;
     };
     const score = `<div class="card dscore"><div class="row1"><span class="coin">Your band reads</span><span class="row2">${st.n} check${st.n === 1 ? "" : "s"}${st.n ? ` \xB7 ${(st.pct * 100).toFixed(0)}%` : ""}</span></div><div class="dstats mm4">${["go", "wait", "hold", "out"].map(cell).join("")}</div><div class="hbar"><i style="width:${Math.min(100, st.n / MM_MIN * 100).toFixed(0)}%"></i></div><div class="row2">${h(st.say)}</div></div>`;
-    const B = MM_BASE, how = `<div class="row2" style="padding:6px 2px"><b>The rule.</b> At each time of day NASDAQ is usually a certain distance from its 9:30 open. That distance, averaged over the last 14 sessions, is the band. Every 30 minutes from 10:00 to 3:30 New York, look once. Price outside the band: trade with the move. Later, at a check, back inside the band or through the day's average price: get out. Flat at 4:00. A hard stop sits one typical day away.<br><br><b>Why it is here.</b> The fade wins on days that turn. This wins on days that run. Since May 2020 it made +0.055R a trade over 1,533 trades and was up every year. On this game's sessions: ${rTxt(B.avg)} a trade over ${B.trades}, ${(B.won * 100).toFixed(0)}% won. It is a thin edge taken often.<br><br><b>Honest numbers on the exits.</b> When the rule said hold, following it made ${rTxt(B.hold)} against ${rTxt(B.holdNow)} for closing right there (${B.holdN} checks). When it said get out, leaving averaged ${rTxt(B.out)} and staying to 4:00 averaged ${rTxt(B.outKept)} (${B.outN}): on these sessions the exit did not save money, though the full test that includes it passed.<br><br><b>Status: paper.</b> The server trades it on paper and texts the result after the close. You don't trade it yet. This drill is so you know what it is doing before it goes live.</div>`;
+    const B = MM_BASE, how = `<div class="row2" style="padding:6px 2px"><b>The rule.</b> At each time of day NASDAQ is usually a certain distance from its 9:30 open. That distance, averaged over the last 14 sessions, is the band. Every 30 minutes from 10:00 to 3:30 New York, look once. Price outside the band: trade with the move. Later, at a check, back inside the band or through the day's average price: get out. Flat at 4:00. A hard stop sits one typical day away.<br><br><b>Why it is here.</b> This wins on days that run. Since May 2020 it made +0.055R a trade over 1,533 trades and was up every year. On this game's sessions: ${rTxt(B.avg)} a trade over ${B.trades}, ${(B.won * 100).toFixed(0)}% won. It is a thin edge taken often.<br><br><b>Honest numbers on the exits.</b> When the rule said hold, following it made ${rTxt(B.hold)} against ${rTxt(B.holdNow)} for closing right there (${B.holdN} checks). When it said get out, leaving averaged ${rTxt(B.out)} and staying to 4:00 averaged ${rTxt(B.outKept)} (${B.outN}): on these sessions the exit did not save money, though the full test that includes it passed.<br><br><b>Status: live, at half size.</b> $25 while the account is under $10,300, $50 above, on QQQ-PERP. It often takes the same side as the breakout, so together they are close to one trade. Since Dec 28 it sits out the day after a range 1.3 times normal or more: that lifted it from +0.06R to +0.08R a trade since 2020 and halved the worst dip. This drill still shows every day.</div>`;
     const tail = `${score}${fold("mm-how", "How the trend rule works", how, !st.n)}${st.n ? `<button class="ghost" data-mmreset="1">Reset my band reads</button>` : ""}`;
     if (!card) return { a: P2.k >= PLAY_PARTS / 2 || P2.loading ? `<div class="empty">Loading more mornings\u2026</div>` : `<div class="card thin">You have read every check in the deck. Reset to go again.</div>`, b: tail };
     const s0 = decodeSession(P2.sess.find((q) => q.id === card.id)), s = { ...s0, levels: [] }, D5 = S2.mm, nc = s.ctx.length, done2 = D5.ans != null, t = card.t;
@@ -8559,11 +8682,13 @@ ${link}` : ""}`;
     return { a: `<div class="pline"><span>NASDAQ trend rule \xB7 check ${Math.min(deck.length, deck.length - left + (done2 ? 0 : 1))} of ${deck.length}${P2.k >= PLAY_PARTS / 2 ? "+" : ""}</span></div><div class="card drill play">${body}</div>`, b: tail };
   }
   var planCard = () => `<div class="card bookplan"><div class="row1"><span class="coin">How we work these markets</span></div>
-  <div class="bp"><b>Fade</b><i class="you">You</i><span>NASDAQ on Vest. For mornings that turn. Wait for ENTER NOW. A third off at 1.5R, stop to entry, the rest at 8R. About once a week. Plan on about +0.1R a trade.</span></div>
-  <div class="bp"><b>Trend</b><i>Live</i><span>NASDAQ, for days that run, traded on QQQ-PERP. Get in within 3 minutes of ENTER NOW. After TOO LATE, skip it. 9:00 am to 3:00 pm Calgary.</span></div>
+  <div class="bp"><b>Break</b><i class="you">You</i><span>The main one. NASDAQ on Vest, 1 to 2 a week. $50, or $100 once the account is $10,300 or more. Get in within 4 minutes of ENTER NOW, set the stop, then leave it until the close text.</span></div>
+  <div class="bp"><b>Trend</b><i class="you">You</i><span>NASDAQ on QQQ-PERP at half size: $25, or $50 once the account is $10,300 or more. Get in within 3 minutes. After TOO LATE, skip it.</span></div>
+  <div class="bp"><b>Fade</b><i>Paper</i><span>No texts to trade since Dec 28. The server keeps score. It comes back only if it earns it.</span></div>
   <div class="bp"><b>D20</b><i class="auto">Runs itself</i><span>Crypto on Hyperliquid, a separate account. Enters and exits on daily closes. You leave it alone.</span></div>
-  <div class="row2"><b>Your day, Calgary time.</b> 6:45 am the morning text. 7:00 to 11:00 am be near your computer for a fade. By 3:50 pm (2:50 pm in summer) any open fade is closed by text. After the close, log the scorecard. 6:00 pm D20 checks its daily close by itself.</div></div>`;
+  <div class="row2"><b>Your day, Calgary time.</b> 9:00 am (8:00 in summer) the breakout levels text. Be near your computer or phone for the hour after it: most breaks come then. Trend texts can come until 2:30 pm. 2:55 pm (1:55 in summer) the text to close the breakout. 6:00 pm D20 checks its daily close by itself.</div></div>`;
   function bookCard(id, r) {
+    if (!S2.brk && !S2.brkErr) loadBrk();
     if (!S2.book) {
       if (!S2.bookErr) loadBook();
       return "";
@@ -8571,7 +8696,10 @@ ${link}` : ""}`;
     const b2 = bookDay(S2.book[id]);
     if (!b2) return "";
     const T = bookTotals(store.get("playLog", {}), S2.book), c = (v) => v == null ? "dim" : v > 0.05 ? "good" : v < -0.05 ? "bad" : "", cell = (l, v, x) => `<div><span>${l}</span><b class="${c(v)}">${v == null ? "\u2013" : rTxt(v)}</b><small>${x}</small></div>`;
-    return `<div class="bookday"><div class="psph">The whole book that day</div><div class="dstats">${cell("You", r, "fade")}${cell("Trend", b2.mom, b2.mom == null ? "no data" : b2.n ? `${b2.n} paper trade${b2.n === 1 ? "" : "s"}` : "no trade")}${cell("D20", b2.d20, "ran itself")}</div>
+    return `<div class="bookday"><div class="psph">The whole book that day</div><div class="dstats mm4">${cell("You", r, "fade")}${(() => {
+      const x = S2.brk && S2.brk[id];
+      return cell("Breakout", x && x.k === "go" && x.t ? x.t[5] : x ? 0 : null, !x ? "no data" : x.k === "go" ? "1 trade" : "no trade");
+    })()}${cell("Trend", b2.mom, b2.mom == null ? "no data" : b2.n ? `${b2.n} paper trade${b2.n === 1 ? "" : "s"}` : "no trade")}${cell("D20", b2.d20, "ran itself")}</div>
     ${T.n ? `<div class="row2">Over your ${T.n} session${T.n === 1 ? "" : "s"}: you <b>${rTxt(T.you)}</b>, trend <b>${rTxt(T.mom)}</b>, D20 <b>${rTxt(T.d20)}</b>, together <b class="${c(T.all)}">${rTxt(T.all)}</b>.${T.down ? ` On ${T.down} day${T.down === 1 ? "" : "s"} you lost, the other two made money on ${T.helped}.` : ""}</div>` : ""}</div>`;
   }
   function studyManage() {
@@ -8634,11 +8762,11 @@ ${link}` : ""}`;
       loadDrills();
       return { a: `<div class="empty">${S2.drillsErr || location.protocol === "file:" ? "This drill needs a connection. Open the app online and try again." : "Loading alerts\u2026"}</div>` };
     }
-    const st = entryStats(store.get("edStat", null)), E = S2.ed, pc = (x) => (x * 100).toFixed(0) + "%";
+    const st = entryStats(store.get("edStat2", null)), E = S2.ed, pc = (x) => (x * 100).toFixed(0) + "%";
     const score = `<div class="card dscore"><div class="row1"><span class="coin">Your entries</span><span class="row2">${st.n} run${st.n === 1 ? "" : "s"}</span></div>
     <div class="dstats"><div><span>Clean</span><b class="${st.n >= 5 ? st.pct >= 0.9 ? "good" : "bad" : ""}">${st.n ? pc(st.pct) : "\u2013"}</b><small>${st.clean} of ${st.n}</small></div><div><span>Usual time</span><b class="${st.median ? st.median <= ED.fast ? "good" : "" : "dim"}">${st.median ? clockText(st.median) : "\u2013"}</b><small>goal 1:30</small></div><div><span>In a row</span><b class="${st.ready ? "good" : ""}">${st.streak}</b><small>best ${st.best} \xB7 goal ${ED.need}</small></div></div>
     <div class="hbar"><i style="width:${Math.min(100, Math.max(st.streak, st.ready ? ED.need : 0) / ED.need * 100).toFixed(0)}%"></i></div><div class="row2">${h(st.say)}</div></div>`;
-    const how = `<div class="row2" style="padding:6px 2px">A real past ENTER NOW text shows up the way Telegram sends it, and a clock starts. Type the ticket the way you would on Vest: side, size, stop, then place it. After that, the two limits.<br><br><b>Why practise this:</b> the alert is only worth its test result if you are in on time. The edge is small, about +0.1R a trade since 2020, and it fades by the minute. By 7 minutes after the candle closed, the edge was gone in our tests. The text itself says get in within 3 minutes or skip it.<br><br><b>Clean</b> means the right side, the size to the hundredth and the stop to the tick, inside 3 minutes. <b>The goal</b> is ten clean entries in a row, each under 1:30.<br><br>Practice only. Nothing here goes to Vest.</div>`;
+    const how = `<div class="row2" style="padding:6px 2px">A breakout text on real past prices shows up the way Telegram sends it, and a clock starts. Pretend the account is under ${BK_TWO.from}, so use the small size. Type the ticket the way you would on Vest: side, size, stop, then place it. There is no target to set.<br><br><b>Why practise this:</b> the test results assume you are in within a couple of minutes. The text gives you 4, then says to skip it.<br><br><b>Clean</b> means the right side, the size to the hundredth and the stop to the tick, inside 4 minutes. <b>The goal</b> is ten clean entries in a row, each under 1:30.<br><br>Practice only. Nothing here goes to Vest.</div>`;
     const tail = `${score}${fold("ed-how", "How this works", how, !st.n)}${st.n ? `<button class="ghost" data-edreset="1">Reset my entry score</button>` : ""}`;
     if (!E) return { a: `<div class="card drill play"><div class="row1"><span class="coin">2-minute entry</span><span class="row2">practice</span></div><div class="row2">A real past alert, on a running clock. Have your thumbs ready: the clock starts as soon as the text shows.</div><button class="primary" data-edgo="1">Send me an alert</button></div>`, b: tail };
     const d = S2.drills.find((x) => x.id === E.id);
@@ -8646,17 +8774,17 @@ ${link}` : ""}`;
       S2.ed = null;
       return studyEntry();
     }
-    const k = ticketOf(d), v = E.v || {}, nowNy = nyMin(E.t0), text = enterText(k, nowNy, nowNy + 3, calDiff(Math.floor(nowNy / 1440)));
-    const msg = `<div class="edmsg"><span>Trade Alerts</span><pre>${h(text)}</pre></div>`, clock4 = `<div class="edclock" id="edclock" data-t0="${E.t0}"><b>${clockText((Date.now() - E.t0) / 1e3)}</b><span>get in by 3:00</span></div>`;
+    const k = ticketOf(d), v = E.v || {}, nowNy = nyMin(E.t0), text = brkText(k, clock3(nowNy + 4, calDiff(Math.floor(nowNy / 1440))));
+    const msg = `<div class="edmsg"><span>Trade Alerts</span><pre>${h(text)}</pre></div>`, clock4 = `<div class="edclock" id="edclock" data-t0="${E.t0}"><b>${clockText((Date.now() - E.t0) / 1e3)}</b><span>get in by 4:00</span></div>`;
     const inp = (f, label, ph) => `<label>${label}<input data-edf="${f}" type="text" inputmode="decimal" autocomplete="off" value="${h(v[f] || "")}" placeholder="${ph}"></label>`;
     let body;
     if (E.step === 1) body = `${clock4}${msg}<div class="edticket"><div class="edside"><button data-edside="1" class="${E.side === 1 ? "on long" : ""}">Long</button><button data-edside="-1" class="${E.side === -1 ? "on short" : ""}">Short</button></div>
-      <div class="edrow">${inp("size", "Size, NAS100-PERP", "0.00")}${inp("stop", "Stop loss", "0.00")}</div><button class="primary ${E.side === 1 ? "long" : E.side === -1 ? "short" : ""}" data-edplace="1">Place order</button></div>`;
+      <div class="edrow">${inp("size", "Small size, NAS100-PERP", "0.00")}${inp("stop", "Stop loss", "0.00")}</div><button class="primary ${E.side === 1 ? "long" : E.side === -1 ? "short" : ""}" data-edplace="1">Place order</button></div>`;
     else if (E.step === 2) body = `${clock4}${msg}<div class="row2"><b>You are in${E.res1.ok ? "" : ", with a mistake"}.</b> ${k.half > 0 ? "Now the two limits from the text." : "Now the take profit from the text. Nothing comes off early."}</div><div class="edticket">${k.half > 0 ? `<div class="edrow">${inp("p1", "Third: price", "0.00")}${inp("q1", "Third: size", "0.00")}</div><div class="edrow">${inp("p2", "Rest: price", "0.00")}${inp("q2", "Rest: size", "0.00")}</div>` : `<div class="edrow">${inp("p2", "Take profit, all of it", "0.00")}</div>`}<div class="dbtns"><button class="primary" data-edlimits="1">${k.half > 0 ? "Place both limits" : "Set take profit"}</button><button class="ghost" data-edlimits="skip">Skip it</button></div></div>`;
     else {
-      const g = E.res1, vd = entryVerdict(g), lim = E.res2, why = [...g.errs.map((e) => e.text), ...lim ? lim.ok ? [`${k.half > 0 ? "Both limits right" : "Take profit right"}. Everything was set in ${clockText(E.total)}.`] : lim.errs.map((e) => e.text) : [k.half > 0 ? "Limits skipped this time. On a real trade they go in right after the entry." : "Take profit skipped this time. On a real trade it goes in with the entry."]];
+      const g = E.res1, vd = entryVerdict(g), lim = E.res2, why = [...g.errs.map((e) => e.text), ...g.ok ? ["That is the whole ticket. No target, no limits. Now leave it alone until the close text."] : []];
       body = `<div class="dres ${g.ok ? "good" : "bad"}"><b>${clockText(g.secs)}</b><span>${h(vd.head)}. ${h(vd.text.replace(/^\d+:\d\d\. /, ""))}</span></div><ul class="why kept">${why.map((x) => `<li>${h(x)}</li>`).join("")}</ul>
-      <div class="row2 pday">The real alert: ${h(d.day)}, ${h(d.at)}.</div>${msg}<button class="primary" data-edgo="1">Next alert</button>`;
+      <div class="row2 pday">A real past break: ${h(d.day)}, ${h(d.at)} New York.${d.r != null ? ` Held to the close by the rule it made ${rText(d.r)}.` : ""}</div>${msg}<button class="primary" data-edgo="1">Next alert</button>`;
     }
     return { a: `<div class="card drill play edcard">${body}</div>`, b: E.step === 3 ? tail : "" };
   }
@@ -8907,7 +9035,7 @@ ${link}` : ""}`;
     const pat = patterns(Object.values(st.log).map((e) => ({ ...e, f: e.x ? e.x.f : void 0 })));
     const patCard = `<div class="card pats"><div class="row1"><span class="coin">Your patterns</span><span class="row2">${pat.n} session${pat.n === 1 ? "" : "s"}</span></div>
     ${pat.items.length ? `<ul class="why kept">${pat.items.map((it) => `<li>${h(it.text)}</li>`).join("")}</ul><div class="row2">Biggest first. Small samples lie: treat these as leads until you have 50 sessions.</div>` : `<div class="row2">Nothing stands out yet. A pattern shows once you have ${PATTERN_MIN} calls of the same kind: stop-outs, hand closes, longs and shorts, late entries, days sat out.</div>`}</div>`;
-    const how = `<div class="row2" style="padding:6px 2px">Real NASDAQ futures sessions, Jul 2024 to Dec 2026, in 5-minute candles from 8:00 am to 4:00 pm New York. The date stays hidden until the session ends. One call a day: long, short or no trade.<br><br><b>The levels</b> are the alert's own: highs and lows on the 15-minute, 1-hour and 4-hour charts that price has not come back to, at least one session old. Gold is untouched, grey has been run today.<br><br><b>The tested setup:</b> a level is run, then a 15-minute candle closes back past it, between 8:00 and noon. Trade back the other way with the stop just past the wick. At 1.5R a third comes off and the stop goes to entry. The rest aims for 8R. On these sessions that made +0.27R a trade taken on the alert, less the later you got in, and the other side lost 0.09R. This was a kinder stretch than most: on broker prices since 2020 the same rule made about +0.1R and won 40 to 44% of the time. Plan on that. Most wins are small, and the few that run make most of the money.<br><br><b>Wick and Plan</b> are that stop and that exit. Entering on the candle of the close back fills two minutes later at the price then, about when you would get filled off the text, and can be cancelled the same way.<br><br><b>Coach on</b> tells you when a level is run and when the setup closes back. Turn it off to test your own read. The score keeps the two apart, and keeps trades by the rules apart from your own calls.<br><br><b>Step 5 min / 15 min</b> at the top sets how far the Next button moves. Fifteen lands on each quarter hour, where the setup's candle closes. <b>Stop to entry.</b> In a trade you can move the stop to entry once price is on your side of it. If price comes back you are out flat. The plan already does this by itself when the trade reaches 1.5R. Every lesson shows what leaving the stop alone would have made, so you can see whether your timing helps. By rule, moving it early made about the same money as the plan. It buys calm, not edge.<br><br><b>Account.</b> Your sessions as a $5,000 account risking $50 on every trade, in the order you played. The grey line is the plain rules on the same sessions. One session is one real morning, so 250 sessions is about a year.<br><br><b>Replays.</b> When you break a rule (in early, late, the wrong side, no setup, or a real setup sat out), that session comes back about two days later with the coach off and no hint which rule it was. Play it by the rules and it is cleared. Otherwise it returns again, further apart. Your first result stays in the score.<br><br><b>Your grade</b> (A, B, C) is your read before the trade. A means you would size up, C means you nearly passed. The score shows whether your A trades really do better. Until they do, conviction is not information.<br><br><b>Picking setups.</b> Four things looked like they marked the better setups in this data: later than 9:30, a shallow run past the level, price travelling into the level, a tight stop. Tested on 837 older NASDAQ setups and 772 S&P setups they had never seen, they made no difference: the fade made about +0.12R a trade however the setup looked. So take every setup. What practice can build is seeing the setup on time, getting in cleanly, and sitting out everything that is not one.<br><br><b>Your discretion</b> is your result less what the plain rules made on the same sessions, over the days you did something different. The app shows how much of that luck alone would explain. One trade swings about 2R, so proving a 0.2R edge over the rules takes close to 300 trades and a 0.4R edge about 70. The game has 137 setups. It can train your eye and expose a habit that costs you. A small edge can only be proved live, over time.<br><br>With the coach on, <b>Next event</b> jumps to the next run, setup or noon, like waiting for the alert's next text.<br><br>If a candle touches both your stop and your target, it counts as the stop. ${COST_TXT} Higher timeframes never show past the candle you are on.</div>`;
+    const how = `<div class="row2" style="padding:6px 2px">Real NASDAQ futures sessions, Jul 2024 to Dec 2026, in 5-minute candles from 8:00 am to 4:00 pm New York. The date stays hidden until the session ends. One call a day: long, short or no trade.<br><br><b>This game plays the fade,</b> which is paper only since Dec 28. It still trains levels, patience and stops. For the trades that get real money, use the Breakout, Trend and Ticket drills.<br><br><b>The levels</b> are the alert's own: highs and lows on the 15-minute, 1-hour and 4-hour charts that price has not come back to, at least one session old. Gold is untouched, grey has been run today.<br><br><b>The tested setup:</b> a level is run, then a 15-minute candle closes back past it, between 8:00 and noon. Trade back the other way with the stop just past the wick. At 1.5R a third comes off and the stop goes to entry. The rest aims for 8R. On these sessions that made +0.27R a trade taken on the alert, less the later you got in, and the other side lost 0.09R. This was a kinder stretch than most: on broker prices since 2020 the same rule made about +0.1R and won 40 to 44% of the time. Plan on that. Most wins are small, and the few that run make most of the money.<br><br><b>Wick and Plan</b> are that stop and that exit. Entering on the candle of the close back fills two minutes later at the price then, about when you would get filled off the text, and can be cancelled the same way.<br><br><b>Coach on</b> tells you when a level is run and when the setup closes back. Turn it off to test your own read. The score keeps the two apart, and keeps trades by the rules apart from your own calls.<br><br><b>Step 5 min / 15 min</b> at the top sets how far the Next button moves. Fifteen lands on each quarter hour, where the setup's candle closes. <b>Stop to entry.</b> In a trade you can move the stop to entry once price is on your side of it. If price comes back you are out flat. The plan already does this by itself when the trade reaches 1.5R. Every lesson shows what leaving the stop alone would have made, so you can see whether your timing helps. By rule, moving it early made about the same money as the plan. It buys calm, not edge.<br><br><b>Account.</b> Your sessions as a $5,000 account risking $50 on every trade, in the order you played. The grey line is the plain rules on the same sessions. One session is one real morning, so 250 sessions is about a year.<br><br><b>Replays.</b> When you break a rule (in early, late, the wrong side, no setup, or a real setup sat out), that session comes back about two days later with the coach off and no hint which rule it was. Play it by the rules and it is cleared. Otherwise it returns again, further apart. Your first result stays in the score.<br><br><b>Your grade</b> (A, B, C) is your read before the trade. A means you would size up, C means you nearly passed. The score shows whether your A trades really do better. Until they do, conviction is not information.<br><br><b>Picking setups.</b> Four things looked like they marked the better setups in this data: later than 9:30, a shallow run past the level, price travelling into the level, a tight stop. Tested on 837 older NASDAQ setups and 772 S&P setups they had never seen, they made no difference: the fade made about +0.12R a trade however the setup looked. So take every setup. What practice can build is seeing the setup on time, getting in cleanly, and sitting out everything that is not one.<br><br><b>Your discretion</b> is your result less what the plain rules made on the same sessions, over the days you did something different. The app shows how much of that luck alone would explain. One trade swings about 2R, so proving a 0.2R edge over the rules takes close to 300 trades and a 0.4R edge about 70. The game has 137 setups. It can train your eye and expose a habit that costs you. A small edge can only be proved live, over time.<br><br>With the coach on, <b>Next event</b> jumps to the next run, setup or noon, like waiting for the alert's next text.<br><br>If a candle touches both your stop and your target, it counts as the stop. ${COST_TXT} Higher timeframes never show past the candle you are on.</div>`;
     const b2 = `${planCard()}${score}${acct}${pathCard()}${patCard}${fold("play-levels", "All levels at 8:00", `<div class="row2" style="padding:6px 2px">${h(far)}. The chart shows the nearest three each side. Yesterday: high ${priceText(s.pdh)}, low ${priceText(s.pdl)}, close ${priceText(s.pdc)}.</div>`)}${fold("play-how", "How this works", how)}${sc.n ? `<button class="ghost" data-preset="1">Reset my sessions</button>` : ""}`;
     return { a, b: b2 };
   }
@@ -9137,7 +9265,7 @@ ${link}` : ""}`;
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.68.1";
+  var APP_V = "0.69.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -9547,7 +9675,7 @@ ${link}` : ""}`;
       if (b2.dataset.smode) store.set("drillMode", b2.dataset.smode);
       S2.drillShown = null;
       render();
-      if (S2.studyTab === "drills" && store.get("drillMode", "enter") !== "entry") playFocus();
+      if (S2.studyTab === "drills" && store.get("drillMode", "brk") !== "entry") playFocus();
     }));
     document.querySelectorAll("[data-pstep]").forEach((b2) => b2.addEventListener("click", () => playAct((st) => {
       const { s, now } = st;
@@ -9637,12 +9765,11 @@ ${link}` : ""}`;
       if (!d || E.step !== 1) return;
       const secs2 = (Date.now() - E.t0) / 1e3;
       E.res1 = gradeEntry(ticketOf(d), { side: E.side, size: (E.v || {}).size, stop: (E.v || {}).stop }, secs2);
-      store.set("edStat", addRun(store.get("edStat", null), E.res1));
+      store.set("edStat2", addRun(store.get("edStat2", null), E.res1));
       dose("ed");
-      E.step = 2;
+      E.step = 3;
       render();
-      const f = document.querySelector('[data-edf="p1"]');
-      if (f) f.focus();
+      playFocus();
     }));
     document.querySelectorAll("[data-edlimits]").forEach((b2) => b2.addEventListener("click", () => {
       const E = S2.ed, d = E && S2.drills && S2.drills.find((x) => x.id === E.id);
@@ -9650,10 +9777,10 @@ ${link}` : ""}`;
       E.total = (Date.now() - E.t0) / 1e3;
       if (b2.dataset.edlimits !== "skip") {
         E.res2 = gradeLimits(ticketOf(d), E.v || {});
-        const st = store.get("edStat", null) || {};
+        const st = store.get("edStat2", null) || {};
         st.limN = (st.limN || 0) + 1;
         if (E.res2.ok) st.limOk = (st.limOk || 0) + 1;
-        store.set("edStat", st);
+        store.set("edStat2", st);
       } else E.res2 = null;
       E.step = 3;
       render();
@@ -9665,7 +9792,7 @@ ${link}` : ""}`;
         b2.textContent = "Tap again to reset";
         return;
       }
-      store.del("edStat");
+      store.del("edStat2");
       S2.ed = null;
       render();
     }));
@@ -9734,6 +9861,34 @@ ${link}` : ""}`;
       dose("mo");
       render();
       playFocus();
+    }));
+    document.querySelectorAll("[data-bkans]").forEach((b2) => b2.addEventListener("click", () => {
+      const D5 = S2.bk, P2 = S2.pool;
+      if (!D5 || D5.ans != null || !P2 || !S2.brk) return;
+      const card = brkDeck(P2.sess, S2.brk).find((c) => c.id === D5.id);
+      if (!card) return;
+      D5.ans = +b2.dataset.bkans;
+      const log2 = store.get("bkLog", {});
+      log2[D5.id] = { ok: gradeBrk(card, D5.ans).ok ? 1 : 0, k: card.kind };
+      store.set("bkLog", log2);
+      dose("mo");
+      render();
+      playFocus();
+    }));
+    document.querySelectorAll("[data-bknext]").forEach((b2) => b2.addEventListener("click", () => {
+      S2.bk = null;
+      render();
+      playFocus();
+    }));
+    document.querySelectorAll("[data-bkreset]").forEach((b2) => b2.addEventListener("click", () => {
+      if (!b2.dataset.sure) {
+        b2.dataset.sure = "1";
+        b2.textContent = "Tap again to reset";
+        return;
+      }
+      store.del("bkLog");
+      S2.bk = null;
+      render();
     }));
     document.querySelectorAll("[data-mmnext]").forEach((b2) => b2.addEventListener("click", () => {
       S2.mm = null;
