@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Vest one-tap helper (NASDAQ alerts)
 // @namespace    https://jacobetwotwo-ai.github.io/onetap/
-// @version      1.4.1
+// @version      1.4.2
 // @description  Fills Vest's order ticket from your own alert link and shows which button to press. It never presses Buy or Sell.
 // @match        https://next.vestmarkets.com/*
 // @run-at       document-start
@@ -43,7 +43,7 @@
     return a >= -1 && a <= (T.f || VEST.fresh);
   };
   var doneKey = (T) => "vh-done-" + T.t + (T.kind && T.kind !== "F" ? "-" + T.m : "");
-  var linkName = (T) => T.kind === "T" ? "TREND on QQQ" : T.kind === "M" ? "MENTOR " + T.m.replace("-PERP", "") : "NASDAQ";
+  var linkName = (T) => T.kind === "T" ? T.m === VEST.market ? "BREAKOUT on NASDAQ" : "TREND on QQQ" : T.kind === "M" ? "MENTOR " + T.m.replace("-PERP", "") : "NASDAQ";
   var money = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   function stopLoss(lines, d) {
     for (const x of lines) {
@@ -258,7 +258,7 @@ body[data-vh="L"] [data-testid="submit-long"],body[data-vh="S"] [data-testid="su
       e.addEventListener("click", fn);
     }
     if (note) add("small", note);
-    add("small", "Helper " + (true ? "1.4.1" : "test"));
+    add("small", "Helper " + (true ? "1.4.2" : "test"));
   }
   var guard = (v) => {
     if (v) document.body.setAttribute("data-vh", v);
