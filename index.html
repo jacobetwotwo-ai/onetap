@@ -5782,10 +5782,10 @@ line.lv.bd{stroke:#d4af37;stroke-dasharray:5 3}line.lv.vw{stroke:#8d94a6;stroke-
         status: "Live alerts from Dec 29",
         kb: true,
         insample: true,
-        doc: "nq-overnight-breakout-2026-12-28",
-        recent: { n: 331, avg: 0.17 },
-        long: { n: 1301, avg: 0.08 },
-        note: "First break of the 9:30 to 10:00 range that is also past the overnight high or low. 53% win, 1 to 2 a week. Recent is since 2023, filled 2 minutes late. Long is 2005 to 2020 with on-time fills, about half that when late. About flat since July 2026, and the filters were picked partly on these years, so plan on +0.1R."
+        doc: "breakout-entry-stop-exit-optimization-2026-12-28",
+        recent: { n: 596, avg: 0.26 },
+        long: { n: 1349, avg: 0.04 },
+        note: "First 1-minute close outside the 9:30 to 10:00 range, by noon, that is also past the overnight high or low. Stop 0.3 of an average day. 50% win, 1 to 2 a week. Recent is since 2020 and long is 2005 to 2020, both filled 2 minutes late. The settings were picked partly on these years, so plan on +0.1R."
       },
       {
         id: "nq-trend",
@@ -6707,14 +6707,14 @@ line.lv.bd{stroke:#d4af37;stroke-dasharray:5 3}line.lv.vw{stroke:#8d94a6;stroke-
 
   // src/brkdrill.js
   var BK_MIN = 30;
-  var BK_BASE = { go: [191, 0.24, 0.57], in: [271, 0, 0.44], wide: [117, -0.09, 0.44] };
+  var BK_BASE = { go: [184, 0.3, 0.5], in: [237, -0.11, 0.37], wide: [107, -0.26, 0.34] };
   var BK_TXT = { go: "Real breakout", in: "Still inside the overnight range", wide: "Day after a wide day" };
   var BK_TWO = { big: 100, small: 50, from: "$10,300" };
   function brkCard(s, book) {
     const x = book && book[s.id];
     if (!x || !x.f || !BK_TXT[x.k]) return null;
     const p = (v) => s.base + v, t = x.t;
-    return { id: s.id, kind: x.k, d: x.f[0], m: x.f[1], i: Math.floor((x.f[1] - START_MIN) / 5) + 1, px: p(x.f[2]), h: p(x.h), l: p(x.l), oh: p(x.oh), ol: p(x.ol), w: x.w, want: x.k === "go" ? x.f[0] : 0, t: t ? { d: t[0], m0: t[1], e: p(t[2]), m1: t[3], x: p(t[4]), r: t[5], why: t[6] } : null };
+    return { id: s.id, kind: x.k, d: x.f[0], m: x.f[1], i: Math.floor((x.f[1] - START_MIN) / 5) + 1, px: p(x.f[2]), h: p(x.h), l: p(x.l), oh: p(x.oh), ol: p(x.ol), w: x.w, want: x.k === "go" ? x.f[0] : 0, t: t ? { d: t[0], m0: t[1], e: p(t[2]), m1: t[3], x: p(t[4]), r: t[5], why: t[6], s: p(t[7]) } : null };
   }
   function brkDeck(sess, book) {
     return (sess || []).map((s) => brkCard(s, book)).filter((c) => c && c.t && (c.kind !== "in" || hash3(c.id + "bi") % 5 < 2)).sort((a, b2) => hash3(a.id + "bk") - hash3(b2.id + "bk") || (a.id < b2.id ? -1 : 1));
@@ -6722,10 +6722,10 @@ line.lv.bd{stroke:#d4af37;stroke-dasharray:5 3}line.lv.vw{stroke:#8d94a6;stroke-
   function gradeBrk(c, ans) {
     const ok = ans === c.want, up = c.d > 0, sd = up ? "long" : "short", ln = up ? c.oh : c.ol, nm = up ? "overnight high" : "overnight low", pts2 = [], n = (v) => Math.round(v).toLocaleString("en-US"), [, avg, won] = BK_BASE[c.kind];
     if (c.kind === "wide") pts2.push(`Yesterday's range was ${c.w.toFixed(1)} times normal. At 1.3 or more the rule sits out, whatever the chart does.`);
-    else if (c.kind === "in") pts2.push(`It broke ${up ? "up" : "down"} at ${n(c.px)}, but the ${nm} was at ${n(ln)}, ${n(Math.abs(ln - c.px))} points further. No trade, and no second try that day.`);
-    else pts2.push(`The first break went ${up ? "up" : "down"} at ${n(c.px)}, already past the ${nm} at ${n(ln)}. Yesterday was a normal day (${c.w.toFixed(1)} times). ${up ? "Long" : "Short"}, stop at the other side of the range, ${n(up ? c.l : c.h)}.`);
+    else if (c.kind === "in") pts2.push(`It closed ${up ? "above" : "below"} the range at ${n(c.px)}, but the ${nm} was at ${n(ln)}, ${n(Math.abs(ln - c.px))} points further. No trade, and no second try that day.`);
+    else pts2.push(`The first close outside went ${up ? "up" : "down"} at ${n(c.px)}, already past the ${nm} at ${n(ln)}. Yesterday was a normal day (${c.w.toFixed(1)} times). ${up ? "Long" : "Short"}, stop 0.3 of an average day away, ${n(c.t.s)}.`);
     const t = c.t;
-    pts2.push(c.kind === "go" ? `The trade: ${sd} from ${n(t.e)}, ${t.why === "s" ? "stopped out" : `held to 3:55 pm, out at ${n(t.x)}`}. It made ${r1(t.r)}.${ok && t.r < 0 ? " A right call that lost. Nearly half do." : ""}` : `Taking it anyway would have made ${r1(t.r)} this time.${t.r > 0 ? " One day proves nothing." : ""}`);
+    pts2.push(c.kind === "go" ? `The trade: ${sd} from ${n(t.e)}, ${t.why === "s" ? "stopped out" : `held to 3:55 pm, out at ${n(t.x)}`}. It made ${r1(t.r)}.${ok && t.r < 0 ? " A right call that lost. About half do." : ""}` : `Taking it anyway would have made ${r1(t.r)} this time.${t.r > 0 ? " One day proves nothing." : ""}`);
     pts2.push(`In this kind of spot the trade averaged ${avg > 0 ? "+" : ""}${avg.toFixed(2)}R and won ${Math.round(won * 100)}%.`);
     if (!ok && c.kind === "go" && ans === -c.want) pts2.push("That is fading the break. The rule goes with it.");
     return { ok, head: ok ? { go: "With the break", in: "Right to pass", wide: "Right to sit out" }[c.kind] : { go: ans === 0 ? "Passed on a real one" : "Wrong way", in: "Not far enough yet", wide: "A day to sit out" }[c.kind], points: pts2 };
@@ -6832,7 +6832,7 @@ Check your account first. The big size risks about $${BK_TWO.big}, the small one
   function entryVerdict(g) {
     if (g.late) return { head: "Too late", text: `${clockText(g.secs)}. The text gives you 4 minutes, then says to skip it.` };
     if (g.errs.length) return { head: g.errs.length === 1 ? "One mistake" : `${g.errs.length} mistakes`, text: `${clockText(g.secs)}. Speed only counts when the ticket is right.` };
-    return g.fast ? { head: "Clean and fast", text: `${clockText(g.secs)}. That is on time. Entered 2 minutes late the breakout made +0.17R a trade, 5 minutes late +0.13R.` } : { head: "Clean", text: `${clockText(g.secs)}. Right, and inside the 4 minutes. Under 1:30 is the goal: every minute after the text costs a little.` };
+    return g.fast ? { head: "Clean and fast", text: `${clockText(g.secs)}. That is on time. Entered 2 minutes late the breakout still made its tested average.` } : { head: "Clean", text: `${clockText(g.secs)}. Right, and inside the 4 minutes. Under 1:30 is the goal: every minute after the text costs a little.` };
   }
   function addRun(stat, g) {
     const s = { n: 0, clean: 0, streak: 0, best: 0, times: [], side: 0, size: 0, stop: 0, late: 0, limN: 0, limOk: 0, ...stat || {} };
@@ -8375,7 +8375,7 @@ Check your account first. The big size risks about $${BK_TWO.big}, the small one
     const days = store.get("liveDays", []), mine = store.get("liveMine", {}), st = liveStats(days, mine), usd2 = (r) => `${r < 0 ? "-" : ""}$${Math.abs(Math.round(r * 50))}`;
     const note = S2.liveNote && Date.now() - S2.liveNote.at < 45e3 ? `<div class="card thin lbnote">${h(S2.liveNote.text)}</div>` : "";
     const how = `<div class="row2" style="padding:6px 2px"><b>The fade is paper only since Dec 28.</b> Weighted to recent years it made +0.06R a trade, within luck, and it lost 0.3 to 0.5R a trade since July. The server still keeps one row for every morning: what the fade would have made, entered on time. On a day with one it sends a quiet text with a link that puts it here.<br><br><b>The range</b> says whether the live results are inside what luck explains for that many trades. Plan on about +0.1R a trade: that is what the rule made on 2020 to 2026 broker prices, 40 to 44% won. One trade swings about 2R, so the first ten trades prove little either way.<br><br><b>Two-feed note.</b> Each alert says whether a second price feed (Hyperliquid's NASDAQ) shows the same signal. In tests on two other feeds, shared signals made +0.23R and the rest lost 0.16R. It has not been tested on Vest, so it is only counted. It is judged once ${BOARD.twoNeed} are in.<br><br><b>Opening gap test.</b> When the 9:30 open is one normal candle or more from yesterday's 4:00 pm close, the server pretends to trade back toward that close: stop 1.5 candles, out at the close, the stop or noon. It made about +0.05R a trade since 2020 and only works entered in the first minute, so only a bot could trade it. It stays on paper until it shows +0.15R over 100 trades.</div>`;
-    const trend = `<div class="card dscore tpcard"><div class="row1"><span class="coin">Breakout, live</span><span class="row2">$50 or $100</span></div><div class="row2">Live from Tuesday, Dec 29. At 9:00 am Calgary a quiet text gives the levels. ENTER NOW gives you 4 minutes, then TOO LATE says to skip it. NAS100-PERP, stop at the other side of the range, no target, closed by text at 2:55 pm. Each closing text keeps the running score.<br><br>Plan on about +0.1R a trade, about half won. Judge it after 30 trades, not before.</div></div>
+    const trend = `<div class="card dscore tpcard"><div class="row1"><span class="coin">Breakout, live</span><span class="row2">$50 or $100</span></div><div class="row2">Live from Tuesday, Dec 29. At 9:00 am Calgary a quiet text gives the levels. ENTER NOW gives you 4 minutes, then TOO LATE says to skip it. NAS100-PERP, stop 0.3 of an average day away (the text gives the price), no target, closed by text at 2:55 pm. Each closing text keeps the running score.<br><br>Plan on about +0.1R a trade, about half won. Judge it after 30 trades, not before.</div></div>
     <div class="card dscore tpcard"><div class="row1"><span class="coin">Trend, live</span><span class="row2">$25 or $50</span></div><div class="row2">Half size since Dec 28, because it is often the same side as the breakout. You place it on QQQ-PERP. 3 minutes to get in. No texts the day after a very wide day. Plan on about +0.04R a trade, 4 in 10 won.</div></div>
     <div class="card thin"><div class="row2"><b>Which size?</b> The bigger one only while the account is at $10,300 or more. Under that, the smaller one.</div></div>`;
     if (!days.length) return { a: `${note}${trend}<div class="card"><div class="row1"><span class="coin">Fade, on paper</span></div><div class="row2">Nothing to trade here since Dec 28. On a morning with a fade the server sends a quiet scorecard link; tap it and the paper result lands here.</div></div>`, b: fold("live-how", "How the paper scores work", how, false) };
@@ -8441,7 +8441,7 @@ Check your account first. The big size risks about $${BK_TWO.big}, the small one
   function loadDrills() {
     if (S2.drills || S2.drillsLoading || location.protocol === "file:") return;
     S2.drillsLoading = true;
-    fetch("tickets.json", { cache: "force-cache" }).then((r) => r.ok ? r.json() : null).then((j) => {
+    fetch("tickets.json?d=2", { cache: "force-cache" }).then((r) => r.ok ? r.json() : null).then((j) => {
       S2.drillsLoading = false;
       if (j && Array.isArray(j.drills) && j.drills.length) S2.drills = j.drills;
       else S2.drillsErr = true;
@@ -8599,7 +8599,7 @@ Check your account first. The big size risks about $${BK_TWO.big}, the small one
   function loadBrk() {
     if (S2.brk || S2.brkBusy || location.protocol === "file:") return;
     S2.brkBusy = true;
-    fetch("break.json?d=1", { cache: "force-cache" }).then((r) => r.ok ? r.json() : null).then((j) => {
+    fetch("break.json?d=2", { cache: "force-cache" }).then((r) => r.ok ? r.json() : null).then((j) => {
       S2.brkBusy = false;
       if (j && j.s) S2.brk = j.s;
       else S2.brkErr = true;
@@ -8627,7 +8627,7 @@ Check your account first. The big size risks about $${BK_TWO.big}, the small one
       return `<div><span>${{ go: "Real ones", in: "Inside night", wide: "Wide day" }[k]}</span><b class="${b2.n < 3 ? "dim" : b2.ok / b2.n >= 0.9 ? "good" : "bad"}">${b2.n ? `${b2.ok}/${b2.n}` : "\u2013"}</b><small>right</small></div>`;
     };
     const score = `<div class="card dscore"><div class="row1"><span class="coin">Your breakout reads</span><span class="row2">${st.n} call${st.n === 1 ? "" : "s"}${st.n ? ` \xB7 ${(st.pct * 100).toFixed(0)}%` : ""}</span></div><div class="dstats">${["go", "in", "wide"].map(cell).join("")}</div><div class="hbar"><i style="width:${Math.min(100, st.n / BK_MIN * 100).toFixed(0)}%"></i></div><div class="row2">${h(st.say)}</div></div>`;
-    const how = `<div class="row2" style="padding:6px 2px"><b>The idea.</b> The first half hour sets a range. When price leaves it and is also past everything traded overnight, no one who traded since last evening is on the other side in profit. Days like that tend to keep going.<br><br><b>The rule, New York time.</b><br>1. Mark the high and low of 9:30 to 10:00, and of the night (6:00 pm to 9:30 am).<br>2. If yesterday's range was 1.3 times normal or more, no trade today.<br>3. From 10:00 to 3:00, only the first break of the half hour range counts. It must also be past the overnight high for a long, or the overnight low for a short.<br>4. Stop at the other side of the half hour range.<br>5. No target. Out at 3:55 pm.<br><br><b>Managing it.</b> There is nothing to manage. Targets, part profits and moving the stop to entry did not beat holding to the close.<br><br><b>What to expect.</b> One or two trades a week, about 53% won, up to 9 losers in a row in the tests. Weighted to recent years it made +0.22R a trade entered 2 minutes late, the best of what we trade. It has been about flat since July 2026 and was only found on Dec 28, so plan on +0.1R.<br><br><b>Size.</b> $${BK_TWO.small} while the account is under ${BK_TWO.from}, $${BK_TWO.big} above. Calgary is one hour behind New York in winter and two in summer. Most breaks come in the first half hour after 10:00 New York.</div>`;
+    const how = `<div class="row2" style="padding:6px 2px"><b>The idea.</b> The first half hour sets a range. When price leaves it and is also past everything traded overnight, no one who traded since last evening is on the other side in profit. Days like that tend to keep going.<br><br><b>The rule, New York time.</b><br>1. Mark the high and low of 9:30 to 10:00, and of the night (6:00 pm to 9:30 am).<br>2. If yesterday's range was 1.3 times normal or more, no trade today.<br>3. From 10:00 to noon, wait for a 1-minute candle to close outside the half hour range. Only the first one counts, and the close must also be past the overnight high for a long, or the overnight low for a short.<br>4. Stop: 0.3 of the average daily range of the last 14 days, from your entry. The text gives the price.<br>5. No target. Out at 3:55 pm.<br><br><b>Managing it.</b> There is nothing to manage. Small targets, trailing early and getting out when price dips back inside the range all did worse than holding to the close.<br><br><b>What to expect.</b> One or two trades a week, about 50% won, up to 8 losers in a row since 2020. It made +0.26R a trade since 2020 entered 2 minutes late, but only +0.04R on 2005 to 2020. The settings were picked on Dec 28 partly on those same years, so plan on +0.1R.<br><br><b>Size.</b> $${BK_TWO.small} while the account is under ${BK_TWO.from}, $${BK_TWO.big} above. Calgary is one hour behind New York in winter and two in summer. Most breaks come in the first half hour after 10:00 New York.</div>`;
     const tail = `${score}${fold("bk-how", "How the breakout works", how, !st.n)}${st.n ? `<button class="ghost" data-bkreset="1">Reset my breakout reads</button>` : ""}`;
     if (!card) return { a: P2.k >= PLAY_PARTS / 2 || P2.loading ? `<div class="empty">Loading more mornings\u2026</div>` : `<div class="card thin">You have read every breakout in the deck. Reset to go again.</div>`, b: tail };
     const s0 = decodeSession(P2.sess.find((q) => q.id === card.id)), s = { ...s0, levels: [] }, D5 = S2.bk, nc = s.ctx.length, done2 = D5.ans != null, t = card.t;
@@ -8637,7 +8637,7 @@ Check your account first. The big size risks about $${BK_TWO.big}, the small one
     if (done2) {
       const g = gradeBrk(card, D5.ans);
       body = `${momentChart(s, card.i, { lines, marks, reveal: true, clean: true })}${read}<div class="dres ${g.ok ? "good" : "bad"}"><b>${g.ok ? "Right" : "Wrong"}</b><span>${h(g.head)}.</span></div><ul class="why kept">${g.points.map((x) => `<li>${h(x)}</li>`).join("")}</ul><div class="row2 pday">${h(s.day)}. The shaded part is what came next.${dayCut(card.i)}</div><button class="primary" data-bknext="1">Next morning</button>`;
-    } else body = `${momentChart(s, card.i, { lines, marks, clean: true })}${read}<div class="pcoach idle"><span><b>${clock3(card.m, 0)} New York. Price just broke ${card.d > 0 ? "above" : "below"} the half hour range at ${priceText(card.px)}. What does the breakout rule do?</b></span></div><div class="dbtns three even moans"><button class="primary long" data-bkans="1">Long</button><button class="ghost" data-bkans="0">No trade</button><button class="primary short" data-bkans="-1">Short</button></div>`;
+    } else body = `${momentChart(s, card.i, { lines, marks, clean: true })}${read}<div class="pcoach idle"><span><b>${clock3(card.m, 0)} New York. A 1-minute candle just closed ${card.d > 0 ? "above" : "below"} the half hour range at ${priceText(card.px)}. What does the breakout rule do?</b></span></div><div class="dbtns three even moans"><button class="primary long" data-bkans="1">Long</button><button class="ghost" data-bkans="0">No trade</button><button class="primary short" data-bkans="-1">Short</button></div>`;
     return { a: `<div class="pline"><span>NASDAQ breakout \xB7 morning ${Math.min(deck.length, deck.length - left + (done2 ? 0 : 1))} of ${deck.length}${P2.k >= PLAY_PARTS / 2 ? "+" : ""}</span></div><div class="card drill play">${body}</div>`, b: tail };
   }
   function studyMom() {
@@ -8784,7 +8784,7 @@ Check your account first. The big size risks about $${BK_TWO.big}, the small one
     else {
       const g = E.res1, vd = entryVerdict(g), lim = E.res2, why = [...g.errs.map((e) => e.text), ...g.ok ? ["That is the whole ticket. No target, no limits. Now leave it alone until the close text."] : []];
       body = `<div class="dres ${g.ok ? "good" : "bad"}"><b>${clockText(g.secs)}</b><span>${h(vd.head)}. ${h(vd.text.replace(/^\d+:\d\d\. /, ""))}</span></div><ul class="why kept">${why.map((x) => `<li>${h(x)}</li>`).join("")}</ul>
-      <div class="row2 pday">A real past break: ${h(d.day)}, ${h(d.at)} New York.${d.r != null ? ` Held to the close by the rule it made ${rText(d.r)}.` : ""}</div>${msg}<button class="primary" data-edgo="1">Next alert</button>`;
+      <div class="row2 pday">A real past breakout: ${h(d.day)}, ${h(d.at)} New York.${d.r != null ? ` Held to the close by the rule it made ${rText(d.r)}.` : ""}</div>${msg}<button class="primary" data-edgo="1">Next alert</button>`;
     }
     return { a: `<div class="card drill play edcard">${body}</div>`, b: E.step === 3 ? tail : "" };
   }
@@ -9265,7 +9265,7 @@ Check your account first. The big size risks about $${BK_TWO.big}, the small one
     return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.69.0";
+  var APP_V = "0.70.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
