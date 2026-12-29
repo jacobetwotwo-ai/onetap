@@ -2815,7 +2815,7 @@ function scanD20(mkt2, cd, px2, now) {
   const back = !!px2 && (sig === "LONG" ? px2 < hi20 : px2 > lo20);
   const live = now < closeAt + D && !back && (sig === "LONG" ? !(px2 <= S) : !(px2 >= S));
   const started = CORE20.has(mkt2) || closeAt >= D20_NEW_FROM;
-  return { ...base, side: sig, P: P2, S, lvl: sig === "LONG" ? hi20 : lo20, back, kind: !live ? "watch" : !started ? "before" : "ticket", exp: closeAt + D };
+  return { ...base, side: sig, P: P2, S, lvl: sig === "LONG" ? hi20 : lo20, str: a > 0 ? Math.abs(close - (sig === "LONG" ? hi20 : lo20)) / a : 0, back, kind: !live ? "watch" : !started ? "before" : "ticket", exp: closeAt + D };
 }
 async function liveScan(hl, now = Date.now()) {
   const jobs = [];
@@ -3642,6 +3642,26 @@ function decide2(recs, { state, now, positions, hands = /* @__PURE__ */ new Set(
   }
   return acts;
 }
+/** Tickets in the order they get a slot: BREAK first, then D20 by how far the close went past its 20-day level, in daily ATRs (d20-competing-signals-2026-12-28). */
+function rankTickets(items) {
+  const t = (items || []).filter((i) => i.kind === "ticket");
+  return [...t.filter((x) => x.sys !== "D20"), ...t.filter((x) => x.sys === "D20").sort((a, b2) => (b2.str || 0) - (a.str || 0))];
+}
+/** What to text about new tickets once auto-entry has decided: entered ones are already reported, skipped ones get one line with the reason. */
+function ticketOutcome(tix, items, entries, skipped, state) {
+  const out = [], byId = new Map((items || []).map((x) => [`${x.sys}:${x.mkt}:${x.side}:${x.bT || x.closeAt || ""}`, x]));
+  for (const t of tix) {
+    if (entries.some((e) => e.id === t.key)) continue;
+    const s = skipped.find((k) => k.id === t.key), x = byId.get(t.key);
+    if (!s || !x) {
+      if (state.ticketed) delete state.ticketed[t.key];
+      continue;
+    }
+    const won = /^correlation cap/.test(s.why) ? entries.filter((e) => e.sys === "D20" && e.side === x.side).map((e) => byId.get(e.id)).filter(Boolean) : [], f = (v) => (v || 0).toFixed(2), w = won[won.length - 1];
+    out.push(`NOT TAKEN: ${x.sys} ${x.mkt} ${x.side}, ${s.why.replace(/^correlation cap: /, "limit reached, ")}.${w ? ` ${w.mkt} got the last slot: it closed ${f(w.str)} of a normal day past its level, ${x.mkt} ${f(x.str)}.` : ""} Nothing to do.`);
+  }
+  return out;
+}
 function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct = 2, heatCap = HEAT, orders = [] }) {
   const calDay = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton" }).format(new Date(ms));
   const side = (p) => p.szi > 0 ? "LONG" : "SHORT";
@@ -3649,7 +3669,7 @@ function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct
   const lossToday = (fills || []).some((f) => Number(f.closedPnl || 0) !== 0 && Number(f.closedPnl) - Number(f.fee || 0) < 0 && calDay(f.time) === today);
   const out = [], skipped = [];
   let heat = openRiskPct, held = positions.slice();
-  for (const x of items.filter((i) => i.kind === "ticket")) {
+  for (const x of rankTickets(items)) {
     const coin = MARKETS[x.mkt], id = `${x.sys}:${x.mkt}:${x.side}:${x.sys === "BREAK" ? x.bT : x.closeAt}`;
     const skip = (why) => skipped.push({ id, mkt: x.mkt, side: x.side, why });
     if ((state.entered || {})[id]) continue;
@@ -4024,8 +4044,9 @@ async function main() {
   }
   const alerts = mentors ? copyAlerts(rows, state, now, (c, x) => Number(roundPrice(x, hl.assets[c] ? hl.assets[c].szDecimals : 2)), watch.rows, (name) => mentorRiskPct(state, snap, stopFor, name)) : [];
   for (const a of alerts) report.push(a.text);
-  const tix = scan ? ticketAlerts(scan.items, snap.positions, state, now) : [];
-  for (const t of tix) report.unshift(t.text);
+  const newTix = scan ? ticketAlerts(rankTickets(scan.items), snap.positions, state, now) : [], tixLater = AUTO && LIVE, tix = tixLater ? [] : newTix;
+  for (const t of [...tix].reverse()) report.unshift(t.text);
+  let tixDone = false;
   for (const t of exitNotes(acts, state, LIVE, now)) report.unshift(t);
   for (const t of fol.notes) report.push(t);
   for (const c of linkedNow) report.push(`${c.replace(/^xyz:/, "")}: matched to the ${matched[c]} ticket, so the server now manages it by the ${matched[c]} rules. Change it by hand to take it back.`);
@@ -4185,7 +4206,12 @@ async function main() {
     if (!LIVE) state.breakDay = before;
     for (const k of Object.keys(state.entered)) if (now - state.entered[k] > 7 * DAY) delete state.entered[k];
     if (skipped.length) log(STATE, { now, skippedTickets: skipped });
+    if (tixLater) {
+      report.push(...ticketOutcome(newTix, scan.items, entries, skipped, state));
+      tixDone = true;
+    }
   }
+  if (tixLater && !tixDone) for (const t of newTix) delete state.ticketed[t.key];
   try {
     snap = await hl.snapshot();
     if (snap.ordersRead && snap.posRead !== false) recordPositions(state, snap.positions, snap.orders, stopFor);
@@ -4379,6 +4405,8 @@ export {
   recordPositions,
   staleCopyLimits,
   ticketAlerts,
+  rankTickets,
+  ticketOutcome,
   ticketMatch,
   trackCopies,
   trackDisc,
