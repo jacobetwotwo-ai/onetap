@@ -1139,7 +1139,7 @@ line.lv.bd{stroke:#d4af37;stroke-dasharray:5 3}line.lv.vw{stroke:#8d94a6;stroke-
 
   // src/hold.js
   var D2 = 864e5;
-  var PLAN2 = /* @__PURE__ */ new Set(["BREAK", "D20", "COPY"]);
+  var PLAN2 = /* @__PURE__ */ new Set(["BREAK", "D20", "COPY", "ORB"]);
   var LINES = {
     red: [
       // well under water, stop not hit
@@ -1191,7 +1191,7 @@ line.lv.bd{stroke:#d4af37;stroke-dasharray:5 3}line.lv.vw{stroke:#8d94a6;stroke-
   }
 
   // src/wins.js
-  var PLAN3 = /* @__PURE__ */ new Set(["BREAK", "D20", "COPY"]);
+  var PLAN3 = /* @__PURE__ */ new Set(["BREAK", "D20", "COPY", "ORB"]);
   var DAY2 = 864e5;
   var name3 = (c) => String(c).replace(/^xyz:/, "");
   function winsReport({ trades = [], now = Date.now(), seenAt = 0 }) {
@@ -1247,7 +1247,7 @@ line.lv.bd{stroke:#d4af37;stroke-dasharray:5 3}line.lv.vw{stroke:#8d94a6;stroke-
   }
 
   // src/split.js
-  var SYSTEM = /* @__PURE__ */ new Set(["BREAK", "D20", "COPY"]);
+  var SYSTEM = /* @__PURE__ */ new Set(["BREAK", "D20", "COPY", "ORB"]);
   function splitCurves(trades = [], kind = (t) => t.kind || "UNTAGGED") {
     const list = trades.filter((t) => t.close).sort((a, b2) => a.close - b2.close);
     if (!list.length) return null;
@@ -3303,7 +3303,7 @@ line.lv.bd{stroke:#d4af37;stroke-dasharray:5 3}line.lv.vw{stroke:#8d94a6;stroke-
     if (cloid) w.c = cloid;
     return w;
   }
-  var CLOID_TAG = { BREAK: 1, D20: 2, COPY: 3, MANUAL: 4, DISC: 5 };
+  var CLOID_TAG = { BREAK: 1, D20: 2, COPY: 3, MANUAL: 4, DISC: 5, ORB: 6 };
   function newCloid(tag) {
     const u = new Uint8Array(16);
     globalThis.crypto.getRandomValues(u);
@@ -3314,7 +3314,7 @@ line.lv.bd{stroke:#d4af37;stroke-dasharray:5 3}line.lv.vw{stroke:#8d94a6;stroke-
     return "0x" + Array.from(u, (b2) => b2.toString(16).padStart(2, "0")).join("");
   }
   function cloidTag(c) {
-    if (!c || !/^0x5b0[1-5]/i.test(c)) return null;
+    if (!c || !/^0x5b0[1-6]/i.test(c)) return null;
     return Object.keys(CLOID_TAG).find((k) => CLOID_TAG[k] === parseInt(c.slice(4, 6), 16)) || null;
   }
   function statusAt(res, i) {
@@ -4476,6 +4476,7 @@ line.lv.bd{stroke:#d4af37;stroke-dasharray:5 3}line.lv.vw{stroke:#8d94a6;stroke-
     const ft = fillTags2[p.coin];
     if (ft === "COPY") return { kind: "COPY", m: k, mentor: mAll ? mAll.who : null, mentorSl: mAll ? mAll.hisSl || null : null };
     if (ft === "BREAK" || ft === "D20") return { kind: ft, m: k };
+    if (ft === "ORB") return { kind: "ORB", m: k };
     if (ft === "MANUAL") return { kind: "OFF-PLAN", m: k };
     if (m && !systemTickets.has(p.coin + ":" + side2)) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
     if (k && BREAK_MKTS.includes(k)) return { kind: "BREAK", m: k };
@@ -4498,7 +4499,7 @@ line.lv.bd{stroke:#d4af37;stroke-dasharray:5 3}line.lv.vw{stroke:#8d94a6;stroke-
     let heat = 0;
     for (const p of positions) {
       const side2 = p.szi > 0 ? "LONG" : "SHORT", size = Math.abs(p.szi), mid = mids[p.coin] ?? p.entry;
-      const K = kindOf(p, mentorRows, systemTickets, orders, localDisc2, fillTags2), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : K.kind === "COPY" ? CAP_COPY : K.kind === "DISCRETION" ? CAP_DISC : CAP_OFF;
+      const K = kindOf(p, mentorRows, systemTickets, orders, localDisc2, fillTags2), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : K.kind === "ORB" ? 2 : K.kind === "COPY" ? CAP_COPY : K.kind === "DISCRETION" ? CAP_DISC : CAP_OFF;
       const st = stopFor2(p.coin);
       const risk = st === null ? p.liq ? Math.abs(p.entry - p.liq) * size : Math.abs(p.pv) : Math.max(0, (side2 === "LONG" ? p.entry - st : st - p.entry) * size);
       heat += risk;
@@ -4537,6 +4538,8 @@ line.lv.bd{stroke:#d4af37;stroke-dasharray:5 3}line.lv.vw{stroke:#8d94a6;stroke-
         else {
           out.push({ ...base, level: "hold", title: "Hold. No stop move", detail: "D20 is out on a daily close beyond the 14-day extreme, or the stop. Nothing comes off early: the few trades that run far pay for the rest.", ev: ["d20hold", "d20", "trend"] });
         }
+      } else if (K.kind === "ORB") {
+        out.push({ ...base, level: "hold", title: "Hold. Closes itself at 2:55 pm Calgary", detail: "NASDAQ breakout: no target and no stop moves. The server closes it at the end of the New York day.", ev: [] });
       } else if (K.kind === "DISCRETION") {
         out.push({ ...base, level: "hold", title: "Your call: discretion trade", detail: "You overrode the off-plan rules for this one. Stop stays, risk 5% or less; the Stats tab scores how your calls do.", ev: ["discretion"] });
       } else if (K.kind === "COPY" && !K.mentor) {
@@ -4645,7 +4648,7 @@ line.lv.bd{stroke:#d4af37;stroke-dasharray:5 3}line.lv.vw{stroke:#8d94a6;stroke-
 
   // src/review.js
   var H2 = 36e5;
-  var GROUP = (k) => k === "BREAK" || k === "D20" ? "scan" : k === "COPY" ? "copy" : "hand";
+  var GROUP = (k) => k === "BREAK" || k === "D20" || k === "ORB" ? "scan" : k === "COPY" ? "copy" : "hand";
   var rec = (list) => ({ n: list.length, w: list.filter((t) => t.net > 0).length, net: list.reduce((s, t) => s + t.net, 0) });
   var money = (x) => (x < 0 ? "\u2212$" : "+$") + Math.abs(x).toLocaleString("en-US", { maximumFractionDigits: 0 });
   function weekReview({ trades = [], kind = () => "UNTAGGED", now = Date.now(), equity = 0 }) {
@@ -7921,7 +7924,7 @@ Check your account first. The big size risks about $${BK_TWO.big}, the small one
   function mcall(p, recs) {
     const mine = (recs || []).filter((r3) => r3.coin === p.coin), act = mine.find((r3) => r3.level !== "hold"), r = act || mine[0];
     if (!r) return "";
-    const kind = r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : "";
+    const kind = r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind === "ORB" ? "BREAKOUT" : r.kind)}</span>` : "";
     if (!act) return `<div class="mcall hold"><div class="row1"><span><b>Coach:</b> ${h(r.title)}</span>${kind}</div></div>`;
     return `<div class="mcall ${act.level}"><div class="row1"><span><b>Coach:</b> ${h(act.title)}</span>${kind}</div><div class="row2">${h(act.detail)}</div>${recButton(act) ? `<div class="decide solo">${recButton(act)}</div>` : ""}</div>`;
   }
@@ -9262,10 +9265,10 @@ Check your account first. The big size risks about $${BK_TWO.big}, the small one
       const g = store.get("tags", []).find((x) => x.kind === "DISCRETION" && x.coin === r.coin);
       return g ? ` Your reason: \u201C${h(g.reason)}\u201D` : "";
     })() : "";
-    return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind)}</span>` : ""}</div>
+    return `<div class="card rec ${r.level}" ${yes ? `data-swipe="${id}"` : ""}><div class="row1"><span class="coin">${r.coin ? h(disp(r.coin)) + " \xB7 " : ""}${h(r.title)}</span>${r.kind ? `<span class="tag">${h(r.kind === "COPY" ? "COPY " + (r.mentor || "") : r.kind === "ORB" ? "BREAKOUT" : r.kind)}</span>` : ""}</div>
     <div class="row2">${h(r.detail)}${reason}</div>${yes ? `<div class="decide ${no ? "" : "solo"}">${yes}${no}</div>${box}` : ""}<details><summary>Why \xB7 the evidence</summary>${why}</details>${yes ? `<div class="hint">${r.trail ? "Swipe right to do it, left to skip" : no ? "Swipe right to do it, left to make it your call" : "Swipe right to do it"}</div>` : ""}</div>`;
   }
-  var APP_V = "0.70.0";
+  var APP_V = "0.71.0";
   var OV = {};
   function hashStr(x) {
     let v = 0;
@@ -10491,7 +10494,7 @@ Check your account first. The big size risks about $${BK_TWO.big}, the small one
       const opts = { dryRun: !!S2.cfg.dry };
       const hash4 = location.hash;
       if (shown && shown.kind === "manual" && S2.bumpOk !== hash4) {
-        const wk = (myTrades() || []).filter((t) => t.close > Date.now() - 7 * 864e5 && !["BREAK", "D20", "COPY"].includes(tKind(t)));
+        const wk = (myTrades() || []).filter((t) => t.close > Date.now() - 7 * 864e5 && !["BREAK", "D20", "COPY", "ORB"].includes(tKind(t)));
         const net = wk.reduce((a, t) => a + t.net, 0);
         S2.bump = { hash: hash4, until: Date.now() + BUMP_S * 1e3, record: wk.length ? `${wk.filter((t) => t.net > 0).length} of ${wk.length} won, ${net < 0 ? "\u2212" : "+"}${fmt$(Math.abs(net), 0)}` : "none yet" };
         log("trade", "Speed bump on a hand " + (S2.ticket && S2.ticket.copy ? "copy" : "trade"));
@@ -10643,7 +10646,7 @@ Check your account first. The big size risks about $${BK_TWO.big}, the small one
       }
       if (act === "close") {
         const pos = S2.snap.positions.find((x) => x.coin === coin), k = pos ? kindOf(pos, S2.mentors ? S2.mentors.rows : [], /* @__PURE__ */ new Set(), S2.snap.orders, localDisc(), fillTags()).kind : null;
-        const sysWin = pos && ["BREAK", "D20", "COPY"].includes(k) && !b2.dataset.decide && pos.upnl > 0;
+        const sysWin = pos && ["BREAK", "D20", "COPY", "ORB"].includes(k) && !b2.dataset.decide && pos.upnl > 0;
         const ex = sysWin ? earlyExit({ trades: myTrades() || [], upnl: pos.upnl }) : null, cost = sysWin ? earlyCost() : null, rule = sysWin ? ruleFor(myRules(), "close") : null;
         const steady = pos && !rule && !b2.dataset.decide ? holdFor(pos, coachRecs()) : null;
         if (!confirmBox(`${steady ? steady.text + " The plan still says hold. " : ""}${rule ? "Your rule: " + rule + " " : ""}${cost ? cost + " " : ""}${ex ? ex + " " : ""}Close ALL of ${disp(coin)} at market and cancel its orders?`)) return;
