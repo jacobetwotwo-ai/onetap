@@ -2883,7 +2883,6 @@ function d20Cut({ side, entry, openedAt, daily }) {
   const sig = Math.floor(openedAt / D4) * D4 - D4, before = c.filter((x) => x.t < sig).slice(-20), after = c.filter((x) => x.t > sig);
   if (before.length < 20 || !after.length) return { cut: null, held: after.length };
   const level = dir > 0 ? Math.max(...before.map((x) => x.c)) : Math.min(...before.map((x) => x.c)), last = after.at(-1).c, held = after.length;
-  if (held <= 3 && (last - level) * dir < 0) return { cut: "failed", held, level };
   if (held >= 5 && (last - entry) * dir < 0) return { cut: "dead", held, level };
   return { cut: null, held, level };
 }
@@ -2926,7 +2925,6 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
       const exit = it && (side === "LONG" && it.exitLong || side === "SHORT" && it.exitShort);
       const cut = d20Days[p.coin] ? d20Cut({ side, entry: p.entry, ...d20Days[p.coin] }) : { cut: null };
       if (exit) out.push({ ...base, level: "act", title: "D20 exit: close it", detail: "The daily close crossed the 14-day extreme. The system is out.", ev: ["d20", "disposition"], btn: { q: "close", label: "Close all" } });
-      else if (cut.cut === "failed") out.push({ ...base, level: "act", title: "D20 exit: failed breakout", detail: `The daily close went back inside the breakout level (${fmtP(cut.level)}) within ${cut.held} day${cut.held > 1 ? "s" : ""}. Out with a small loss, capital freed.`, ev: ["d20cut", "d20"], btn: { q: "close", label: "Close all" } });
       else if (cut.cut === "dead") out.push({ ...base, level: "act", title: "D20 exit: still losing after 5 days", detail: `${cut.held} daily closes and still below the entry. Dead trade: out, capital freed.`, ev: ["d20cut", "d20"], btn: { q: "close", label: "Close all" } });
       else {
         out.push({ ...base, level: "hold", title: "Hold. No stop move", detail: "D20 is out on a daily close beyond the 14-day extreme, or the stop. Nothing comes off early: the few trades that run far pay for the rest.", ev: ["d20hold", "d20", "trend"] });
