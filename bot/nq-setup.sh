@@ -136,6 +136,7 @@ case "${1:-}" in
   mom) /usr/bin/node nqalert.mjs mom ;;
   trend) case "${2:-}" in off) touch nq-trend-off; echo "Trend texts off." ;; on) rm -f nq-trend-off nq-trend-practice; echo "Trend texts: live." ;; practice) rm -f nq-trend-off; touch nq-trend-practice; echo "Trend texts: practice." ;; *) [ -f nq-trend-off ] && echo "Trend texts: off" || { [ -f nq-trend-practice ] && echo "Trend texts: practice" || echo "Trend texts: live"; } ;; esac ;;
   break) case "${2:-}" in off) touch nq-break-off; echo "Breakout texts off (still tracked)." ;; on) rm -f nq-break-off; echo "Breakout texts: live." ;; test) /usr/bin/node nqalert.mjs break-test ;; *) [ -f nq-break-off ] && echo "Breakout texts: off" || echo "Breakout texts: live"; /usr/bin/node nqalert.mjs break ;; esac ;;
+  hl) case "${2:-}" in on) touch orb-on; echo "Hyperliquid breakout: ON. It enters by itself at 1% risk and closes at 3:55 pm New York." ;; off) rm -f orb-on; echo "Hyperliquid breakout: OFF. An open one still closes itself." ;; *) [ -f orb-on ] && echo "Hyperliquid breakout: ON" || echo "Hyperliquid breakout: OFF" ;; esac ;;
   fade) case "${2:-}" in live) touch nq-fade-live; echo "Fade texts: live from the next morning." ;; paper) rm -f nq-fade-live; echo "Fade: paper only." ;; *) [ -f nq-fade-live ] && echo "Fade texts: live" || echo "Fade: paper only" ;; esac ;;
   mentors) case "${2:-}" in off) touch nq-mentors-off; echo "Mentor alerts off." ;; on) rm -f nq-mentors-off; echo "Mentor alerts on." ;; test) /usr/bin/node nqalert.mjs mentors-test ;; run) /usr/bin/node nqalert.mjs mentors ;; *) [ -f nq-mentors-off ] && echo "Mentor alerts: off" || echo "Mentor alerts: on"; /usr/bin/node nqalert.mjs mentors-show ;; esac ;;
   two) /usr/bin/node nqalert.mjs two ;;
@@ -145,7 +146,7 @@ case "${1:-}" in
   off) touch nq-off; systemctl disable --now nq-alert.timer; echo "NASDAQ alerts off." ;;
   on) rm -f nq-off; systemctl enable --now nq-alert.timer; echo "NASDAQ alerts on." ;;
   update) curl -fsSL "https://jacobetwotwo-ai.github.io/onetap/bot/nq-setup.sh?v=$(date +%s)" | bash; exit ;;  # exit: this file was just rewritten under the running shell
-  *) echo "nq test | log | board | break | fade | mom | two | mentors | doctor | watch | trend on | trend practice | trend off | entry simple | entry half | entry market | off | on | update" ;;
+  *) echo "nq test | log | board | break | hl on | hl off | fade | mom | two | mentors | doctor | watch | trend on | trend practice | trend off | entry simple | entry half | entry market | off | on | update" ;;
 esac
 EOF
 chmod +x /usr/local/bin/nq

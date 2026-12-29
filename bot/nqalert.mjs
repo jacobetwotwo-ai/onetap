@@ -3050,7 +3050,7 @@ async function passBreak({ now, b, feed, send, note = () => {
   if (t - f.t > BRK.late) {
     const z = m1.find((x) => x[0] >= f.t + 2) || m1[m1.length - 1], k2 = brkTicket(f.d, z[1], b.avg);
     if (!k2) return await no("no ticket", "I couldn't work out a safe size and stop.");
-    b.tr = { d: k2.d, e: k2.e, stop: k2.stop, t: z[0], from: z[0], seen: z[0] - 1, told: 0 };
+    b.tr = { d: k2.d, e: k2.e, stop: k2.stop, t: z[0], from: z[0], seen: z[0] - 1, told: 0, sig: f.t };
     note(`breakout seen ${t - f.t} minutes late, tracked only: ${side4(k2.d)} ${k2.e}, stop ${k2.stop}`);
     return "tracked only";
   }
@@ -3063,7 +3063,7 @@ async function passBreak({ now, b, feed, send, note = () => {
   }
   const k = brkTicket(f.d, px, b.avg);
   if (!k) return await no("no ticket", "I couldn't work out a safe size and stop.");
-  const p = { d: k.d, e: k.e, stop: k.stop, t, from: t, seen: t - 1, told: 0, late: 0 };
+  const p = { d: k.d, e: k.e, stop: k.stop, t, from: t, seen: t - 1, told: 0, late: 0, sig: f.t };
   if (live2) {
     try {
       await send(brkEnter(k, clock(t + BRK.late, diff)), false, brkButtons(k, now));

@@ -2100,7 +2100,7 @@ function orderWire({ assetId, isBuy, px: px2, sz: sz2, reduceOnly, type, cloid }
   if (cloid) w.c = cloid;
   return w;
 }
-var CLOID_TAG = { BREAK: 1, D20: 2, COPY: 3, MANUAL: 4, DISC: 5 };
+var CLOID_TAG = { BREAK: 1, D20: 2, COPY: 3, MANUAL: 4, DISC: 5, ORB: 6 };
 function newCloid(tag) {
   const u = new Uint8Array(16);
   globalThis.crypto.getRandomValues(u);
@@ -2111,7 +2111,7 @@ function newCloid(tag) {
   return "0x" + Array.from(u, (b2) => b2.toString(16).padStart(2, "0")).join("");
 }
 function cloidTag(c) {
-  if (!c || !/^0x5b0[1-5]/i.test(c)) return null;
+  if (!c || !/^0x5b0[1-6]/i.test(c)) return null;
   return Object.keys(CLOID_TAG).find((k) => CLOID_TAG[k] === parseInt(c.slice(4, 6), 16)) || null;
 }
 function statusAt(res, i) {
@@ -2854,6 +2854,7 @@ async function liveScan(hl, now = Date.now()) {
 
 // src/coach.js
 var CAP_SYSTEM = 6.5;
+var CAP_ORB = 2;
 var CAP_COPY = 5;
 var CAP_DISC = 5;
 var CAP_OFF = 1;
@@ -2868,6 +2869,7 @@ function kindOf(p, mentorRows, systemTickets = /* @__PURE__ */ new Set(), orders
   const ft = fillTags[p.coin];
   if (ft === "COPY") return { kind: "COPY", m: k, mentor: mAll ? mAll.who : null, mentorSl: mAll ? mAll.hisSl || null : null };
   if (ft === "BREAK" || ft === "D20") return { kind: ft, m: k };
+  if (ft === "ORB") return { kind: "ORB", m: k };
   if (ft === "MANUAL") return { kind: "OFF-PLAN", m: k };
   if (m && !systemTickets.has(p.coin + ":" + side)) return { kind: "COPY", m: k, mentor: m.who, mentorSl: m.hisSl || null };
   if (k && BREAK_MKTS.includes(k)) return { kind: "BREAK", m: k };
@@ -2890,7 +2892,7 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
   let heat = 0;
   for (const p of positions) {
     const side = p.szi > 0 ? "LONG" : "SHORT", size = Math.abs(p.szi), mid = mids[p.coin] ?? p.entry;
-    const K = kindOf(p, mentorRows, systemTickets, orders, localDisc, fillTags), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : K.kind === "COPY" ? CAP_COPY : K.kind === "DISCRETION" ? CAP_DISC : CAP_OFF;
+    const K = kindOf(p, mentorRows, systemTickets, orders, localDisc, fillTags), cap = K.kind === "BREAK" || K.kind === "D20" ? CAP_SYSTEM : K.kind === "ORB" ? CAP_ORB : K.kind === "COPY" ? CAP_COPY : K.kind === "DISCRETION" ? CAP_DISC : CAP_OFF;
     const st = stopFor(p.coin);
     const risk = st === null ? p.liq ? Math.abs(p.entry - p.liq) * size : Math.abs(p.pv) : Math.max(0, (side === "LONG" ? p.entry - st : st - p.entry) * size);
     heat += risk;
@@ -2929,6 +2931,8 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
       else {
         out.push({ ...base, level: "hold", title: "Hold. No stop move", detail: "D20 is out on a daily close beyond the 14-day extreme, or the stop. Nothing comes off early: the few trades that run far pay for the rest.", ev: ["d20hold", "d20", "trend"] });
       }
+    } else if (K.kind === "ORB") {
+      out.push({ ...base, level: "hold", title: "Hold. Closes itself at 3:55 pm New York", detail: "NASDAQ breakout: no target and no stop moves. The server closes it at the end of the day.", ev: [] });
     } else if (K.kind === "DISCRETION") {
       out.push({ ...base, level: "hold", title: "Your call: discretion trade", detail: "You overrode the off-plan rules for this one. Stop stays, risk 5% or less; the Stats tab scores how your calls do.", ev: ["discretion"] });
     } else if (K.kind === "COPY" && !K.mentor) {
@@ -3588,6 +3592,141 @@ function entryTags(fills) {
   return out;
 }
 
+// NASDAQ breakout on Hyperliquid (breakout-on-hyperliquid-test-2026-12-28). The alert service finds the signal on Vest's prices and writes nq-break.json;
+// this trades it on xyz:XYZ100: market in with the stop attached, no target, all out at 3:55 pm New York. One try a day. Switch: the file ./orb-on.
+var ORB = { coin: "xyz:XYZ100", file: "/opt/manager/nq-break.json", risk: 1, fresh: 5, flat: 955 };
+function nyMinutes(ms) {
+  const f = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const o = Object.fromEntries(f.formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
+  return Math.floor(Date.UTC(+o.year, +o.month - 1, +o.day, +o.hour % 24, +o.minute) / 6e4);
+}
+/** The signal to trade now, or null. Only one the alert service saw on time, for today, not older than ORB.fresh minutes. */
+function orbSignal(b, t) {
+  const day2 = Math.floor(t / 1440), p = b && b.day === day2 ? b.tr : null;
+  if (!p || !(p.sig > 0) || !(p.d === 1 || p.d === -1)) return null;
+  const dist = (p.e - p.stop) * p.d;
+  if (!(dist > 0) || dist > p.e * 0.03 || dist < p.e * 1e-3) return null;
+  return t - p.sig >= 1 && t - p.sig <= ORB.fresh && t - day2 * 1440 < ORB.flat - 60 ? { d: p.d, dist, sig: p.sig } : null;
+}
+async function orbPass({ hl, state, now, live: live2, auto, on, read, save, say, note }) {
+  const t = nyMinutes(now), day2 = Math.floor(t / 1440), S2 = state.orb ||= {}, nm = "NASDAQ", o = S2.open;
+  const cal = (ms) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Edmonton", hour: "numeric", minute: "2-digit" }).format(new Date(ms)).toLowerCase();
+  const done = async (text) => {
+    delete S2.open;
+    save();
+    note(text.split("\n")[0]);
+    await say(text);
+  };
+  if (o) {
+    const due = t >= o.day * 1440 + ORB.flat;
+    if (!due && now - (o.look || 0) < 5 * 6e4 - 2e4) return "holding";
+    if (!live2) return "not live";
+    o.look = now;
+    if (!hl.assets || !hl.assets[ORB.coin]) await hl.loadMeta();
+    const snap = await hl.snapshot();
+    if (snap.posRead === false || !snap.ordersRead) return note("account not read, trying again next minute");
+    const fills = (await hl.fills(o.at - 6e4).catch(() => null) || []).filter((f) => f.coin === ORB.coin), p = snap.positions.find((x) => x.coin === ORB.coin);
+    const reopened = fills.some((f) => f.time > o.at + 12e4 && Number(f.startPosition) === 0 && /^Open/.test(f.dir || ""));
+    const pnl = () => {
+      const a = fills.filter((f) => f.time >= o.at - 6e4), v = a.reduce((s, f) => s + Number(f.closedPnl || 0) - Number(f.fee || 0), 0);
+      return a.some((f) => /^Close/.test(f.dir || "")) ? ` Result ${v >= 0 ? "+" : "-"}$${Math.abs(v).toFixed(2)} after fees.` : "";
+    };
+    if (!p) {
+      if (!fills.length && !o.gone) {
+        o.gone = 1;
+        save();
+        return "gone, checking once more";
+      }
+      await done(`${nm} BREAKOUT on Hyperliquid is closed (the stop, or by hand).${pnl()}`);
+      return "closed";
+    }
+    if (reopened || (p.szi > 0 ? 1 : -1) !== o.d) {
+      await done(`${nm} BREAKOUT on Hyperliquid: the open ${nm} trade isn't the server's any more, so it's yours to close.`);
+      return "handed over";
+    }
+    save();
+    if (!due) return "holding";
+    let steps, err = null;
+    try {
+      steps = await closeAll(hl, { coin: ORB.coin, snap }, {});
+      const bad = steps.find((x) => x.error || x.warn);
+      if (bad && !/^closed /.test(steps[0].label)) err = bad.label;
+      if (/^closed only/.test(steps[0].label)) err = steps[0].label;
+    } catch (e) {
+      err = String(e.message || e).slice(0, 160);
+    }
+    if (err) {
+      note("close failed, trying again next minute: " + err);
+      if (!o.warned) {
+        o.warned = 1;
+        save();
+        await say(`${nm} BREAKOUT on Hyperliquid did not close yet. The server tries again every minute and your stop is still on. If it's still open in 5 minutes, close it by hand.`);
+      }
+      return "close failed";
+    }
+    fills.push(...(await hl.fills(now - 6e4).catch(() => null) || []).filter((f) => f.coin === ORB.coin && !fills.some((g) => g.tid !== void 0 && g.tid === f.tid)));
+    await done(`${nm} BREAKOUT on Hyperliquid closed for the day: ${steps[0].label}.${pnl()}`);
+    return "closed";
+  }
+  if (!on || !live2 || !auto || S2.day === day2) return "off or done";
+  const m = t - day2 * 1440;
+  if (m < 600 || m > 730) return "outside hours";
+  let sig = null;
+  try {
+    sig = orbSignal(read(), t);
+  } catch {
+    return "no signal file";
+  }
+  if (!sig) return "no signal";
+  if (!hl.assets || !hl.assets[ORB.coin]) await hl.loadMeta();
+  const snap = await hl.snapshot();
+  if (snap.posRead === false || !snap.ordersRead) return note("signal seen but the account was not read, trying again next minute");
+  const side = sig.d > 0 ? "LONG" : "SHORT";
+  const skip = async (why) => {
+    S2.day = day2;
+    save();
+    note("skipped: " + why);
+    await say(`NOT TAKEN on Hyperliquid: ${nm} breakout ${side.toLowerCase()}, ${why}. The Vest text is separate.`);
+    return "skipped";
+  };
+  if (snap.positions.some((p) => p.coin === ORB.coin)) return skip("a NASDAQ trade is already open there");
+  if (snap.orders.some((x) => x.coin === ORB.coin && !x.ro && !x.trig)) return skip("a NASDAQ order is already waiting there");
+  const heat = (snap.positions.reduce((s, p) => {
+    const sl = slOrders(snap, p.coin), st = sl.length ? sl[0].tpx : null;
+    return s + (st === null ? Math.abs(p.pv) : Math.max(0, (p.szi > 0 ? p.entry - st : st - p.entry) * Math.abs(p.szi)));
+  }, 0) + pendingRisk(snap.orders)) / snap.equity * 100;
+  if (heat + ORB.risk > HEAT + 1e-9) return skip(`total risk would be ${(heat + ORB.risk).toFixed(1)}% and the cap is ${HEAT}%`);
+  const mid = snap.mids[ORB.coin];
+  if (!(mid > 0)) return note("no NASDAQ price, trying again next minute");
+  const p = plan(hl, { kind: "manual", coin: ORB.coin, side, stop: Number(roundPrice(mid - sig.d * sig.dist, hl.asset(ORB.coin).szDecimals)), price: null, riskPct: ORB.risk, snap });
+  if (p.tooSmall) return skip("too small at this account size");
+  p.snap = snap;
+  p.tag = "ORB";
+  S2.day = day2;
+  S2.calDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton" }).format(new Date(now));
+  save();
+  let steps = [], err = null;
+  try {
+    steps = await placeManual(hl, p, {});
+  } catch (e) {
+    err = String(e.message || e).slice(0, 160);
+  }
+  const filled = steps.some((x) => /^market entry filled/.test(x.label));
+  let have = filled;
+  if (!filled) {
+    const again = await hl.snapshot().catch(() => null), q = again && again.positions.find((x) => x.coin === ORB.coin);
+    have = !!q && (q.szi > 0 ? 1 : -1) === sig.d;
+    if (have && !slOrders(again, ORB.coin).length) await ensureStop(hl, ORB.coin, side, p.stop, Math.abs(q.szi), steps, {}, "stop missing after the entry");
+    if (!again) err = (err || "no answer") + ". The account could not be read, CHECK HYPERLIQUID NOW";
+  }
+  if (have) S2.open = { d: sig.d, at: now, day: day2, look: now };
+  save();
+  const lab = steps.map((x) => x.label).join(" / "), out = new Date(now + (day2 * 1440 + ORB.flat - t) * 6e4);
+  note(`${side} ${p.units}: ${lab || err}`);
+  await say(have ? `ENTERED on Hyperliquid by itself: ${nm} breakout ${side.toLowerCase()} ${p.units} at ${ORB.risk}% risk, stop ${p.stop}.\n${steps.filter((x) => x.error || x.warn).map((x) => x.label).join("\n")}\nIt closes itself at ${cal(out)}. Nothing to do there. The Vest trade is still yours to place.`.replace(/\n\n/, "\n") : `NOT ENTERED on Hyperliquid: ${nm} breakout ${side.toLowerCase()}. ${err || lab}`);
+  return have ? "entered" : "not entered";
+}
+
 // bot/manager.js
 var DAY = 864e5;
 function decide2(recs, { state, now, positions, hands = /* @__PURE__ */ new Set() }) {
@@ -3666,7 +3805,8 @@ function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct
   const calDay = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton" }).format(new Date(ms));
   const side = (p) => p.szi > 0 ? "LONG" : "SHORT";
   const today = calDay(now);
-  const lossToday = (fills || []).some((f) => Number(f.closedPnl || 0) !== 0 && Number(f.closedPnl) - Number(f.fee || 0) < 0 && calDay(f.time) === today);
+  const orbDay = (state.orb || {}).calDay === today;
+  const lossToday = (fills || []).some((f) => !(orbDay && f.coin === ORB.coin) && Number(f.closedPnl || 0) !== 0 && Number(f.closedPnl) - Number(f.fee || 0) < 0 && calDay(f.time) === today);
   const out = [], skipped = [];
   let heat = openRiskPct, held = positions.slice();
   for (const x of rankTickets(items)) {
@@ -3891,7 +4031,7 @@ function trackDisc(state, positions, orders) {
   for (const p of positions) if (!state.disc[p.coin] && (orders || []).some((o) => o.coin === p.coin && o.trig && o.ro && cloidTag(o.cloid) === "DISC")) state.disc[p.coin] = { side: side(p), since: Date.now() };
   return new Set(Object.keys(state.disc));
 }
-var PLAN_TAGS = /* @__PURE__ */ new Set(["BREAK", "D20", "COPY"]);
+var PLAN_TAGS = /* @__PURE__ */ new Set(["BREAK", "D20", "COPY", "ORB"]);
 function trackHands(state, positions, orders, tags, stopFor, tagsKnown = true, matched = {}) {
   state.pos ||= {};
   const side = (p) => p.szi > 0 ? "LONG" : "SHORT", oids = new Set((orders || []).map((o) => o.oid)), out = /* @__PURE__ */ new Set();
@@ -3965,6 +4105,13 @@ async function main() {
     if (last && now - last > 10 * 6e4) await tg(`Trade manager was not running for about ${Math.round((now - last) / 6e4)} minutes and is back now. Your stops sat on Hyperliquid the whole time.`);
   } catch {
   }
+  await orbPass({ hl, state, now, live: LIVE, auto: process.env.AUTO_ENTRY === "1", on: existsSync2("./orb-on"), read: () => JSON.parse(readFileSync2(process.env.ORB_SIGNAL || ORB.file, "utf8")), save: () => writeFileSync2(STATE, JSON.stringify(state, null, 1)), say: tg, note: (t) => {
+    log(STATE, { now, note: "breakout: " + t });
+    console.log(`${new Date(now).toISOString()} breakout: ${t}`);
+  } }).catch((e) => {
+    log(STATE, { now, note: "breakout: " + String(e.message || e).slice(0, 160) });
+    console.log("breakout error: " + String(e.message || e).slice(0, 160));
+  });
   if (state.lastFull && now - state.lastFull < 5 * 6e4 - 2e4) {
     const fp = await mentorPrint(hl).catch(() => null);
     const sp = Object.keys(state.copies).length ? await copyStopPrint(hl, state.copies).catch(() => null) : null;
@@ -3998,6 +4145,7 @@ async function main() {
       if (m) matched[p.coin] = m;
     }
   }
+  if (state.orb && state.orb.open && !tags0[ORB.coin] && snap.positions.some((p) => p.coin === ORB.coin && (p.szi > 0 ? 1 : -1) === state.orb.open.d)) tags0[ORB.coin] = "ORB";
   const tags = { ...tags0, ...matched };
   trackCopies(state, snap.positions, rows, mentorsRead, tags);
   const stopFor = (coin) => {
@@ -4406,6 +4554,9 @@ export {
   staleCopyLimits,
   ticketAlerts,
   rankTickets,
+  orbPass,
+  orbSignal,
+  ORB,
   ticketOutcome,
   ticketMatch,
   trackCopies,
