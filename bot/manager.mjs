@@ -3595,7 +3595,7 @@ function entryTags(fills) {
 // NASDAQ on Hyperliquid, half and half (retest-vs-breakout-volume-news-test-2026-12-29): the 5-minute range retest and the breakout, 1.5% risk each since Dec 29 2026 (aggressive-sizing-final-2026-12-29).
 // The alert service finds both signals on Vest's prices and writes one file for each; this trades them on xyz:XYZ100: market in with its own stop attached,
 // no target, everything out at 3:55 pm New York. One try a day for each half. The second half may add to the first, never against it. Switch: the file ./orb-on.
-var ORB = { coin: "xyz:XYZ100", risk: 1.5, fresh: 5, flat: 955, legs: {
+var ORB = { coin: "xyz:XYZ100", risk: 1.5, cut: 0.5, fresh: 5, flat: 955, legs: {
   retest: { file: "/opt/manager/nq-retest.json", name: "range retest", from: 575, to: 700 },
   brk: { file: "/opt/manager/nq-break.json", name: "breakout", from: 600, to: 730 }
 } };
@@ -3723,10 +3723,12 @@ async function orbPass({ hl, state, now, live: live2, auto, on, read, save, say,
     const sl = slOrders(snap, p2.coin), st = sl.length ? sl[0].tpx : null;
     return s + (st === null ? Math.abs(p2.pv) : Math.max(0, (p2.szi > 0 ? p2.entry - st : st - p2.entry) * Math.abs(p2.szi)));
   }, 0) + pendingRisk(snap.orders)) / snap.equity * 100;
-  if (heat + ORB.risk > HEAT + 1e-9) return skip(`total risk would be ${(heat + ORB.risk).toFixed(1)}% and the cap is ${HEAT}%`);
+  // Drawdown brake (Dec 29 2026): the same KILL_DD line that cuts system entries also cuts these halves back to 0.5%.
+  const risk = state.peak > 0 && 1 - snap.equity / state.peak >= Number(process.env.KILL_DD || 35) / 100 ? ORB.cut : ORB.risk;
+  if (heat + risk > HEAT + 1e-9) return skip(`total risk would be ${(heat + risk).toFixed(1)}% and the cap is ${HEAT}%`);
   const mid = snap.mids[ORB.coin];
   if (!(mid > 0)) return note("no NASDAQ price, trying again next minute");
-  const p = plan(hl, { kind: "manual", coin: ORB.coin, side, stop: Number(roundPrice(mid - sig.d * sig.dist, hl.asset(ORB.coin).szDecimals)), price: null, riskPct: ORB.risk, snap });
+  const p = plan(hl, { kind: "manual", coin: ORB.coin, side, stop: Number(roundPrice(mid - sig.d * sig.dist, hl.asset(ORB.coin).szDecimals)), price: null, riskPct: risk, snap });
   if (p.tooSmall) return skip("too small at this account size");
   p.snap = snap;
   p.tag = "ORB";
@@ -3757,7 +3759,7 @@ async function orbPass({ hl, state, now, live: live2, auto, on, read, save, say,
   save();
   const lab = steps.map((x) => x.label).join(" / "), out = new Date(now + (day2 * 1440 + ORB.flat - t) * 6e4);
   note(`${sig.name} ${side} ${units}: ${lab || err}`);
-  await say(have ? `ENTERED on Hyperliquid by itself: ${what} ${units} at ${ORB.risk}% risk, stop ${p.stop}.${o ? " This adds to the half already open, each keeps its own stop." : ""}\n${steps.filter((x) => x.error || x.warn).map((x) => x.label).join("\n")}\nIt closes itself at ${cal(out)}. Nothing to do there. The Vest trade is still yours to place.`.replace(/\n\n/, "\n") : `NOT ENTERED on Hyperliquid: ${what}. ${err || lab}`);
+  await say(have ? `ENTERED on Hyperliquid by itself: ${what} ${units} at ${risk}% risk${risk < ORB.risk ? " (kill switch: the account is far below its peak)" : ""}, stop ${p.stop}.${o ? " This adds to the half already open, each keeps its own stop." : ""}\n${steps.filter((x) => x.error || x.warn).map((x) => x.label).join("\n")}\nIt closes itself at ${cal(out)}. Nothing to do there. The Vest trade is still yours to place.`.replace(/\n\n/, "\n") : `NOT ENTERED on Hyperliquid: ${what}. ${err || lab}`);
   return have ? "entered" : "not entered";
 }
 
