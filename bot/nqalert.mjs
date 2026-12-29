@@ -627,17 +627,19 @@ TREND: the hard stop on your ${side(d).toLowerCase()} was hit at ${n03(stop)}, $
 It would close by itself. Nothing to do.`;
 
 // src/nqbreak.js
-var BRK = { or0: 570, or1: 600, last: 720, flat: 955, wide: 1.3, stop: 0.3, late: 4, cost: 6e-5, keep: 400, minOn: 40, plan: 465, market: "NAS100-PERP", two: { big: 50, small: 25, from: 10300 }, test: 0.2 };
+var BRK = { or0: 570, or1: 600, last: 720, flat: 955, wide: 1.3, stop: 0.3, late: 4, cost: 6e-5, keep: 400, minOn: 40, plan: 465, market: "NAS100-PERP", two: { big: 200, small: 150, lab: ["Eval", "Funded"] }, test: 0.2 };
 // The other half since Dec 29 2026: the 5-minute range retest (one-minute-high-reward-test-2026-12-29)
-var RET = { or1: 575, last: 690, stop: 0.25, late: 4, two: { big: 50, small: 25, from: 10300 }, test: 0.3 };
+// Sizes since Dec 29 2026 (aggressive-sizing-final-2026-12-29): each half risks 2% of a $10K account while passing, 1.5% once funded.
+var RET = { or1: 575, last: 690, stop: 0.25, late: 4, two: { big: 200, small: 150, lab: ["Eval", "Funded"] }, test: 0.3 };
 var TREND2 = { big: 50, small: 25, from: 10300 };
 var sized = (w) => {
-  const from = w.from.toLocaleString("en-US");
+  const from = w.from ? w.from.toLocaleString("en-US") : "", L = w.lab, l = L ? L.map((x) => x.toLowerCase()) : null;
   return {
-    lines: (a, b) => `   $${from} or more: size ${a}
+    lines: (a, b) => L ? `   ${L[0]}: size ${a}
+   ${L[1]}: size ${b}` : `   $${from} or more: size ${a}
    Under $${from}: size ${b}`,
-    risk: `Check your account first. The big size risks about $${w.big}, the small one about $${w.small}.`,
-    cash: (r) => `about ${cash(r * w.big)} on the big size, ${cash(r * w.small)} on the small one`,
+    risk: L ? `Sizes are for a $10K account. The ${l[0]} size risks about $${w.big} on this half, the ${l[1]} one about $${w.small}.` : `Check your account first. The big size risks about $${w.big}, the small one about $${w.small}.`,
+    cash: (r) => L ? `about ${cash(r * w.big)} on the ${l[0]} size, ${cash(r * w.small)} on the ${l[1]} one` : `about ${cash(r * w.big)} on the big size, ${cash(r * w.small)} on the small one`,
     buttons: (a, b) => [[`$${w.big}: size ${a}`, { copy: String(a) }], [`$${w.small}: size ${b}`, { copy: String(b) }]]
   };
 };

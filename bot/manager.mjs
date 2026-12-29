@@ -2856,7 +2856,7 @@ async function liveScan(hl, now = Date.now()) {
 
 // src/coach.js
 var CAP_SYSTEM = 6.5;
-var CAP_ORB = 2;
+var CAP_ORB = 3.5;
 var CAP_COPY = 5;
 var CAP_DISC = 5;
 var CAP_OFF = 1;
@@ -3592,10 +3592,10 @@ function entryTags(fills) {
   return out;
 }
 
-// NASDAQ on Hyperliquid, half and half (retest-vs-breakout-volume-news-test-2026-12-29): the 5-minute range retest and the breakout, 0.5% risk each.
+// NASDAQ on Hyperliquid, half and half (retest-vs-breakout-volume-news-test-2026-12-29): the 5-minute range retest and the breakout, 1.5% risk each since Dec 29 2026 (aggressive-sizing-final-2026-12-29).
 // The alert service finds both signals on Vest's prices and writes one file for each; this trades them on xyz:XYZ100: market in with its own stop attached,
 // no target, everything out at 3:55 pm New York. One try a day for each half. The second half may add to the first, never against it. Switch: the file ./orb-on.
-var ORB = { coin: "xyz:XYZ100", risk: 0.5, fresh: 5, flat: 955, legs: {
+var ORB = { coin: "xyz:XYZ100", risk: 1.5, fresh: 5, flat: 955, legs: {
   retest: { file: "/opt/manager/nq-retest.json", name: "range retest", from: 575, to: 700 },
   brk: { file: "/opt/manager/nq-break.json", name: "breakout", from: 600, to: 730 }
 } };
