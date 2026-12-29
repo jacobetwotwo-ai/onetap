@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Vest one-tap helper (NASDAQ alerts)
 // @namespace    https://jacobetwotwo-ai.github.io/onetap/
-// @version      1.4.2
+// @version      1.4.3
 // @description  Fills Vest's order ticket from your own alert link and shows which button to press. It never presses Buy or Sell.
 // @match        https://next.vestmarkets.com/*
 // @run-at       document-start
@@ -16,7 +16,7 @@
   var num = (v) => typeof v === "string" && /^\d+(\.\d+)?$/.test(v) ? +v : NaN;
   function parseOpen(q2) {
     const p = Object.fromEntries(q2.split("&").map((x) => x.split("="))), d = p.d === "L" ? 1 : p.d === "S" ? -1 : 0;
-    const T = { d, m: p.m, kind: p.k, u: num(p.u), sl: num(p.sl), e: num(p.e), tp: 0, h: 0, p1: 0, r: num(p.r), f: num(p.f), t: num(p.t), turn: p.c === "1", test: p.x === "1" };
+    const T = { d, m: p.m, kind: p.k, u: num(p.u), sl: num(p.sl), e: num(p.e), tp: 0, h: 0, p1: 0, r: num(p.r), f: num(p.f), t: num(p.t), turn: p.c === "1", ret: p.n === "R", test: p.x === "1" };
     if (!d || !/^[A-Z0-9]{1,8}-PERP$/.test(T.m || "") || !["T", "M"].includes(T.kind) || ![T.u, T.sl, T.e, T.r, T.f, T.t].every((v) => v > 0) || T.f > 240 || T.r > 200) return null;
     const R = (T.e - T.sl) * d;
     return R > 0 && Math.abs(T.u * R - T.r) <= 0.1 * T.r ? T : null;
@@ -43,7 +43,7 @@
     return a >= -1 && a <= (T.f || VEST.fresh);
   };
   var doneKey = (T) => "vh-done-" + T.t + (T.kind && T.kind !== "F" ? "-" + T.m : "");
-  var linkName = (T) => T.kind === "T" ? T.m === VEST.market ? "BREAKOUT on NASDAQ" : "TREND on QQQ" : T.kind === "M" ? "MENTOR " + T.m.replace("-PERP", "") : "NASDAQ";
+  var linkName = (T) => T.kind === "T" ? T.m === VEST.market ? T.ret ? "RETEST on NASDAQ" : "BREAKOUT on NASDAQ" : "TREND on QQQ" : T.kind === "M" ? "MENTOR " + T.m.replace("-PERP", "") : "NASDAQ";
   var money = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   function stopLoss(lines, d) {
     for (const x of lines) {
@@ -258,7 +258,7 @@ body[data-vh="L"] [data-testid="submit-long"],body[data-vh="S"] [data-testid="su
       e.addEventListener("click", fn);
     }
     if (note) add("small", note);
-    add("small", "Helper " + (true ? "1.4.2" : "test"));
+    add("small", "Helper " + (true ? "1.4.3" : "test"));
   }
   var guard = (v) => {
     if (v) document.body.setAttribute("data-vh", v);
