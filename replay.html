@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NQ Replay</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<style>
+:root{--bg:#000;--panel:#0c0c0f;--panel2:#15151a;--panel3:#1d1d23;--line:rgba(255,255,255,.09);--ink:#f5f5f7;--ink2:#c8c8ce;--muted:#8b8b94;--gold:#d4af37;--gold-ink:#191200;--gold-soft:rgba(212,175,55,.12);--blue:#2a56f5;--long:#5b86ff;--long-soft:rgba(74,120,255,.14);--short:#ff4d5e;--short-soft:rgba(255,77,94,.13);--body:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Helvetica Neue",Arial,sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 var(--body);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overscroll-behavior:none}
+button,select,input,textarea{font:600 15px var(--body);color:var(--ink)}button{cursor:pointer;border:0;background:none}
+button:active{opacity:.7}button:disabled{opacity:.38}:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#app{max-width:1180px;margin:0 auto;min-height:100%;padding:calc(env(safe-area-inset-top) + 6px) max(12px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 76px) max(12px,env(safe-area-inset-left))}
+.top{display:flex;align-items:center;gap:10px;min-height:44px}.top a{color:var(--ink2);text-decoration:none;font-weight:600;padding:10px 8px 10px 0}
+.top .clock{font:600 22px var(--body);margin-left:auto}.top .sub{color:var(--muted);font-size:13px;text-align:right;line-height:1.25}
+.sub b{color:var(--ink)}
+.tabs{position:fixed;left:0;right:0;bottom:0;background:rgba(6,6,8,.94);border-top:1px solid var(--line);display:flex;justify-content:center;padding:6px 8px calc(env(safe-area-inset-bottom) + 6px);z-index:5}
+.tabs button{flex:1;max-width:170px;min-height:46px;color:var(--muted);border-radius:12px;font-size:14px}.tabs .on{color:var(--gold);background:var(--gold-soft)}
+.chart{position:relative;background:var(--panel);border-radius:14px;overflow:hidden;touch-action:none}
+.chart canvas{display:block;width:100%;height:100%}
+#c1{height:44vh;min-height:270px}#c2{height:200px;margin-top:8px;display:none}
+.chart .cap{position:absolute;right:70px;top:7px;font-size:12px;color:var(--muted);pointer-events:none}
+.row{display:flex;gap:6px;align-items:center;margin-top:8px}.row>*{flex:1}.row .fix{flex:0 0 auto}
+.b{min-height:44px;border-radius:12px;background:var(--panel2);padding:0 12px;color:var(--ink2);white-space:nowrap}.b.on{background:var(--gold-soft);color:var(--gold)}
+.b.go{background:var(--gold);color:var(--gold-ink)}.b.sm{min-height:38px;font-size:13px;padding:0 10px}
+.big{min-height:58px;border-radius:14px;font-size:17px;line-height:1.2;color:#fff}.big small{display:block;font:500 12px var(--body);opacity:.85}.big.l{background:var(--blue)}.big.s{background:#d93447}
+.lab{font-size:13px;color:var(--muted);margin:12px 0 0}.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}.chips .b{flex:0 1 auto}
+.card{background:var(--panel);border-radius:14px;padding:14px;margin-top:10px}.card h3{margin:0 0 8px;font-size:15px}.card p{margin:6px 0;color:var(--ink2)}.dim{color:var(--muted)}
+.say{background:var(--gold-soft);color:var(--ink);border-radius:12px;padding:10px 12px;margin-top:8px;display:flex;justify-content:space-between;gap:10px}
+.leg{border-top:1px solid var(--line);padding:10px 0}.leg:first-of-type{border-top:0}.leg .h{display:flex;justify-content:space-between;gap:8px}
+.up{color:var(--gold)}.dn{color:var(--short)}.lg{color:var(--long)}.st{color:var(--short)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.tile{background:var(--panel);border-radius:12px;padding:11px 12px}.tile span{display:block;color:var(--muted);font-size:12px}.tile b{font-size:19px;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:right;padding:7px 4px;border-top:1px solid var(--line);font-weight:500}th{color:var(--muted);border:0;font-size:12px}td:first-child,th:first-child{text-align:left}
+input,select,textarea{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);padding:0 12px;font-size:16px}textarea{padding:10px 12px;min-height:70px;font-weight:500}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.f2 label{font-size:13px;color:var(--muted)}
+.bar{height:8px;border-radius:4px;background:var(--panel3);overflow:hidden;margin:6px 0 10px}.bar i{display:block;height:100%;background:var(--gold)}.bar i.r{background:var(--short)}
+.cal{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}.cal div{min-height:42px;border-radius:8px;background:var(--panel2);padding:4px 6px;font-size:11px;color:var(--muted)}.cal b{display:block;font-size:13px;color:var(--ink)}
+.cal .w{background:var(--gold-soft)}.cal .l{background:var(--short-soft)}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9;display:flex;align-items:flex-end;justify-content:center}.sheet>div{background:var(--panel);width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px)}
+.sheet h3{margin:0 0 10px}.list .b{display:block;width:100%;text-align:left;margin-top:6px}
+svg{display:block;width:100%}
+@media(min-width:740px){.two{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px}#c1{height:42vh}#c2{display:block;height:21vh;min-height:150px}.tiles{grid-template-columns:repeat(6,1fr)}.cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cols .card{margin-top:10px}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav class="tabs" aria-label="Sections"></nav>
+<div id="sheet"></div>
+<script>
+(() => {
+"use strict";
+// NQ Replay engine: pure functions, no screen. Prices in points. Time = minutes after midnight New York; bar i covers minute 480+i.
+const T0 = 480, BARS = 480, COST = 1.7, FLAT = 955;
+const dec = (s) => { const a = s.split(",").map(Number), o = []; let p = a[0]; for (let k = 1; k < a.length; k += 4) { const O = p + a[k], C = O + a[k + 3], H = Math.max(O, C) + a[k + 1], L = Math.min(O, C) - a[k + 2]; o.push([O / 4, H / 4, L / 4, C / 4]); p = C; } return o; };
+function decode(x) { return { d: x.d, a: x.a, w: x.w, pd: x.pd.map((v) => v / 4), on: x.on.map((v) => v / 4), c: dec(x.c), m: dec(x.m), np: x.np, ev: x.ev || [], rt: rule(x.rt), bk: rule(x.bk) }; }
+const rule = (r) => r ? { t: r[0], d: r[1], e: r[2] / 4, s: r[3] / 4, t1: r[4], x: r[5] / 4, r: r[6] } : null;
+const newSession = (ses, cfg = {}) => ({ ses, i: cfg.from === "open" ? 90 : 0, legs: [], pend: [], done: [], id: 1, cfg: { be: 0, flat: true, ...cfg }, bal: cfg.bal || 1e4, day0: cfg.bal || 1e4, dead: "" });
+const now = (S) => T0 + S.i;
+const last = (S) => S.i ? S.ses.m[S.i - 1][3] : S.ses.m[0][0];
+const legR = (g, px) => ((px - g.e) * g.d - COST) / Math.abs(g.e - g.s0);
+const openUsd = (S, px = last(S)) => S.legs.reduce((s, g) => s + legR(g, px) * g.risk * g.left, 0);
+const equity = (S, px) => S.bal + openUsd(S, px);
+/** Checks an order. Returns an error text or "". */
+function check(S, o) {
+  const p = o.type && o.type !== "market" ? o.p : last(S), R = (p - o.s) * o.d;
+  if (S.dead) return S.dead;
+  if (S.i >= BARS || (S.cfg.flat && now(S) >= FLAT)) return "The day is over";
+  if (!(o.risk > 0)) return "Set a risk in dollars";
+  if (!(R > 0)) return o.d > 0 ? "A long needs its stop below the entry" : "A short needs its stop above the entry";
+  if (R < 5) return "That stop is under 5 points away";
+  if (o.t && (o.t - p) * o.d <= 0) return "The target is on the wrong side";
+  if (S.legs.some((g) => g.d !== o.d)) return "Close the other side first";
+  if (S.legs.length + S.pend.length >= 4) return "Four trades at once is the limit";
+  if (o.type === "limit" && (last(S) - o.p) * o.d < 0) return "Price is already past that limit";
+  if (o.type === "stop" && (o.p - last(S)) * o.d < 0) return "Price is already past that trigger";
+  return "";
+}
+function openLeg(S, o, px, i) {
+  const g = { id: S.id++, d: o.d, e: px, s0: o.s, s: o.s, t: o.t || 0, risk: o.risk, left: 1, got: 0, i0: i, mfe: 0, mae: 0, tag: o.tag || "", type: o.type || "market" };
+  S.legs.push(g); return g;
+}
+/** Places an order. Market orders fill at the price on screen. */
+function place(S, o) {
+  const e = check(S, o); if (e) return { error: e };
+  if (!o.type || o.type === "market") return { leg: openLeg(S, o, last(S), S.i) };
+  const p = { ...o, id: S.id++ }; S.pend.push(p); return { pend: p };
+}
+function finish(S, g, px, i, why) {
+  const r = legR(g, px); g.got += r * g.left; g.left = 0;
+  const usd = g.got * g.risk; S.bal += r * g.risk * (g.last || 1);
+  S.legs = S.legs.filter((x) => x !== g);
+  const z = { id: g.id, d: g.d, e: g.e, s0: g.s0, x: px, t0: T0 + g.i0, t1: T0 + i, r: Math.round(g.got * 100) / 100, usd: Math.round(usd * 100) / 100, risk: g.risk, mfe: Math.round(g.mfe * 100) / 100, mae: Math.round(g.mae * 100) / 100, why, tag: g.tag, type: g.type, half: g.half ? 1 : 0 };
+  S.done.push(z); return z;
+}
+/** Closes all of a trade, or a share of it, at the price on screen. */
+function close(S, id, share = 1) {
+  const g = S.legs.find((x) => x.id === id); if (!g) return null;
+  g.last = g.left;
+  if (share >= 1) return finish(S, g, last(S), S.i, "hand");
+  const cut = g.left * share, r = legR(g, last(S)); g.got += r * cut; S.bal += r * g.risk * cut; g.left -= cut; g.half = 1; return null;
+}
+/** Moves a stop or target. The stop must stay on the losing side of price. */
+function amend(S, id, { s, t }) {
+  const g = S.legs.find((x) => x.id === id); if (!g) return "That trade is closed";
+  if (s !== undefined) { if ((last(S) - s) * g.d <= 0) return "Price is already past that stop"; g.s = s; }
+  if (t !== undefined) { if (t && (t - last(S)) * g.d <= 0) return "Price is already past that target"; g.t = t; }
+  return "";
+}
+/** One minute. Returns what happened, as [{k, ...}]. Stop counts first when a minute holds both. */
+function step(S) {
+  if (S.i >= BARS) return [];
+  const [o, hi, lo, c] = S.ses.m[S.i], ev = [], i = S.i, fresh = new Set();
+  for (const p of [...S.pend]) {
+    const hit = p.type === "limit" ? (p.d > 0 ? lo <= p.p : hi >= p.p) : (p.d > 0 ? hi >= p.p : lo <= p.p); if (!hit) continue;
+    S.pend = S.pend.filter((x) => x !== p);
+    if (S.legs.some((g) => g.d !== p.d)) { ev.push({ k: "cancel", p }); continue; }
+    const px = p.type === "limit" ? (p.d > 0 ? Math.min(o, p.p) : Math.max(o, p.p)) : (p.d > 0 ? Math.max(o, p.p) : Math.min(o, p.p));
+    if ((px - p.s) * p.d <= 0) { ev.push({ k: "cancel", p }); continue; }
+    const g = openLeg(S, p, px, i); fresh.add(g); ev.push({ k: "fill", g });
+  }
+  S.i++;
+  if (S.cfg.floor) { const worst = S.legs.reduce((s, g) => { const bad = g.d > 0 ? Math.max(lo, Math.min(g.s, o)) : Math.min(hi, Math.max(g.s, o)); return s + legR(g, bad) * g.risk * g.left; }, 0); if (S.bal + worst <= S.cfg.floor && S.legs.length) S.breach = 1; }
+  for (const g of [...S.legs]) {
+    g.last = g.left; const stop = g.d > 0 ? lo <= g.s : hi >= g.s, tgt = g.t && !fresh.has(g) && (g.d > 0 ? hi >= g.t : lo <= g.t);
+    const R = Math.abs(g.e - g.s0), fav = (g.d > 0 ? hi - g.e : g.e - lo) / R, adv = (g.d > 0 ? g.e - lo : hi - g.e) / R;
+    if (stop) { const px = fresh.has(g) ? g.s : g.d > 0 ? Math.min(g.s, o) : Math.max(g.s, o); g.mae = Math.max(g.mae, (g.e - px) * g.d / R); ev.push({ k: "stop", z: finish(S, g, px, S.i, (px - g.e) * g.d >= 0 ? "stop to entry" : "stop") }); continue; }
+    g.mae = Math.max(g.mae, adv);
+    if (tgt) { const px = g.d > 0 ? Math.max(g.t, o) : Math.min(g.t, o); g.mfe = Math.max(g.mfe, (px - g.e) * g.d / R); ev.push({ k: "target", z: finish(S, g, px, S.i, "target") }); continue; }
+    g.mfe = Math.max(g.mfe, fav);
+    if (S.cfg.be > 0 && g.mfe >= S.cfg.be && (g.s - g.e) * g.d < 0 && (c - g.e) * g.d > 0) { g.s = g.e; ev.push({ k: "be", g }); }
+  }
+  if (S.breach && !S.dead) { for (const g of [...S.legs]) { g.last = g.left; finish(S, g, c, S.i, "account failed"); } S.pend = []; S.bal = Math.min(S.bal, S.cfg.floor); S.dead = "The account hit its limit"; ev.push({ k: "fail" }); }
+  if (!S.dead && S.cfg.floor && S.bal <= S.cfg.floor) { S.dead = "The account hit its limit"; S.pend = []; ev.push({ k: "fail" }); }
+  if (!S.dead && S.cfg.daily > 0 && S.day0 - equity(S) >= S.cfg.daily) { for (const g of [...S.legs]) { g.last = g.left; finish(S, g, c, S.i, "daily limit"); } S.pend = []; S.dead = "Daily loss limit reached"; ev.push({ k: "daily" }); }
+  if ((S.cfg.flat && now(S) >= FLAT) || S.i >= BARS) { for (const g of [...S.legs]) { g.last = g.left; ev.push({ k: "eod", z: finish(S, g, c, S.i, "end of day") }); } S.pend = []; }
+  for (const [k, r] of [["retest", S.ses.rt], ["breakout", S.ses.bk]]) if (r && r.t === now(S)) ev.push({ k: "signal", name: k, d: r.d, s: r.s });
+  for (const [t, n] of S.ses.ev) if (t === now(S)) ev.push({ k: "news", name: n });
+  return ev;
+}
+/** Candles for a chart: w minutes each, only what has happened. 15 minutes also shows yesterday and the night. */
+function candles(S, w) {
+  const o = []; if (w === 15) S.ses.c.forEach((b, k) => o.push([k < S.ses.np ? -1440 + 570 + k * 15 : T0 - (S.ses.c.length - k) * 15, ...b]));
+  for (let k = 0; k < S.i; k += w) { let h = -1e18, l = 1e18; const e = Math.min(k + w, S.i); for (let j = k; j < e; j++) { h = Math.max(h, S.ses.m[j][1]); l = Math.min(l, S.ses.m[j][2]); } o.push([T0 + k, S.ses.m[k][0], h, l, S.ses.m[e - 1][3]]); } return o;
+}
+/** High and low of the minutes from a to b that have closed, or null before the window ends. */
+function range(S, a, b) { if (now(S) < b) return null; let h = -1e18, l = 1e18; for (let j = a - T0; j < b - T0; j++) { h = Math.max(h, S.ses.m[j][1]); l = Math.min(l, S.ses.m[j][2]); } return [h, l]; }
+function swing(S, d, n = 10) { if (!S.i) return 0; let v = d > 0 ? 1e18 : -1e18; for (let j = Math.max(0, S.i - n); j < S.i; j++) v = d > 0 ? Math.min(v, S.ses.m[j][2]) : Math.max(v, S.ses.m[j][1]); return v - d * 2; }
+// statistics on journal rows
+const sum = (a) => a.reduce((s, v) => s + v, 0);
+function stats(J) {
+  const r = J.map((x) => x.r), W = r.filter((v) => v > 0), L = r.filter((v) => v <= 0); let q = 0, p = 0, dd = 0, k = 0, ls = 0, ws = 0, kw = 0; const curve = [0];
+  for (const v of r) { q += v; curve.push(q); p = Math.max(p, q); dd = Math.max(dd, p - q); k = v <= 0 ? k + 1 : 0; kw = v > 0 ? kw + 1 : 0; ls = Math.max(ls, k); ws = Math.max(ws, kw); }
+  const n = r.length, m = n ? q / n : 0, sd = n > 1 ? Math.sqrt(sum(r.map((v) => (v - m) ** 2)) / (n - 1)) : 0;
+  return { n, sum: q, avg: m, win: n ? W.length / n : 0, aw: W.length ? sum(W) / W.length : 0, al: L.length ? sum(L) / L.length : 0, pf: L.length && sum(L) < 0 ? sum(W) / -sum(L) : W.length ? Infinity : 0, dd, ls, ws, curve, err: n > 1 ? sd / Math.sqrt(n) : 0, usd: sum(J.map((x) => x.usd || 0)), hold: n ? sum(J.map((x) => x.t1 - x.t0)) / n : 0, maeW: W.length ? sum(J.filter((x) => x.r > 0).map((x) => x.mae)) / W.length : 0, mfeL: L.length ? sum(J.filter((x) => x.r <= 0).map((x) => x.mfe)) / L.length : 0 };
+}
+function groups(J, f) { const g = {}; for (const x of J) for (const k of [].concat(f(x))) if (k) (g[k] ??= []).push(x); return Object.entries(g).map(([k, v]) => ({ k, ...stats(v) })); }
+/** Shuffles the given results into many possible runs. */
+function monte(rs, { n = 100, runs = 2000, start = 1e4, risk = 50, target = 0, floor = 0, cut = 0, seed = 7 }) {
+  let z = seed; const rn = () => (z = z * 16807 % 2147483647) / 2147483647, m = sum(rs) / rs.length, src = rs.map((v) => v - m * cut), ends = [], dds = [], paths = []; let pass = 0, fail = 0;
+  for (let k = 0; k < runs; k++) { let b = start, p = start, dd = 0, st = 0; const path = k < 40 ? [b] : null; for (let j = 0; j < n; j++) { if (!st) b += src[Math.floor(rn() * src.length)] * risk; p = Math.max(p, b); dd = Math.max(dd, p - b); if (!st && floor && b <= floor) { st = -1; b = floor; } if (!st && target && b >= target) st = 1; if (path) path.push(b); } if (st > 0) pass++; if (st < 0) fail++; ends.push(b); dds.push(dd); if (path) paths.push(path); }
+  ends.sort((a, b) => a - b); dds.sort((a, b) => a - b); const at = (a, f) => a[Math.min(a.length - 1, Math.floor(a.length * f))];
+  return { low: at(ends, .05), mid: at(ends, .5), high: at(ends, .95), dd: at(dds, .5), dd95: at(dds, .95), pass: pass / runs, fail: fail / runs, up: ends.filter((v) => v > start).length / runs, paths };
+}
+/** The coach: plain findings from the journal. Only speaks when a group has 5 trades or more. */
+function coach(J, ses) {
+  const o = [], N = 5, f = (v) => (v >= 0 ? "+" : "-") + Math.abs(v).toFixed(2) + "R", s = stats(J); if (J.length < N) return [];
+  const pair = (a, b, txt) => { if (a.length >= N && b.length >= N) { const x = stats(a), y = stats(b), d = x.avg - y.avg; if (Math.abs(d) >= .25) o.push([Math.abs(d) * Math.min(a.length, b.length), txt(x, y, d)]); } };
+  pair(J.filter((x) => x.rule), J.filter((x) => !x.rule), (x, y, d) => d > 0 ? `Trades on a real signal average ${f(x.avg)}. Your own ideas average ${f(y.avg)}. Wait for the signal.` : `Your own ideas average ${f(y.avg)} against ${f(x.avg)} on the signals. Keep tagging them so you can see which ones work.`);
+  pair(J.filter((x) => x.d > 0), J.filter((x) => x.d < 0), (x, y) => `Longs average ${f(x.avg)}, shorts ${f(y.avg)}.`);
+  pair(J.filter((x) => x.t0 < 630), J.filter((x) => x.t0 >= 630), (x, y) => `Before 10:30 New York you average ${f(x.avg)}, after it ${f(y.avg)}.`);
+  const hand = J.filter((x) => x.why === "hand" && x.plan !== undefined); if (hand.length >= N) { const a = sum(hand.map((x) => x.r)) / hand.length, b = sum(hand.map((x) => x.plan)) / hand.length; if (Math.abs(a - b) >= .15) o.push([Math.abs(a - b) * hand.length, a < b ? `Closing by hand cost you: ${f(a)} a trade against ${f(b)} if you had left the stop and waited for the close.` : `Closing by hand helped: ${f(a)} a trade against ${f(b)} if you had held.`]); }
+  const byDay = {}; for (const x of J) (byDay[x.sid] ??= []).push(x); const again = Object.values(byDay).flatMap((v) => v.filter((x, k) => k && v[k - 1].r <= 0 && x.t0 - v[k - 1].t1 <= 15 && x.t0 >= v[k - 1].t1)); if (again.length >= 3) { const a = stats(again); o.push([again.length * .5, `${again.length} trades came within 15 minutes of a loss. They average ${f(a.avg)}.`]); }
+  const gave = J.filter((x) => x.r <= 0 && x.mfe >= 1); if (gave.length >= 3) o.push([gave.length * .4, `${gave.length} losers were up 1R or more first. That is normal for holding to the close, but know it is there.`]);
+  if (s.n >= 10 && s.maeW > 0) o.push([1, `Your winners went ${s.maeW.toFixed(2)}R against you on the way. A stop tighter than that would have thrown some away.`]);
+  if (ses && ses.length >= N) { const me = sum(ses.map((x) => x.r)), ru = sum(ses.map((x) => x.plan)); o.push([Math.abs(me - ru), me >= ru ? `You are ahead of the half and half plan by ${(me - ru).toFixed(1)}R over ${ses.length} sessions.` : `The half and half plan is ahead of you by ${(ru - me).toFixed(1)}R over ${ses.length} sessions.`]); }
+  return o.sort((a, b) => b[0] - a[0]).map((x) => x[1]).slice(0, 6);
+}
+/** What holding to the stop or the close would have made, from the entry on. */
+function heldR(ses, z) { const R = Math.abs(z.e - z.s0); for (let j = z.t0 - T0; j < FLAT - T0; j++) { const [o, h, l] = ses.m[j]; if (z.d > 0 ? l <= z.s0 : h >= z.s0) return ((z.d > 0 ? Math.min(z.s0, o) : Math.max(z.s0, o)) - z.e) * z.d / R - COST / R; } return ((ses.m[FLAT - T0 - 1][3] - z.e) * z.d - COST) / R; }
+
+const $ = (q, r = document) => r.querySelector(q), h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const mem = {}, db = { get(k, d) { try { const v = localStorage.getItem("rp." + k); return v === null ? k in mem ? mem[k] : d : JSON.parse(v); } catch { return k in mem ? mem[k] : d; } }, set(k, v) { mem[k] = v; try { localStorage.setItem("rp." + k, JSON.stringify(v)); } catch {} } };
+const px = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), p0 = (v) => Math.round(v).toLocaleString("en-US"), rt = (v, n = 1) => (v >= 0 ? "+" : "-") + Math.abs(v).toFixed(n) + "R", usd = (v) => (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 }), cl = (v) => v > 0 ? "up" : v < 0 ? "dn" : "dim";
+const tm = (t) => `${(Math.floor(t / 60) + 11) % 12 + 1}:${String(t % 60).padStart(2, "0")}`, DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], dow = (d) => DOW[new Date(d + "T12:00:00Z").getUTCDay()], dt = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const TAGS = ["Retest", "Breakout", "Own idea", "Followed plan", "Chased", "Early", "Revenge", "Moved stop", "News"];
+const A = { tab: "replay", ix: null, parts: {}, S: null, raw: null, play: false, say: "", over: false, look: null, tf: db.get("tf", 5), cfg: { speed: 2, alerts: true, avg: true, ema: false, or: true, lv: true, risk: 25, stop: "q", tgt: 0, type: "market", be: 0, flat: true, from: "start", focus: "any", mode: "practice", ...db.get("cfg", {}) }, line: { s: 0, p: 0 }, view: [{ n: 70, off: 0 }, { n: 60, off: 0 }], jf: "", mc: { src: "half", n: 200, cut: 1 } };
+const J = () => db.get("journal", []), SS = () => db.get("sessions", []), saveCfg = () => { db.set("cfg", A.cfg); db.set("tf", A.tf); };
+const acct = () => db.get("acct", null), chal = () => A.cfg.mode === "challenge" && acct() && acct().status === "on";
+const flagsOk = (f) => ({ any: 1, retest: f & 2, breakout: f & 4, news: f & 1, quiet: !(f & 6) })[A.cfg.focus];
+
+async function part(p) { if (!A.parts[p]) { const r = await fetch(`replay-${p}.json`); if (!r.ok) throw new Error("The sessions did not load. Check your connection."); A.parts[p] = (await r.json()).s; } return A.parts[p]; }
+async function load(date) { const e = A.ix.days.find((x) => x[0] === date); return decode((await part(e[1]))[e[2]]); }
+async function start(date, again) {
+  A.play = false; const pool = A.ix.days.filter((x) => (chal() && !again) || flagsOk(x[3])), seen = new Set(SS().map((x) => x.day)), fresh = pool.filter((x) => !seen.has(x[0])), from = fresh.length ? fresh : pool;
+  date = date || from[Math.floor(Math.random() * from.length)][0];
+  try { const ses = await load(date), c = !again && chal(), a = acct(); A.S = newSession(ses, { be: A.cfg.be, flat: A.cfg.flat, from: A.cfg.from, bal: c ? a.bal : 1e4, floor: c ? a.floor : 0, daily: c ? a.daily : 0 }); A.sid = Date.now(); A.over = false; A.look = null; A.isC = c; A.rep = again ? 1 : 0; A.say = ses.ev.length ? `News today: ${ses.ev.map((x) => `${tm(x[0])} ${x[1]}`).join(", ")}` : ""; A.view[0].off = A.view[1].off = 0; A.line = { s: 0, p: 0 }; keep(); } catch (e) { A.say = e.message; }
+  draw();
+}
+function keep() { const S = A.S; if (!S || A.look) return db.set("cur", null); const { ses, ...r } = S; db.set("cur", A.over ? null : { day: ses.d, sid: A.sid, isC: A.isC, rep: A.rep, S: r }); }
+async function resume() { const c = db.get("cur", null); if (!c) return false; try { A.S = { ...c.S, ses: await load(c.day) }; A.sid = c.sid; A.isC = c.isC; A.rep = c.rep; return true; } catch { return false; } }
+
+// moving time
+function tick() { const S = A.S, ev = step(S); let stop = false; for (const e of ev) {
+  if (e.k === "fill") { A.say = `Filled ${e.g.d > 0 ? "long" : "short"} at ${px(e.g.e)}`; stop = true; }
+  if (e.k === "cancel") { A.say = "A waiting order was cancelled: price jumped past its stop, or the other side is open."; stop = true; }
+  if (e.z) { A.say = `${e.z.d > 0 ? "Long" : "Short"} closed by ${e.z.why}: ${rt(e.z.r, 2)}, ${usd(e.z.usd)}`; stop = true; }
+  if (e.k === "be") A.say = "Stop moved to entry";
+  if (e.k === "news") { A.say = `${tm(now(S))} News: ${e.name}`; stop = true; }
+  if (e.k === "signal" && A.cfg.alerts) { A.say = `${e.name === "retest" ? "Retest" : "Breakout"} signal: ${e.d > 0 ? "long" : "short"}, stop near ${px(e.s)}`; stop = true; }
+  if (e.k === "fail" || e.k === "daily") { A.say = S.dead; stop = true; } }
+  if (S.i >= BARS || (S.cfg.flat && now(S) >= FLAT)) { finishDay(); return true; } return stop; }
+function run(k) { if (!A.S || A.over) return; A.play = false; while (k-- > 0) if (tick()) break; keep(); draw(); }
+function until(f) { if (!A.S || A.over) return; A.play = false; for (let k = 0; k < BARS; k++) { if (tick() || f()) break; } keep(); draw(); }
+let timer = 0; function loop() { clearTimeout(timer); if (!A.play || !A.S || A.over) return; const stop = tick(); if (stop) { A.play = false; keep(); draw(); return; } paint(); live(); timer = setTimeout(loop, [900, 450, 200, 90, 40][A.cfg.speed]); }
+function finishDay() { const S = A.S; A.play = false; A.over = true; A.view[0].off = 0; A.view[0].n = 96; A.tf = 5; if (A.rep) return; const rows = J(), ses = S.ses, f = (x) => x ? x.r : 0;
+  for (const z of S.done) { const sg = [["Retest", ses.rt], ["Breakout", ses.bk]].find(([, r]) => r && r.d === z.d && z.t0 >= r.t && z.t0 <= r.t + 5); rows.push({ ...z, sid: A.sid, day: ses.d, plan: Math.round(heldR(ses, z) * 100) / 100, rule: sg ? 1 : 0, tags: sg ? [sg[0]] : ["Own idea"], note: "", c: A.isC ? 1 : 0 }); }
+  db.set("journal", rows.slice(-3000)); const r = S.done.reduce((s, x) => s + x.r, 0), ss = SS(); ss.push({ sid: A.sid, day: ses.d, n: S.done.length, r: Math.round(r * 100) / 100, usd: Math.round((S.bal - S.day0) * 100) / 100, plan: Math.round((f(ses.rt) + f(ses.bk)) * 50) / 100, c: A.isC ? 1 : 0 }); db.set("sessions", ss.slice(-2000));
+  if (A.isC) { const a = acct(); a.bal = Math.round(S.bal * 100) / 100; a.curve.push(a.bal); a.days++; if (a.bal <= a.floor) a.status = "failed"; else if (a.bal >= a.target) a.status = "passed"; if (a.status !== "on") { const hist = db.get("tries", []); hist.push({ s: a.status, days: a.days, bal: a.bal, at: Date.now() }); db.set("tries", hist); } db.set("acct", a); }
+  }
+
+// the ticket
+function ticket(d) { const S = A.S, c = A.cfg, type = c.type, p = type === "market" ? last(S) : A.line.p, a = S.ses.a; let s = c.stop === "q" ? p - d * .25 * a : c.stop === "t" ? p - d * .3 * a : c.stop === "w" ? swing(S, d) : A.line.s; s = Math.round(s * 4) / 4; const R = Math.abs(p - s); return { d, type, p, s, t: c.tgt ? Math.round((p + d * c.tgt * R) * 4) / 4 : 0, risk: c.risk, u: R ? Math.floor(c.risk / R * 100) / 100 : 0 }; }
+function order(d) { const o = ticket(d), r = place(A.S, o); if (r.error) A.say = r.error; else { A.say = r.leg ? `${d > 0 ? "Long" : "Short"} ${o.u} at ${px(r.leg.e)}, stop ${px(o.s)}` : `Waiting to ${d > 0 ? "buy" : "sell"} at ${px(o.p)}`; if (r.pend) { A.cfg.type = "market"; saveCfg(); } } keep(); draw(); }
+
+// chart
+const COL = { up: "#5b86ff", dn: "#ff4d5e", grid: "rgba(255,255,255,.06)", txt: "#8b8b94", gold: "#d4af37" };
+function plot(el, k, w) { const S = A.S, cv = $("canvas", el); if (!S || !cv || !el.clientWidth) return; const W = el.clientWidth, H = el.clientHeight, D = Math.min(3, devicePixelRatio || 1); if (cv.width !== Math.round(W * D) || cv.height !== Math.round(H * D)) { cv.width = Math.round(W * D); cv.height = Math.round(H * D); } const g = cv.getContext("2d"); g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H);
+  const B = candles(S, w), V = A.view[k], padR = 62, padB = 20, n = Math.max(12, Math.min(V.n, 400, Math.max(40, B.length))); V.off = Math.max(0, Math.min(V.off, Math.max(0, B.length - 8))); const end = B.length - Math.round(V.off), i0 = Math.max(0, end - n), vis = B.slice(i0, end); if (!vis.length) { g.fillStyle = COL.txt; g.font = "13px -apple-system,system-ui,sans-serif"; g.fillText("Press play or step to start at 8:00 New York", 14, H / 2); return; }
+  const room = 4, bw = (W - padR) / (n + room), X = (j) => (j - (end - n) + .5) * bw; let hi = Math.max(...vis.map((b) => b[2])), lo = Math.min(...vis.map((b) => b[3])); const span0 = Math.max(hi - lo, 20), add = (v, m = 1.2) => { if (v && v < hi + span0 * m && v > lo - span0 * m) { hi = Math.max(hi, v); lo = Math.min(lo, v); } };
+  if (k === 0) { for (const q of S.legs) { add(q.e, 4); add(q.s, 4); add(q.t); } for (const q of S.pend) { add(q.p, 3); add(q.s, 3); } if (A.cfg.stop === "l") add(A.line.s, 3); if (A.cfg.type !== "market") add(A.line.p, 3); } const pad = (hi - lo) * .07 + 2; hi += pad; lo -= pad; const YY = (v) => (hi - v) / (hi - lo) * (H - padB); V.map = { hi, lo, H: H - padB, W: W - padR };
+  g.font = "11px -apple-system,system-ui,sans-serif"; g.textBaseline = "middle"; const raw = (hi - lo) / 5, mag = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 2.5, 5, 10].map((x) => x * mag).find((x) => x >= raw); for (let v = Math.ceil(lo / st) * st; v < hi; v += st) { const y = YY(v); g.strokeStyle = COL.grid; g.beginPath(); g.moveTo(0, y); g.lineTo(W - padR, y); g.stroke(); g.fillStyle = COL.txt; g.textAlign = "left"; g.fillText(p0(v), W - padR + 6, y); }
+  const every = [15, 30, 60, 120, 240].find((m) => m / w * bw >= 46) || 480; g.textAlign = "center"; vis.forEach((b, j) => { if (b[0] >= 0 ? b[0] % every === 0 : (b[0] + 1440) % every === 0) { g.fillStyle = COL.txt; g.fillText(tm((b[0] + 1440) % 1440), X(i0 + j), H - padB / 2); } });
+  const used = [], put = (x, y, text) => { while (used.some((u) => Math.abs(u[1] - y) < 13 && Math.abs(u[0] - x) < 90)) x += 96; used.push([x, y]); g.textAlign = "left"; g.fillText(text, x, y); }; const flat = (v, c, label, dash = [4, 4]) => { const y = YY(v); if (y < 0 || y > H - padB) return; g.strokeStyle = c; g.setLineDash(dash); g.beginPath(); g.moveTo(0, y); g.lineTo(W - padR, y); g.stroke(); g.setLineDash([]); g.fillStyle = c; put(6, y - 7, label); };
+  if (A.cfg.lv) { flat(S.ses.on[0], "rgba(200,200,206,.55)", "Night high"); flat(S.ses.on[1], "rgba(200,200,206,.55)", "Night low"); flat(S.ses.pd[0], "rgba(139,139,148,.5)", "Yesterday high", [2, 5]); flat(S.ses.pd[1], "rgba(139,139,148,.5)", "Yesterday low", [2, 5]); }
+  if (A.cfg.or) { const r5 = range(S, 570, 575), r30 = range(S, 570, 600); if (r30) { flat(r30[0], "rgba(212,175,55,.75)", "30 min high", []); flat(r30[1], "rgba(212,175,55,.75)", "30 min low", []); } else if (r5) { flat(r5[0], "rgba(212,175,55,.75)", "5 min high", []); flat(r5[1], "rgba(212,175,55,.75)", "5 min low", []); } }
+  for (const [t, name] of S.ses.ev) { const j = B.findIndex((b) => b[0] >= 0 && b[0] <= t && b[0] + w > t); if (j >= i0 && j < end) { g.strokeStyle = "rgba(212,175,55,.4)"; g.setLineDash([2, 4]); g.beginPath(); g.moveTo(X(j), 0); g.lineTo(X(j), H - padB); g.stroke(); g.setLineDash([]); g.fillStyle = COL.gold; g.textAlign = "left"; g.fillText(name, Math.min(X(j) + 3, W - padR - 90), H - padB - 8); } }
+  vis.forEach((b, j) => { const x = X(i0 + j), up = b[4] >= b[1]; g.strokeStyle = g.fillStyle = up ? COL.up : COL.dn; g.globalAlpha = b[0] < T0 ? .55 : 1; g.beginPath(); g.moveTo(x, YY(b[2])); g.lineTo(x, YY(b[3])); g.stroke(); const y1 = YY(Math.max(b[1], b[4])), y2 = YY(Math.min(b[1], b[4])), ww = Math.max(1, bw * .68); g.fillRect(x - ww / 2, y1, ww, Math.max(1, y2 - y1)); g.globalAlpha = 1; });
+  const curve = (f, c) => { g.strokeStyle = c; g.beginPath(); let on = 0; B.forEach((b, j) => { const v = f(b, j); if (v == null || j < i0 || j >= end) return; on ? g.lineTo(X(j), YY(v)) : g.moveTo(X(j), YY(v)); on = 1; }); g.stroke(); };
+  if (A.cfg.ema) { let e = null; const es = B.map((b) => e = e === null ? b[4] : e + (b[4] - e) * 2 / 21); curve((b, j) => es[j], "#c7ccd6"); } if (A.cfg.avg) { let q = 0, c = 0; const m = []; for (let t = 90; t < S.i; t++) { const b = S.ses.m[t]; q += (b[1] + b[2] + b[3]) / 3; c++; m[t] = q / c; } curve((b) => b[0] >= 570 ? m[Math.min(b[0] - T0 + w - 1, S.i - 1)] : null, "#f2a54a"); }
+  const at = (t) => { const j = B.findIndex((b) => b[0] >= 0 && t >= b[0] && t < b[0] + w); return j < 0 ? B.length - 1 : j; }; const mark = (t, v, d, c) => { const j = at(t); if (j < i0 || j >= end) return; const x = X(j), y = YY(v), s = 6; g.fillStyle = c; g.beginPath(); g.moveTo(x, y); g.lineTo(x - s, y + d * s * 1.6); g.lineTo(x + s, y + d * s * 1.6); g.fill(); };
+  for (const z of S.done) { mark(Math.max(T0, z.t0 - 1), z.e, z.d, "#fff"); const j = at(Math.max(T0, z.t1 - 1)); if (j >= i0 && j < end) { g.strokeStyle = z.r > 0 ? COL.gold : COL.dn; g.lineWidth = 2; g.beginPath(); g.moveTo(X(at(Math.max(T0, z.t0 - 1))), YY(z.e)); g.lineTo(X(j), YY(z.x)); g.stroke(); g.lineWidth = 1; } } if (A.over) for (const r of [S.ses.rt, S.ses.bk]) if (r) mark(r.t, r.e, r.d, COL.gold);
+  const tag = (v, c, text) => { const y = YY(v); if (y < -20 || y > H) return; g.strokeStyle = c; g.beginPath(); g.moveTo(0, y); g.lineTo(W - padR, y); g.stroke(); g.fillStyle = c; g.fillRect(W - padR, y - 9, padR, 18); g.fillStyle = "#000"; g.textAlign = "left"; g.fillText(px(v).replace(/^(\d+),/, "$1,"), W - padR + 3, y); g.fillStyle = c; put(6, y - 7, text); };
+  if (k === 0 && !A.over) { V.lines = []; for (const q of S.legs) { tag(q.e, "#c8c8ce", `${q.d > 0 ? "Long" : "Short"} ${rt(legR(q, last(S)))}`); tag(q.s, COL.dn, "Stop"); V.lines.push([q.s, (v) => amend(S, q.id, { s: v })]); if (q.t) { tag(q.t, COL.gold, "Target"); V.lines.push([q.t, (v) => amend(S, q.id, { t: v })]); } } for (const q of S.pend) { tag(q.p, "#c8c8ce", `${q.d > 0 ? "Buy" : "Sell"} ${q.type}`); tag(q.s, COL.dn, "Its stop"); }
+    if (A.cfg.stop === "l") { tag(A.line.s, "#f2a54a", "Your stop: drag"); V.lines.push([A.line.s, (v) => { A.line.s = v; return ""; }]); } if (A.cfg.type !== "market") { tag(A.line.p, "#d4af37", "Entry: drag"); V.lines.push([A.line.p, (v) => { A.line.p = v; return ""; }]); } }
+  const lp = last(S), y = YY(lp); g.fillStyle = "#f5f5f7"; g.fillRect(W - padR, y - 9, padR, 18); g.fillStyle = "#000"; g.textAlign = "left"; g.fillText(px(lp), W - padR + 3, y); }
+function hook(el, k) { const P = new Map(); let mode = null, x0 = 0, off0 = 0, n0 = 0, d0 = 0, ln = null; const V = A.view[k], w = () => k ? 15 : A.tf, val = (y) => Math.round((V.map.hi - y / V.map.H * (V.map.hi - V.map.lo)) * 4) / 4;
+  el.onpointerdown = (e) => { el.setPointerCapture(e.pointerId); const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; P.set(e.pointerId, [x, y]); if (P.size === 2) { mode = "zoom"; const a = [...P.values()]; d0 = Math.abs(a[0][0] - a[1][0]) || 1; n0 = V.n; return; } ln = null; if (V.map && V.lines) { let best = 16; for (const q of V.lines) { const d = Math.abs((V.map.hi - q[0]) / (V.map.hi - V.map.lo) * V.map.H - y); if (d < best) { best = d; ln = q; } } } mode = ln ? "line" : "pan"; x0 = x; off0 = V.off; };
+  el.onpointermove = (e) => { if (!P.has(e.pointerId)) return; const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; P.set(e.pointerId, [x, y]); if (mode === "zoom") { const a = [...P.values()]; if (a.length > 1) V.n = Math.max(15, Math.min(400, n0 * d0 / (Math.abs(a[0][0] - a[1][0]) || 1))); } else if (mode === "pan" && V.map) V.off = Math.max(0, off0 + (x - x0) / (V.map.W / V.n)); else if (mode === "line") { const m = ln[1](val(y)); if (m) A.say = m; } plot(el, k, w()); if (mode === "line") live(); };
+  el.onpointerup = el.onpointercancel = (e) => { P.delete(e.pointerId); if (mode === "line") { keep(); draw(); } if (!P.size) mode = null; };
+  el.onwheel = (e) => { e.preventDefault(); V.n = Math.max(15, Math.min(400, V.n * (e.deltaY > 0 ? 1.1 : .9))); plot(el, k, w()); }; }
+function paint() { const a = $("#c1"), b = $("#c2"); if (a) plot(a, 0, A.tf); if (b) plot(b, 1, 15); }
+function live() { const S = A.S; if (!S) return; const c = $("#clk"), q = $("#bal"); if (c) c.textContent = tm(now(S)); if (q) q.innerHTML = balance(); const l = $("#legs"); if (l) l.innerHTML = legs(); const t = $("#tk"); if (t) { t.innerHTML = big(); } bind($("#legs")); bind($("#tk")); }
+const balance = () => { const S = A.S, o = S.legs.length ? openUsd(S) : 0, d = S.bal - S.day0; return `${A.isC ? usd(S.bal) : `Today <b class="${cl(d)}">${usd(d)}</b>`}${S.legs.length ? `<br>open <b class="${cl(o)}">${usd(o)}</b>` : ""}`; };
+const legs = () => { const S = A.S; return S.legs.map((g) => `<div class="leg"><div class="h"><b class="${g.d > 0 ? "lg" : "st"}">${g.d > 0 ? "Long" : "Short"} ${px(g.e)}</b><b class="${cl(legR(g, last(S)))}">${rt(legR(g, last(S)), 2)}</b></div><div class="dim">Stop ${px(g.s)}${g.t ? `, target ${px(g.t)}` : ""}, risk ${usd(g.risk)}${g.half ? ", half off" : ""}</div><div class="row"><button class="b sm" data-be="${g.id}">Stop to entry</button><button class="b sm" data-half="${g.id}">Half off</button><button class="b sm" data-x="${g.id}">Close</button></div></div>`).join("") + S.pend.map((p) => `<div class="leg"><div class="h"><b>${p.d > 0 ? "Buy" : "Sell"} ${p.type} ${px(p.p)}</b><button class="b sm fix" data-cancel="${p.id}">Cancel</button></div></div>`).join(""); };
+const big = () => [1, -1].map((d) => { const o = ticket(d); return `<button class="big ${d > 0 ? "l" : "s"}" data-o="${d}">${d > 0 ? "Long" : "Short"} ${o.u || ""}<small>stop ${px(o.s)}${o.t ? `, target ${p0(o.t)}` : ""}</small></button>`; }).join("");
+const chip = (k, opts) => `<div class="chips">${opts.map(([v, l]) => `<button class="b sm ${String(A.cfg[k]) === String(v) ? "on" : ""}" data-c="${k}:${v}">${l}</button>`).join("")}</div>`;
+
+// screens
+function vReplay() { const S = A.S; if (!S) return { t: "NQ Replay", b: home() }; const c = A.cfg, left = `<div class="chart" id="c1"><canvas></canvas></div><div class="chart" id="c2"><canvas></canvas><div class="cap">15 minute</div></div>
+    <div class="row">${[1, 5, 15].map((m) => `<button class="b sm ${A.tf === m ? "on" : ""}" data-tf="${m}">${m} min</button>`).join("")}<button class="b sm" data-sheet="show">Show</button></div>${A.say ? `<div class="say" role="status"><span>${h(A.say)}</span></div>` : ""}`;
+  if (A.over) return { left, right: review(), over: 1 };
+  return { left: left + `<div class="row"><button class="b" data-back ${S.done.length || S.legs.length || S.pend.length || A.isC || !S.i ? "disabled" : ""}>Back</button><button class="b go" data-play>${A.play ? "Pause" : "Play"}</button><button class="b" data-step="1">+1 min</button><button class="b" data-step="5">+5</button></div><div class="row"><button class="b sm" data-speed>Speed ${["slow", "1x", "2x", "5x", "10x"][c.speed]}</button><button class="b sm" data-sheet="goto">Go to</button><button class="b sm" data-sheet="new">New session</button></div>`,
+    right: `<div class="row" id="tk" style="margin-top:12px">${big()}</div><div id="legs">${legs()}</div><p class="lab">Risk</p>${chip("risk", [[25, "$25"], [50, "$50"], [100, "$100"], [200, "$200"]])}<p class="lab">Stop</p>${chip("stop", [["q", "Quarter day"], ["t", "0.3 day"], ["w", "Last swing"], ["l", "My line"]])}<p class="lab">Target</p>${chip("tgt", [[0, "None"], [1, "1R"], [2, "2R"], [3, "3R"], [5, "5R"]])}<p class="lab">Order</p>${chip("type", [["market", "Market"], ["limit", "Limit"], ["stop", "Stop entry"]])}<p class="lab">Stop to entry by itself</p>${chip("be", [[0, "Off"], [1, "At 1R"], [2, "At 2R"]])}` }; }
+function home() { const s = SS(), a = acct(); return `<div class="card"><h3>Replay a real NASDAQ morning</h3><p>${A.ix.days.length} real sessions from July 2024 to October 2026, minute by minute, 8:00 am to 3:55 pm New York. The date stays hidden until the end.</p>${newForm()}</div>${s.length ? `<p class="dim">${s.length} session${s.length === 1 ? "" : "s"} played.</p>` : ""}`; }
+const newForm = () => `<p class="lab">Account</p>${chip("mode", [["practice", "Practice"], ["challenge", acct() && acct().status === "on" ? `Challenge, ${usd(acct().bal)}` : "Challenge"]])}${A.cfg.mode === "challenge" ? `<p class="dim">A challenge draws any day, so you can't pick the good ones.</p>` : `<p class="lab">Days to draw from</p>`}${A.cfg.mode === "challenge" ? "" : chip("focus", [["any", "Any day"], ["retest", "Retest days"], ["breakout", "Breakout days"], ["news", "News days"], ["quiet", "No signal days"]])}<p class="lab">Start at, New York time</p>${chip("from", [["start", "8:00"], ["open", "9:30"]])}<p class="lab">Alerts</p>${chip("alerts", [[true, "Tell me the signals"], [false, "I'll find them"]])}<div class="row"><button class="b go" data-start>Start</button></div>`;
+function review() { const S = A.S, s = S.ses, d = S.done, me = d.reduce((q, x) => q + x.r, 0), plan = ((s.rt ? s.rt.r : 0) + (s.bk ? s.bk.r : 0)) / 2, rows = J().filter((x) => x.sid === A.sid), a = acct(), ln = (n, r) => r ? `<tr><td>${n}</td><td>${tm(r.t)} ${r.d > 0 ? "long" : "short"}</td><td class="${cl(r.r)}">${rt(r.r)}</td></tr>` : `<tr><td>${n}</td><td class="dim">no trade</td><td></td></tr>`;
+  return `<div class="card"><h3>${dt(s.d)}</h3><p>You: <b class="${cl(me)}">${d.length ? rt(me, 2) : "no trade"}</b>. The half and half plan: <b class="${cl(plan)}">${s.rt || s.bk ? rt(plan, 2) : "no trade"}</b>.</p><table>${ln("Retest", s.rt)}${ln("Breakout", s.bk)}</table>${s.w ? `<p class="dim">The day after a very wide day, so the plan sat out.</p>` : ""}${A.isC && !A.look && a ? `<p>Challenge: ${a.status === "passed" ? "<b class='up'>passed</b>" : a.status === "failed" ? "<b class='dn'>failed</b>" : usd(a.bal)}</p>` : ""}${A.rep ? `<p class="dim">A repeat of a day you know, so it isn't scored.</p>` : ""}<div class="row"><button class="b go" data-start>Next session</button><button class="b" data-again="${s.d}">Again</button></div></div>${rows.map(rowCard).join("")}`; }
+const rowCard = (z) => `<div class="card"><div class="h" style="display:flex;justify-content:space-between"><b class="${z.d > 0 ? "lg" : "st"}">${z.d > 0 ? "Long" : "Short"} ${tm(z.t0)} to ${tm(z.t1)}</b><b class="${cl(z.r)}">${rt(z.r, 2)}</b></div><p class="dim">In ${px(z.e)}, out ${px(z.x)} by ${z.why}. Best ${rt(z.mfe)}, worst ${rt(-z.mae)}.${z.why === "hand" ? ` Held to the stop or the close: ${rt(z.plan, 2)}.` : ""}</p><div class="chips">${[...new Set([...TAGS, ...(z.tags || [])])].map((t) => `<button class="b sm ${(z.tags || []).includes(t) ? "on" : ""}" data-tag="${z.sid}:${z.id}:${h(t)}">${h(t)}</button>`).join("")}</div><textarea style="margin-top:8px" placeholder="What did you see?" aria-label="Note" data-note="${z.sid}:${z.id}">${h(z.note)}</textarea></div>`;
+function vJournal() { const j = J(), f = A.jf ? j.filter((x) => (x.tags || []).includes(A.jf)) : j, tags = [...new Set(j.flatMap((x) => x.tags || []))]; if (!j.length) return `<div class="card"><h3>Journal</h3><p>Every trade you make in a replay lands here by itself, with tags and a note.</p></div>`;
+  return `<div class="chips"><button class="b sm ${A.jf ? "" : "on"}" data-jf="">All</button>${tags.map((t) => `<button class="b sm ${A.jf === t ? "on" : ""}" data-jf="${h(t)}">${h(t)}</button>`).join("")}</div><div class="card"><table><tr><th>Day</th><th>Side</th><th>In</th><th>Result</th></tr>${f.slice(-120).reverse().map((z) => `<tr data-open="${z.sid}:${z.day}" style="cursor:pointer"><td>${dt(z.day).replace(/^\w+, /, "")}<br><span class="dim">${h((z.tags || []).join(", "))}</span></td><td class="${z.d > 0 ? "lg" : "st"}">${z.d > 0 ? "Long" : "Short"}</td><td>${tm(z.t0)}</td><td class="${cl(z.r)}">${rt(z.r, 2)}</td></tr>`).join("")}</table><p class="dim">Tap a trade to see it on its chart.</p></div><div class="row"><button class="b" data-csv>Copy as a table</button><button class="b" data-wipe>${A.sure ? "Tap again to erase" : "Erase journal"}</button></div>`; }
+const line = (c, H = 120) => { if (c.length < 2) return ""; const hi = Math.max(...c), lo = Math.min(...c), y = (v) => 6 + (hi - v) / (hi - lo || 1) * (H - 12); return `<svg viewBox="0 0 400 ${H}" height="${H}" preserveAspectRatio="none" role="img" aria-label="Running total"><line x1="0" x2="400" y1="${y(c[0])}" y2="${y(c[0])}" stroke="rgba(255,255,255,.15)"/><polyline fill="none" stroke="#d4af37" stroke-width="2" vector-effect="non-scaling-stroke" points="${c.map((v, i) => `${(i / (c.length - 1) * 400).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/></svg>`; };
+const tab = (name, g) => g.length ? `<div class="card"><h3>${name}</h3><table><tr><th></th><th>Trades</th><th>Won</th><th>Average</th><th>Total</th></tr>${g.map((x) => `<tr><td>${h(x.k)}</td><td>${x.n}</td><td>${Math.round(x.win * 100)}%</td><td class="${cl(x.avg)}">${rt(x.avg, 2)}</td><td>${rt(x.sum)}</td></tr>`).join("")}</table></div>` : "";
+function vStats() { const j = J(), s = stats(j), ss = SS(), T = (l, v, c = "") => `<div class="tile"><span>${l}</span><b class="${c}">${v}</b></div>`; const src = { half: A.ix.rs.half, rt: A.ix.rs.rt, bk: A.ix.rs.bk, me: j.map((x) => x.r) }[A.mc.src], enough = src.length >= 10, M = enough ? monte(src, { n: A.mc.n, risk: 50, target: 11000, floor: 9400, cut: A.mc.cut ? .5 : 0 }) : null, find = coach(j, ss);
+  const mb = (k, v, l) => `<button class="b sm ${String(A.mc[k]) === String(v) ? "on" : ""}" data-mc="${k}:${v}">${l}</button>`; let fan = ""; if (M) { const all = M.paths.flat(), hi = Math.max(...all, 11000), lo = Math.min(...all, 9400), y = (v) => 4 + (hi - v) / (hi - lo) * 152; fan = `<svg viewBox="0 0 400 160" height="160" preserveAspectRatio="none" role="img" aria-label="Forty possible runs">${M.paths.map((p) => `<polyline fill="none" stroke="rgba(91,134,255,.35)" vector-effect="non-scaling-stroke" points="${p.map((v, i) => `${(i / (p.length - 1) * 400).toFixed(0)},${y(v).toFixed(0)}`).join(" ")}"/>`).join("")}<line x1="0" x2="400" y1="${y(11000)}" y2="${y(11000)}" stroke="#d4af37" stroke-dasharray="4 4"/><line x1="0" x2="400" y1="${y(9400)}" y2="${y(9400)}" stroke="#ff4d5e" stroke-dasharray="4 4"/></svg>`; }
+  const months = {}; for (const x of ss) (months[x.day.slice(0, 7)] ??= []).push(x); const cal = Object.entries(months).sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 6).map(([m, v]) => `<p class="lab">${new Date(m + "-15T12:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" })}</p><div class="cal">${v.sort((a, b) => a.day < b.day ? -1 : 1).map((x) => `<div class="${x.r > 0 ? "w" : x.r < 0 ? "l" : ""}">${dow(x.day)} ${+x.day.slice(8)}<b>${x.n ? rt(x.r) : "sat out"}</b></div>`).join("")}</div>`).join("");
+  return `${j.length ? `<div class="tiles">${T("Trades", s.n)}${T("Won", Math.round(s.win * 100) + "%")}${T("Average", rt(s.avg, 2), cl(s.avg))}${T("Total", rt(s.sum), cl(s.sum))}${T("Worst dip", s.dd.toFixed(1) + "R")}${T("Losing run", s.ls)}</div><div class="card"><h3>Running total, in R</h3>${line(s.curve)}<p class="dim">Average win ${rt(s.aw, 2)}, average loss ${s.al ? rt(s.al, 2) : "none yet"}, profit factor ${s.pf === Infinity ? "no losses yet" : s.pf.toFixed(2)}. Held ${Math.round(s.hold)} minutes on average.${s.n < 50 ? ` Only ${s.n} trade${s.n === 1 ? "" : "s"}: the true average could be ${s.n > 1 ? rt(s.avg - 2 * s.err, 2) + " to " + rt(s.avg + 2 * s.err, 2) : "anything"}.` : ""}</p></div>` : `<div class="card"><h3>Your numbers</h3><p>Play a session and trade it. Win rate, averages, dips and patterns fill in here.</p></div>`}
+  <div class="card"><h3>Coach</h3>${find.length ? find.map((t) => `<p>${h(t)}</p>`).join("") + `<p class="dim">Leads, not proof, until you have 50 trades or more.</p>` : `<p>Speaks up after 5 trades of the same kind.</p>`}</div><div class="cols">${tab("Tags", groups(j, (x) => x.tags || []))}${tab("Side", groups(j, (x) => x.d > 0 ? "Long" : "Short"))}${tab("Time in, New York", groups(j, (x) => `${tm(Math.floor(x.t0 / 30) * 30)}`))}${tab("Weekday", groups(j, (x) => dow(x.day)))}${tab("How it ended", groups(j, (x) => x.why))}${j.length ? `<div class="card"><h3>How far trades go</h3><p>Winners went <b>${s.maeW.toFixed(2)}R</b> against you first, on average.</p><p>Losers were up <b>${s.mfeL.toFixed(2)}R</b> first, on average.</p></div>` : ""}</div>${cal ? `<div class="card"><h3>Calendar</h3>${cal}</div>` : ""}
+  <div class="card"><h3>Monte Carlo: what could happen</h3><div class="chips">${mb("src", "half", "Half and half")}${mb("src", "rt", "Retest")}${mb("src", "bk", "Breakout")}${mb("src", "me", "My trades")}</div><div class="chips">${mb("n", 100, "100")}${mb("n", 200, "200")}${mb("n", 300, "300")}${mb("cut", 1, "Half the edge")}${mb("cut", 0, "Full edge")}</div>${M ? `<div style="margin-top:10px">${fan}</div><p>From $10,000, risking $50 a ${A.mc.src === "half" ? "day ($25 on each half when both fire)" : "trade"}: <b class="up">${Math.round(M.pass * 100)}%</b> reach $11,000 and <b class="dn">${Math.round(M.fail * 100)}%</b> hit $9,400 within ${A.mc.n}.</p><p class="dim">Middle result ${usd(M.mid)}. Bad luck ${usd(M.low)}, good luck ${usd(M.high)}. Typical worst dip ${usd(M.dd)}. ${A.mc.src === "me" ? "" : "The tested results are futures from July 2024 on, a strong stretch, so half the edge is the fairer setting."}</p>` : `<p>Needs 10 of your own trades first.</p>`}</div>`; }
+function vAcct() { const a = acct(), tr = db.get("tries", []); const pre = [["vest", "Vest $10K", 10000, 11000, 9400, 0], ["fifty", "Vest $50K", 50000, 55000, 47000, 0], ["own", "My own", 10000, 11000, 9400, 0]];
+  return `${a ? `<div class="card"><h3>${a.status === "on" ? "Challenge running" : a.status === "passed" ? "Passed" : "Failed"}</h3><p><b style="font-size:26px">${usd(a.bal)}</b></p><span class="dim">To the target ${usd(a.target)}</span><div class="bar"><i style="width:${Math.max(0, Math.min(100, (a.bal - a.start) / (a.target - a.start) * 100))}%"></i></div><span class="dim">Room used before ${usd(a.floor)}</span><div class="bar"><i class="r" style="width:${Math.max(0, Math.min(100, (a.start - a.bal) / (a.start - a.floor) * 100))}%"></i></div>${line(a.curve)}<p class="dim">${a.days} session${a.days === 1 ? "" : "s"} played.${a.daily ? ` Daily limit ${usd(a.daily)}.` : ""}</p>${a.status === "on" ? `<div class="row"><button class="b go" data-cgo>Play the next day</button></div>` : ""}</div>` : ""}
+  <div class="card"><h3>${a ? "Start over" : "Prop firm challenge"}</h3><p>Trade hidden days in a row under real rules. The account fails the moment open losses touch the limit. No going back in time.</p><div class="chips">${pre.map((p) => `<button class="b sm" data-pre="${p.slice(2).join()}">${p[1]}</button>`).join("")}</div><div class="f2" style="margin-top:10px">${[["start", "Start", 10000], ["target", "Pass at", 11000], ["floor", "Fail at", 9400], ["daily", "Daily loss limit, 0 for none", 0]].map(([k, l, v]) => `<label>${l}<input inputmode="numeric" id="q-${k}" value="${v}"></label>`).join("")}</div><div class="row"><button class="b go" data-cnew>${a && a.status === "on" ? A.sure2 ? "Tap again to replace the running one" : "Start a new challenge" : "Start the challenge"}</button></div><p class="dim">Vest limits as we have them for the 1-Step. Check your own account page for the exact rules.</p></div>${tr.length ? `<div class="card"><h3>Past attempts</h3><p>${tr.filter((x) => x.s === "passed").length} passed, ${tr.filter((x) => x.s === "failed").length} failed.</p></div>` : ""}`; }
+function sheet(k) { const S = A.S, i = k === "goto" ? `<h3>Go to</h3><div class="list">${[["570", "9:30, the open"], ["575", "9:35, 5 minute range set"], ["600", "10:00, 30 minute range set"], ["news", "Next news"], ["brk", "Next break of the range"], ["q", "Next 15 minute close"], ["exit", "When my trade closes"], ["end", "End of the day"]].map(([v, l]) => `<button class="b" data-goto="${v}" ${(/^\d/.test(v) && now(S) >= +v) || (v === "news" && !S.ses.ev.some((e) => e[0] > now(S))) || (v === "exit" && !S.legs.length) ? "disabled" : ""}>${l}</button>`).join("")}</div>` : k === "show" ? `<h3>Show on the chart</h3><div class="list">${[["or", "Opening range"], ["lv", "Night and yesterday's highs and lows"], ["avg", "Average price since 9:30"], ["ema", "20 bar average"], ["flat", "Close everything at 3:55"]].map(([v, l]) => `<button class="b ${A.cfg[v] ? "on" : ""}" data-flip="${v}">${l}: ${A.cfg[v] ? "on" : "off"}</button>`).join("")}</div>` : `<h3>New session</h3>${S && !A.over && S.i ? `<p class="dim">${A.isC ? "Finish this challenge day first. Leaving would skip a losing day." : "This session ends without a score."}</p>` : ""}${A.isC && !A.over && S && S.i ? "" : newForm()}`; $("#sheet").innerHTML = `<div class="sheet" data-shut><div role="dialog">${i}<div class="row"><button class="b" data-shut>Close</button></div></div></div>`; A.sheet = k; bind($("#sheet")); }
+const shut = () => { $("#sheet").innerHTML = ""; A.sheet = null; };
+
+function draw() { const S = A.S, t = A.tab; let body; if (t === "replay") { const v = vReplay(); body = v.b || `<div class="two"><div>${v.left}</div><div>${v.right}</div></div>`; } else body = t === "journal" ? vJournal() : t === "stats" ? vStats() : vAcct();
+  $("#app").innerHTML = `<div class="top"><a href="./" aria-label="Back to the trading app">Back</a>${t === "replay" && S ? `<div class="clock" id="clk">${tm(now(S))}</div><div class="sub">New<br>York</div><div class="sub" id="bal">${balance()}</div>` : `<div class="clock">NQ Replay</div>`}</div>${body}`; $(".tabs").innerHTML = [["replay", "Replay"], ["journal", "Journal"], ["stats", "Stats"], ["acct", "Challenge"]].map(([k, l]) => `<button class="${t === k ? "on" : ""}" data-tab="${k}">${l}</button>`).join(""); bind(document); const a = $("#c1"), b = $("#c2"); if (a) hook(a, 0); if (b) hook(b, 1); paint(); }
+function bind(root) { if (!root) return; const on = (q, f) => root.querySelectorAll(`[data-${q}]`).forEach((e) => { e.onclick = (v) => f(e.getAttribute(`data-${q}`), e, v); }), row = (id, f) => { const [s, i] = id.split(":"), j = J(), z = j.find((x) => String(x.sid) === s && String(x.id) === i); if (z) { f(z); db.set("journal", j); } };
+  on("tab", (k) => { A.play = false; A.tab = k; A.sure = A.sure2 = 0; if (k !== "replay" && A.S && !A.over) keep(); draw(); scrollTo(0, 0); }); on("tf", (m) => { A.tf = +m; A.view[0].off = 0; saveCfg(); draw(); }); on("start", () => { const was = A.sheet; shut(); if (A.cfg.mode === "challenge" && !(acct() && acct().status === "on")) { A.tab = "acct"; return draw(); } start(); }); on("again", (d) => start(d, true));
+  on("play", () => { A.play = !A.play; A.say = ""; draw(); loop(); }); on("step", (n) => { A.say = ""; run(+n); }); on("back", () => { A.S.i = Math.max(0, A.S.i - 5); A.say = ""; keep(); draw(); }); on("speed", () => { A.cfg.speed = (A.cfg.speed + 1) % 5; saveCfg(); const p = A.play; draw(); if (p) loop(); }); on("sheet", (k) => { A.play = false; sheet(k); });
+  on("shut", (_, e, v) => { if (v.target === e) shut(); }); on("flip", (k) => { A.cfg[k] = !A.cfg[k]; if (k === "flat" && A.S) A.S.cfg.flat = A.cfg.flat; saveCfg(); draw(); sheet("show"); });
+  on("goto", (k) => { shut(); A.say = ""; const S = A.S; if (/^\d/.test(k)) return until(() => now(S) >= +k); if (k === "news") return until(() => S.ses.ev.some((e) => e[0] === now(S))); if (k === "q") return until(() => now(S) % 15 === 0); if (k === "exit") { const n = S.done.length; return until(() => S.done.length > n); } if (k === "end") return until(() => false); if (k === "brk") return until(() => { const r = range(S, 570, 600) || range(S, 570, 575); if (!r) return false; const c = last(S), p = S.ses.m[S.i - 2][3]; if ((c > r[0] && p <= r[0]) || (c < r[1] && p >= r[1])) { A.say = `${tm(now(S))} closed ${c > r[0] ? "above" : "below"} the range`; return true; } return false; }); });
+  on("c", (v) => { const k = v.slice(0, v.indexOf(":")), x = v.slice(k.length + 1), S = A.S; A.cfg[k] = x === "true" ? true : x === "false" ? false : isNaN(+x) ? x : +x; if (S) { if (k === "stop" && x === "l") A.line.s = Math.round((last(S) - .25 * S.ses.a) * 4) / 4; if (k === "type" && x !== "market") A.line.p = Math.round((last(S) + (x === "limit" ? -10 : 10)) * 4) / 4; if (k === "be") S.cfg.be = A.cfg.be; } saveCfg(); const sh = A.sheet; draw(); if (sh) sheet(sh); });
+  on("o", (d) => order(+d)); on("be", (i) => { const g = A.S.legs.find((x) => x.id === +i), e = amend(A.S, +i, { s: g.e }); A.say = e ? "Price has to be on your side of the entry first" : "Stop is at your entry"; keep(); draw(); }); on("half", (i) => { close(A.S, +i, .5); A.say = "Half is off"; keep(); draw(); }); on("x", (i) => { const z = close(A.S, +i); A.say = `Closed: ${rt(z.r, 2)}, ${usd(z.usd)}`; keep(); draw(); }); on("cancel", (i) => { A.S.pend = A.S.pend.filter((p) => p.id !== +i); keep(); draw(); });
+  on("tag", (v) => { const k = v.split(":").slice(0, 2).join(":"), t = v.slice(k.length + 1); row(k, (z) => { z.tags = (z.tags || []).includes(t) ? z.tags.filter((x) => x !== t) : [...z.tags || [], t]; }); draw(); }); root.querySelectorAll("[data-note]").forEach((e) => { e.oninput = () => row(e.dataset.note, (z) => { z.note = e.value.slice(0, 1000); }); });
+  on("jf", (t) => { A.jf = t; draw(); }); on("open", async (v) => { const [sid, day] = v.split(":"); try { const ses = await load(day), S = newSession(ses, {}); S.i = FLAT - T0; S.done = J().filter((x) => String(x.sid) === sid); const s = SS().find((x) => String(x.sid) === sid); S.bal = S.day0 + (s ? s.usd : 0); A.S = S; A.sid = +sid; A.over = true; A.look = 1; A.isC = false; A.say = ""; A.tab = "replay"; A.tf = 5; A.view[0] = { n: 96, off: 0 }; } catch (e) { A.say = e.message; } draw(); scrollTo(0, 0); });
+  on("csv", (_, e) => { const t = ["day,side,in,out,entry,stop,exit,R,dollars,best,worst,ended,tags,note", ...J().map((z) => [z.day, z.d > 0 ? "long" : "short", tm(z.t0), tm(z.t1), z.e, z.s0, z.x, z.r, z.usd, z.mfe, z.mae, z.why, (z.tags || []).join(" / "), `"${String(z.note || "").replace(/"/g, '""')}"`].join())].join("\n"); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { e.textContent = "Copied"; }, () => { e.textContent = "Could not copy"; }); });
+  on("wipe", () => { if (A.sure) { db.set("journal", []); db.set("sessions", []); A.sure = 0; } else A.sure = 1; draw(); }); on("mc", (v) => { const [k, x] = v.split(":"); A.mc[k] = isNaN(+x) ? x : +x; draw(); });
+  on("pre", (v) => { ["start", "target", "floor", "daily"].forEach((k, i) => { $("#q-" + k).value = v.split(",")[i]; }); }); on("cnew", (_, e) => { const g = (k) => parseFloat(String($("#q-" + k).value).replace(/[^0-9.]/g, "")) || 0, a = { start: g("start"), target: g("target"), floor: g("floor"), daily: g("daily") }; if (!(a.floor < a.start && a.start < a.target)) { e.textContent = "Fail at must be below the start, pass above it"; return; } if (acct() && acct().status === "on" && !A.sure2) { A.sure2 = 1; e.textContent = "Tap again to replace the running one"; return; } A.sure2 = 0; db.set("acct", { ...a, bal: a.start, curve: [a.start], days: 0, status: "on" }); A.cfg.mode = "challenge"; saveCfg(); A.tab = "replay"; start(); }); on("cgo", () => { A.cfg.mode = "challenge"; saveCfg(); A.tab = "replay"; if (A.S && A.isC && !A.over) draw(); else start(); }); }
+addEventListener("resize", paint); addEventListener("keydown", (e) => { if (A.tab !== "replay" || !A.S || A.over || /INPUT|TEXTAREA/.test(e.target.tagName)) return; if (e.code === "Space") { e.preventDefault(); A.play = !A.play; draw(); loop(); } if (e.key === "ArrowRight") run(e.shiftKey ? 5 : 1); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { A.play = false; if (A.S) keep(); } });
+(async () => { try { const r = await fetch("replay-index.json"); if (!r.ok) throw 0; A.ix = await r.json(); await resume(); draw(); } catch { $("#app").innerHTML = `<div class="top"><a href="./">Back</a></div><div class="card"><h3>The sessions did not load</h3><p>Check your connection and open this page again.</p></div>`; } })();
+
+})();
+</script>
+</body>
+</html>
