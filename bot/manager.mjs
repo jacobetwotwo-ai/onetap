@@ -2932,7 +2932,7 @@ function recommend({ positions, orders, mids, equity, stopFor, mentorRows = [], 
         out.push({ ...base, level: "hold", title: "Hold. No stop move", detail: "D20 is out on a daily close beyond the 14-day extreme, or the stop. Nothing comes off early: the few trades that run far pay for the rest.", ev: ["d20hold", "d20", "trend"] });
       }
     } else if (K.kind === "ORB") {
-      out.push({ ...base, level: "hold", title: "Hold. Closes itself at 3:55 pm New York", detail: "NASDAQ breakout: no target and no stop moves. The server closes it at the end of the day.", ev: [] });
+      out.push({ ...base, level: "hold", title: "Hold. Closes itself at 3:55 pm New York", detail: "NASDAQ retest and breakout, half each: no target and no stop moves. The server closes them at the end of the day.", ev: [] });
     } else if (K.kind === "DISCRETION") {
       out.push({ ...base, level: "hold", title: "Your call: discretion trade", detail: "You overrode the off-plan rules for this one. Stop stays, risk 5% or less; the Stats tab scores how your calls do.", ev: ["discretion"] });
     } else if (K.kind === "COPY" && !K.mentor) {
@@ -3592,9 +3592,13 @@ function entryTags(fills) {
   return out;
 }
 
-// NASDAQ breakout on Hyperliquid (breakout-on-hyperliquid-test-2026-12-28). The alert service finds the signal on Vest's prices and writes nq-break.json;
-// this trades it on xyz:XYZ100: market in with the stop attached, no target, all out at 3:55 pm New York. One try a day. Switch: the file ./orb-on.
-var ORB = { coin: "xyz:XYZ100", file: "/opt/manager/nq-break.json", risk: 1, fresh: 5, flat: 955 };
+// NASDAQ on Hyperliquid, half and half (retest-vs-breakout-volume-news-test-2026-12-29): the 5-minute range retest and the breakout, 0.5% risk each.
+// The alert service finds both signals on Vest's prices and writes one file for each; this trades them on xyz:XYZ100: market in with its own stop attached,
+// no target, everything out at 3:55 pm New York. One try a day for each half. The second half may add to the first, never against it. Switch: the file ./orb-on.
+var ORB = { coin: "xyz:XYZ100", risk: 0.5, fresh: 5, flat: 955, legs: {
+  retest: { file: "/opt/manager/nq-retest.json", name: "range retest", from: 575, to: 700 },
+  brk: { file: "/opt/manager/nq-break.json", name: "breakout", from: 600, to: 730 }
+} };
 function nyMinutes(ms) {
   const f = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
   const o = Object.fromEntries(f.formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
@@ -3609,21 +3613,40 @@ function orbSignal(b, t) {
   return t - p.sig >= 1 && t - p.sig <= ORB.fresh && t - day2 * 1440 < ORB.flat - 60 ? { d: p.d, dist, sig: p.sig } : null;
 }
 async function orbPass({ hl, state, now, live: live2, auto, on, read, save, say, note }) {
-  const t = nyMinutes(now), day2 = Math.floor(t / 1440), S2 = state.orb ||= {}, nm = "NASDAQ", o = S2.open;
+  const t = nyMinutes(now), day2 = Math.floor(t / 1440), m = t - day2 * 1440, S2 = state.orb ||= {}, nm = "NASDAQ", o = S2.open;
   const cal = (ms) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Edmonton", hour: "numeric", minute: "2-digit" }).format(new Date(ms)).toLowerCase();
+  S2.did ||= {};
+  if (o) o.legs ||= { brk: { units: 0 } };
+  const names = (l) => Object.keys(l || {}).map((k) => ORB.legs[k].name).join(" + ") || "trade";
   const done = async (text) => {
     delete S2.open;
     save();
     note(text.split("\n")[0]);
     await say(text);
   };
+  /** The next half to enter now, or null. */
+  const waiting = () => {
+    if (!on || !live2 || !auto) return null;
+    for (const [k, L] of Object.entries(ORB.legs)) {
+      if (S2.did[k] === day2 || m < L.from || m > L.to) continue;
+      let g = null;
+      try {
+        g = orbSignal(read(L.file), t);
+      } catch {
+      }
+      if (g) return { ...g, k, name: L.name };
+    }
+    return null;
+  };
+  const sig = waiting();
+  let snap = null;
   if (o) {
     const due = t >= o.day * 1440 + ORB.flat;
-    if (!due && now - (o.look || 0) < 5 * 6e4 - 2e4) return "holding";
+    if (!due && !sig && now - (o.look || 0) < 5 * 6e4 - 2e4) return "holding";
     if (!live2) return "not live";
     o.look = now;
     if (!hl.assets || !hl.assets[ORB.coin]) await hl.loadMeta();
-    const snap = await hl.snapshot();
+    snap = await hl.snapshot();
     if (snap.posRead === false || !snap.ordersRead) return note("account not read, trying again next minute");
     const fills = (await hl.fills(o.at - 6e4).catch(() => null) || []).filter((f) => f.coin === ORB.coin), p = snap.positions.find((x) => x.coin === ORB.coin);
     const reopened = fills.some((f) => f.time > o.at + 12e4 && Number(f.startPosition) === 0 && /^Open/.test(f.dir || ""));
@@ -3637,63 +3660,68 @@ async function orbPass({ hl, state, now, live: live2, auto, on, read, save, say,
         save();
         return "gone, checking once more";
       }
-      await done(`${nm} BREAKOUT on Hyperliquid is closed (the stop, or by hand).${pnl()}`);
+      await done(`${nm} ${names(o.legs)} on Hyperliquid is closed (the stop, or by hand).${pnl()}`);
       return "closed";
     }
     if (reopened || (p.szi > 0 ? 1 : -1) !== o.d) {
-      await done(`${nm} BREAKOUT on Hyperliquid: the open ${nm} trade isn't the server's any more, so it's yours to close.`);
+      await done(`${nm} on Hyperliquid: the open ${nm} trade isn't the server's any more, so it's yours to close.`);
       return "handed over";
     }
+    const ks = Object.keys(o.legs), total = ks.reduce((s, k) => s + (o.legs[k].units || 0), 0), size = Math.abs(p.szi);
+    const out1 = ks.length > 1 ? ks.find((k) => Math.abs(size - (total - o.legs[k].units)) < 0.02 * total && !slOrders(snap, ORB.coin).some((x) => Math.abs(x.tpx - o.legs[k].stop) < 1e-9)) : null;
+    if (out1) {
+      delete o.legs[out1];
+      if (state.pos) delete state.pos[ORB.coin];
+      save();
+      await say(`${nm} ${ORB.legs[out1].name} half on Hyperliquid was stopped out. The ${names(o.legs)} half stays on with its own stop.`);
+    }
     save();
-    if (!due) return "holding";
-    let steps, err = null;
-    try {
-      steps = await closeAll(hl, { coin: ORB.coin, snap }, {});
-      const bad = steps.find((x) => x.error || x.warn);
-      if (bad && !/^closed /.test(steps[0].label)) err = bad.label;
-      if (/^closed only/.test(steps[0].label)) err = steps[0].label;
-    } catch (e) {
-      err = String(e.message || e).slice(0, 160);
-    }
-    if (err) {
-      note("close failed, trying again next minute: " + err);
-      if (!o.warned) {
-        o.warned = 1;
-        save();
-        await say(`${nm} BREAKOUT on Hyperliquid did not close yet. The server tries again every minute and your stop is still on. If it's still open in 5 minutes, close it by hand.`);
+    if (due) {
+      let steps, err = null;
+      try {
+        steps = await closeAll(hl, { coin: ORB.coin, snap }, {});
+        const bad = steps.find((x) => x.error || x.warn);
+        if (bad && !/^closed /.test(steps[0].label)) err = bad.label;
+        if (/^closed only/.test(steps[0].label)) err = steps[0].label;
+      } catch (e) {
+        err = String(e.message || e).slice(0, 160);
       }
-      return "close failed";
+      if (err) {
+        note("close failed, trying again next minute: " + err);
+        if (!o.warned) {
+          o.warned = 1;
+          save();
+          await say(`${nm} on Hyperliquid did not close yet. The server tries again every minute and your stop is still on. If it's still open in 5 minutes, close it by hand.`);
+        }
+        return "close failed";
+      }
+      fills.push(...(await hl.fills(now - 6e4).catch(() => null) || []).filter((f) => f.coin === ORB.coin && !fills.some((g) => g.tid !== void 0 && g.tid === f.tid)));
+      await done(`${nm} ${names(o.legs)} on Hyperliquid closed for the day: ${steps[0].label}.${pnl()}`);
+      return "closed";
     }
-    fills.push(...(await hl.fills(now - 6e4).catch(() => null) || []).filter((f) => f.coin === ORB.coin && !fills.some((g) => g.tid !== void 0 && g.tid === f.tid)));
-    await done(`${nm} BREAKOUT on Hyperliquid closed for the day: ${steps[0].label}.${pnl()}`);
-    return "closed";
+    if (!sig) return "holding";
   }
-  if (!on || !live2 || !auto || S2.day === day2) return "off or done";
-  const m = t - day2 * 1440;
-  if (m < 600 || m > 730) return "outside hours";
-  let sig = null;
-  try {
-    sig = orbSignal(read(), t);
-  } catch {
-    return "no signal file";
+  if (!sig) return !on || !live2 || !auto ? "off" : "no signal";
+  if (!snap) {
+    if (!hl.assets || !hl.assets[ORB.coin]) await hl.loadMeta();
+    snap = await hl.snapshot();
+    if (snap.posRead === false || !snap.ordersRead) return note("signal seen but the account was not read, trying again next minute");
   }
-  if (!sig) return "no signal";
-  if (!hl.assets || !hl.assets[ORB.coin]) await hl.loadMeta();
-  const snap = await hl.snapshot();
-  if (snap.posRead === false || !snap.ordersRead) return note("signal seen but the account was not read, trying again next minute");
-  const side = sig.d > 0 ? "LONG" : "SHORT";
+  const side = sig.d > 0 ? "LONG" : "SHORT", what = `${nm} ${sig.name} ${side.toLowerCase()}`;
   const skip = async (why) => {
-    S2.day = day2;
+    S2.did[sig.k] = day2;
     save();
     note("skipped: " + why);
-    await say(`NOT TAKEN on Hyperliquid: ${nm} breakout ${side.toLowerCase()}, ${why}. The Vest text is separate.`);
+    await say(`NOT TAKEN on Hyperliquid: ${what}, ${why}. The Vest text is separate.`);
     return "skipped";
   };
-  if (snap.positions.some((p) => p.coin === ORB.coin)) return skip("a NASDAQ trade is already open there");
+  const cur = snap.positions.find((p2) => p2.coin === ORB.coin), before = cur ? Math.abs(cur.szi) : 0, stops0 = slOrders(snap, ORB.coin).length;
+  if (o && sig.d !== o.d) return skip("the other half is open the other way");
+  if (cur && !o) return skip("a NASDAQ trade is already open there");
   if (snap.orders.some((x) => x.coin === ORB.coin && !x.ro && !x.trig)) return skip("a NASDAQ order is already waiting there");
-  const heat = (snap.positions.reduce((s, p) => {
-    const sl = slOrders(snap, p.coin), st = sl.length ? sl[0].tpx : null;
-    return s + (st === null ? Math.abs(p.pv) : Math.max(0, (p.szi > 0 ? p.entry - st : st - p.entry) * Math.abs(p.szi)));
+  const heat = (snap.positions.reduce((s, p2) => {
+    const sl = slOrders(snap, p2.coin), st = sl.length ? sl[0].tpx : null;
+    return s + (st === null ? Math.abs(p2.pv) : Math.max(0, (p2.szi > 0 ? p2.entry - st : st - p2.entry) * Math.abs(p2.szi)));
   }, 0) + pendingRisk(snap.orders)) / snap.equity * 100;
   if (heat + ORB.risk > HEAT + 1e-9) return skip(`total risk would be ${(heat + ORB.risk).toFixed(1)}% and the cap is ${HEAT}%`);
   const mid = snap.mids[ORB.coin];
@@ -3702,7 +3730,8 @@ async function orbPass({ hl, state, now, live: live2, auto, on, read, save, say,
   if (p.tooSmall) return skip("too small at this account size");
   p.snap = snap;
   p.tag = "ORB";
-  S2.day = day2;
+  if (cur && cur.lev > 0) p.lev = cur.lev;
+  S2.did[sig.k] = day2;
   S2.calDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton" }).format(new Date(now));
   save();
   let steps = [], err = null;
@@ -3711,19 +3740,24 @@ async function orbPass({ hl, state, now, live: live2, auto, on, read, save, say,
   } catch (e) {
     err = String(e.message || e).slice(0, 160);
   }
-  const filled = steps.some((x) => /^market entry filled/.test(x.label));
-  let have = filled;
-  if (!filled) {
-    const again = await hl.snapshot().catch(() => null), q = again && again.positions.find((x) => x.coin === ORB.coin);
-    have = !!q && (q.szi > 0 ? 1 : -1) === sig.d;
-    if (have && !slOrders(again, ORB.coin).length) await ensureStop(hl, ORB.coin, side, p.stop, Math.abs(q.szi), steps, {}, "stop missing after the entry");
+  const fill = steps.map((x) => /^market entry filled ([\d.]+)/.exec(x.label)).find(Boolean);
+  let have = !!fill, units = fill ? Number(fill[1]) : p.units;
+  if (!fill) {
+    const again = await hl.snapshot().catch(() => null), q = again && again.positions.find((x) => x.coin === ORB.coin), grown = q ? Math.abs(q.szi) - before : 0;
+    have = !!q && (q.szi > 0 ? 1 : -1) === sig.d && grown > 1e-9;
+    if (have) units = grown;
+    if (have && slOrders(again, ORB.coin).length <= stops0) await ensureStop(hl, ORB.coin, side, p.stop, grown, steps, {}, "stop missing after the entry");
     if (!again) err = (err || "no answer") + ". The account could not be read, CHECK HYPERLIQUID NOW";
   }
-  if (have) S2.open = { d: sig.d, at: now, day: day2, look: now };
+  if (have) {
+    if (o) o.legs[sig.k] = { units, stop: p.stop };
+    else S2.open = { d: sig.d, at: now, day: day2, look: now, legs: { [sig.k]: { units, stop: p.stop } } };
+    if (state.pos) delete state.pos[ORB.coin];
+  }
   save();
   const lab = steps.map((x) => x.label).join(" / "), out = new Date(now + (day2 * 1440 + ORB.flat - t) * 6e4);
-  note(`${side} ${p.units}: ${lab || err}`);
-  await say(have ? `ENTERED on Hyperliquid by itself: ${nm} breakout ${side.toLowerCase()} ${p.units} at ${ORB.risk}% risk, stop ${p.stop}.\n${steps.filter((x) => x.error || x.warn).map((x) => x.label).join("\n")}\nIt closes itself at ${cal(out)}. Nothing to do there. The Vest trade is still yours to place.`.replace(/\n\n/, "\n") : `NOT ENTERED on Hyperliquid: ${nm} breakout ${side.toLowerCase()}. ${err || lab}`);
+  note(`${sig.name} ${side} ${units}: ${lab || err}`);
+  await say(have ? `ENTERED on Hyperliquid by itself: ${what} ${units} at ${ORB.risk}% risk, stop ${p.stop}.${o ? " This adds to the half already open, each keeps its own stop." : ""}\n${steps.filter((x) => x.error || x.warn).map((x) => x.label).join("\n")}\nIt closes itself at ${cal(out)}. Nothing to do there. The Vest trade is still yours to place.`.replace(/\n\n/, "\n") : `NOT ENTERED on Hyperliquid: ${what}. ${err || lab}`);
   return have ? "entered" : "not entered";
 }
 
@@ -4105,7 +4139,7 @@ async function main() {
     if (last && now - last > 10 * 6e4) await tg(`Trade manager was not running for about ${Math.round((now - last) / 6e4)} minutes and is back now. Your stops sat on Hyperliquid the whole time.`);
   } catch {
   }
-  await orbPass({ hl, state, now, live: LIVE, auto: process.env.AUTO_ENTRY === "1", on: existsSync2("./orb-on"), read: () => JSON.parse(readFileSync2(process.env.ORB_SIGNAL || ORB.file, "utf8")), save: () => writeFileSync2(STATE, JSON.stringify(state, null, 1)), say: tg, note: (t) => {
+  await orbPass({ hl, state, now, live: LIVE, auto: process.env.AUTO_ENTRY === "1", on: existsSync2("./orb-on"), read: (f) => JSON.parse(readFileSync2(f, "utf8")), save: () => writeFileSync2(STATE, JSON.stringify(state, null, 1)), say: tg, note: (t) => {
     log(STATE, { now, note: "breakout: " + t });
     console.log(`${new Date(now).toISOString()} breakout: ${t}`);
   } }).catch((e) => {

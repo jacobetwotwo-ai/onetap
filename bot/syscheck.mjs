@@ -50,10 +50,12 @@ function checkCode(rules, files, dir) {
     if (!files[f]) bad.push(`${f} is missing from the repo`);
     else if (!syntax(f, files[f], dir)) bad.push(`${f} in the repo does not parse (a broken upload)`);
   }
-  const BRK = obj(a, "BRK"), TREND2 = obj(a, "TREND2"), MG = obj(a, "MG");
+  const BRK = obj(a, "BRK"), TREND2 = obj(a, "TREND2"), MG = obj(a, "MG"), RET = obj(a, "RET");
   const pairs = [
     ["breakout size", rules.breakout, BRK && pick(BRK.two, ["small", "big", "from"])],
     ["breakout rule", rules.breakoutRule, pick(BRK, Object.keys(rules.breakoutRule || {}))],
+    ["retest size", rules.retest, RET && pick(RET.two, ["small", "big", "from"])],
+    ["retest rule", rules.retestRule, pick(RET, Object.keys(rules.retestRule || {}))],
     ["Trend size", rules.trend, pick(TREND2, ["small", "big", "from"])],
     ["mentor size at half", rules.mentor && rules.mentor.half, MG && pick(MG.half, ["small", "big", "from"])],
     ["mentor size at full", rules.mentor && rules.mentor.full, MG && pick(MG.full, ["small", "big", "from"])],

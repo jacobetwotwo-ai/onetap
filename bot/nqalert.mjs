@@ -627,7 +627,9 @@ TREND: the hard stop on your ${side(d).toLowerCase()} was hit at ${n03(stop)}, $
 It would close by itself. Nothing to do.`;
 
 // src/nqbreak.js
-var BRK = { or0: 570, or1: 600, last: 720, flat: 955, wide: 1.3, stop: 0.3, late: 4, cost: 6e-5, keep: 400, minOn: 40, plan: 465, market: "NAS100-PERP", two: { big: 100, small: 50, from: 10300 }, test: 0.2 };
+var BRK = { or0: 570, or1: 600, last: 720, flat: 955, wide: 1.3, stop: 0.3, late: 4, cost: 6e-5, keep: 400, minOn: 40, plan: 465, market: "NAS100-PERP", two: { big: 50, small: 25, from: 10300 }, test: 0.2 };
+// The other half since Dec 29 2026: the 5-minute range retest (one-minute-high-reward-test-2026-12-29)
+var RET = { or1: 575, last: 690, stop: 0.25, late: 4, two: { big: 50, small: 25, from: 10300 }, test: 0.3 };
 var TREND2 = { big: 50, small: 25, from: 10300 };
 var sized = (w) => {
   const from = w.from.toLocaleString("en-US");
@@ -639,7 +641,7 @@ var sized = (w) => {
     buttons: (a, b) => [[`$${w.big}: size ${a}`, { copy: String(a) }], [`$${w.small}: size ${b}`, { copy: String(b) }]]
   };
 };
-var BZ = sized(BRK.two);
+var BZ = sized(BRK.two), RZ = sized(RET.two);
 var side4 = (d) => d > 0 ? "LONG" : "SHORT";
 var qt = (v) => Math.round(v * 4) / 4;
 /** Today's levels from closed 15-minute candles [t, o, h, l, c] in New York minutes, or null when any part is missing. */
@@ -662,17 +664,18 @@ function brkFirst(v, m1, day2) {
   return null;
 }
 /** Stop: 0.3 of the average cash-session range over the last 14 full sessions (avg, in points). */
-function brkTicket(d, px, avg) {
+function brkTicket(d, px, avg, rule = BRK) {
   if (!(px > 0) || !(avg > 0) || avg > px * 0.1) return null;
-  const stop = qt(px - d * BRK.stop * avg), R = (px - stop) * d;
+  const stop = qt(px - d * rule.stop * avg), R = (px - stop) * d;
   if (!(R > 0)) return null;
-  const u = (usd2) => Math.floor(usd2 / R * 100) / 100, big2 = u(BRK.two.big), units = u(BRK.two.small);
+  const u = (usd2) => Math.floor(usd2 / R * 100) / 100, big2 = u(rule.two.big), units = u(rule.two.small);
   return units >= 0.02 ? { d, e: qt(px), stop, R, units, big: big2 } : null;
 }
 var brkR = (p, x) => ((x - p.e) * p.d - BRK.cost * p.e) / Math.abs(p.e - p.stop);
-var brkEnter = (k, by) => [
+var brkEnter = (k, by, other = null) => [
   `ENTER NOW: ${side4(k.d)} BREAKOUT on NASDAQ`,
   `Get in by ${by} or skip it.`,
+  ...other ? ["", `Second half. If you're in the retest ${side4(other.d).toLowerCase()}, keep it and its stop at ${n22(other.stop)}, and add this one.`] : [],
   "",
   `1. ${k.d > 0 ? "Long" : "Short"} NAS100-PERP at market`,
   BZ.lines(k.big, k.units),
@@ -691,15 +694,74 @@ ${up ? `Long if a 1-minute candle closes above ${n02(v.h)}` : `A close above ${n
 ${dn ? `Short if a 1-minute candle closes below ${n02(v.l)}` : `A close below ${n02(v.l)} doesn't count, it's still over the overnight low`}
 Only the first close outside counts, until noon New York. Wait for my ENTER NOW text.`;
 };
+/** The 5-minute range retest, on closed 1-minute candles from 9:30. Same steps as the test: a close outside the 9:30 to 9:35 range, then a dip back to the edge
+ *  that closes outside again. First one that is also past the overnight high or low, by 11:30. t is the signal candle's start. */
+function retFirst(v, m1, day2) {
+  const D0 = day2 * 1440, or = m1.filter((x) => x[0] >= D0 + BRK.or0 && x[0] < D0 + RET.or1);
+  if (or.length < 5) return null;
+  const H = Math.max(...or.map((x) => x[2])), L = Math.min(...or.map((x) => x[3])), st = { 1: 0, [-1]: 0 };
+  for (const [t, , h, l, c] of m1) {
+    if (t < D0 + RET.or1) continue;
+    if (t + 1 > D0 + RET.last) return { none: 1 };
+    for (const d of [1, -1]) {
+      const C = c * d, hi = d > 0 ? H : -L, lo = d > 0 ? L : -H, dip = d > 0 ? l : -h;
+      if (!st[d]) {
+        if (C > hi) st[d] = 1;
+        continue;
+      }
+      let hit = 0;
+      if (st[d] === 1 && dip <= hi && C > hi) {
+        st[d] = 2;
+        hit = 1;
+      }
+      if (C < lo) st[d] = 3;
+      if (hit && (d > 0 ? c > v.oh : c < v.ol)) return { t, d, e: c };
+    }
+  }
+  return null;
+}
+/** Overnight high and low from closed 15-minute candles, 6 pm to 9:30. */
+function retNight(m15, day2) {
+  const D0 = day2 * 1440, on = m15.filter((x) => x[0] >= D0 - 360 && x[0] < D0 + BRK.or0);
+  return on.length < BRK.minOn ? null : { oh: Math.max(...on.map((x) => x[2])), ol: Math.min(...on.map((x) => x[3])) };
+}
+var retEnter = (k, by, other = null) => [
+  `ENTER NOW: ${side4(k.d)} RETEST on NASDAQ`,
+  `Get in by ${by} or skip it.`,
+  ...other ? ["", `Second half. If you're in the breakout ${side4(other.d).toLowerCase()}, keep it and its stop at ${n22(other.stop)}, and add this one.`] : [],
+  "",
+  `1. ${k.d > 0 ? "Long" : "Short"} NAS100-PERP at market`,
+  RZ.lines(k.big, k.units),
+  `2. Stop loss at ${n22(k.stop)}`,
+  "",
+  `${other ? "" : "First half. A breakout text may add the second half later. "}No target. Leave it alone until I text you at the end of the day. NASDAQ is near ${n02(k.e)}.`,
+  RZ.risk
+].join("\n");
+var retButtons = (k, now, test = false) => [RZ.buttons(k.big, k.units), [[`Copy stop ${k.stop}`, { copy: String(k.stop) }]], [[k.big, RET.two.big], [k.units, RET.two.small]].map(([u, r]) => [`Fill ticket, $${r}`, { url: openLink({ d: k.d, u, stop: k.stop, e: k.e, r }, BRK.market, now, { kind: "T", fresh: RET.late, test }) + "&n=R" }])];
+var otherOn = (x) => x && x.tr && x.tr.told ? x.tr : null;
+var stopNote = (p, other, name) => other ? `NASDAQ should have hit this half's stop at ${n22(p.stop)}. Your ${name} half stays on with its stop at ${n22(other.stop)}. Check that Vest still shows that size and that stop.` : `NASDAQ should have hit your stop at ${n22(p.stop)}. Check that Vest shows no NAS100 trade. If it's still open, close it.`;
+var retSum = (log) => {
+  const a = log.filter((x) => x.told), s = a.reduce((x, y) => x + y.r, 0);
+  return a.length ? `Retests texted so far: ${a.length}, ${s >= 0 ? "+" : "-"}${Math.abs(s).toFixed(1)}R, ${a.filter((x) => x.r > 0).length} won.` : "";
+};
+var retExit = (p, r, why, log, other = null) => `${why === "stop" ? `RETEST STOPPED OUT
+${stopNote(p, other, "breakout")}` : `CLOSE RETEST NOW: end of the day
+If you're in, close your whole NAS100 ${side4(p.d).toLowerCase()} at market and cancel every NAS100 stop. That covers both halves.`}
+Result ${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(1)}R, ${RZ.cash(r)}. Not in? Nothing to do.
+${retSum(log)}`.trim();
+var retTally = (log) => {
+  const f = (a) => `${a.length} trades, ${a.reduce((s, x) => s + x.r, 0).toFixed(1)}R, ${a.filter((x) => x.r > 0).length} won`;
+  return log.length ? `Retest texted: ${f(log.filter((x) => x.told))}. Tracked only (late or off): ${f(log.filter((x) => !x.told))}.` : "No retest trades yet. It watches from 9:35 to 11:30 am New York.";
+};
 var brkNo = (why) => `NO BREAKOUT TRADE TODAY
 ${why} You can stop watching for this one.`;
 var brkSum = (log) => {
   const a = log.filter((x) => x.told), s = a.reduce((x, y) => x + y.r, 0);
   return a.length ? `Breakouts texted so far: ${a.length}, ${s >= 0 ? "+" : "-"}${Math.abs(s).toFixed(1)}R, ${a.filter((x) => x.r > 0).length} won.` : "";
 };
-var brkExit = (p, r, why, log) => `${why === "stop" ? `BREAKOUT STOPPED OUT
-NASDAQ should have hit your stop at ${n22(p.stop)}. Check that Vest shows no NAS100 trade. If it's still open, close it.` : `CLOSE BREAKOUT NOW: end of the day
-If you're in, close your NAS100 ${side4(p.d).toLowerCase()} at market and cancel the stop.`}
+var brkExit = (p, r, why, log, other = null) => `${why === "stop" ? `BREAKOUT STOPPED OUT
+${stopNote(p, other, "retest")}` : `CLOSE BREAKOUT NOW: end of the day
+If you're in, close your whole NAS100 ${side4(p.d).toLowerCase()} at market and cancel every NAS100 stop. That covers both halves.`}
 Result ${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(1)}R, ${BZ.cash(r)}. Not in? Nothing to do.
 ${brkSum(log)}`.trim();
 var brkTally = (log) => {
@@ -2914,7 +2976,7 @@ var useList = (json) => {
 
 // bot/breakpass.js
 async function passBreak({ now, b, feed, send, note = () => {
-}, live: live2 = true, fadeLive = false }) {
+}, live: live2 = true, fadeLive = false, ret = null }) {
   const t = nyMin(now), day2 = Math.floor(t / 1440), D0 = day2 * 1440, m = t - D0, dow = new Date(t * 6e4).getUTCDay(), date = new Date(t * 6e4).toISOString().slice(0, 10), diff = t - (Math.floor(now / 6e4) - 360);
   b.log ||= [];
   if (dow === 0 || dow === 6) return "weekend";
@@ -3014,7 +3076,7 @@ async function passBreak({ now, b, feed, send, note = () => {
       b.done = end;
       note(`breakout closed (${end}) ${r.toFixed(2)}R${p.told ? "" : ", tracked only"}`);
       if (live2 && p.told) {
-        (b.due ||= []).push(brkExit(p, r, end, b.log));
+        (b.due ||= []).push(brkExit(p, r, end, b.log, otherOn(ret)));
         try {
           await flush();
         } catch (e) {
@@ -3047,6 +3109,7 @@ async function passBreak({ now, b, feed, send, note = () => {
   if (f.none) return await no("no break", "No 1-minute candle closed outside the first 30-minute range by noon New York.");
   if (!f.ok) return await no("inside overnight", `The first close outside went ${f.d > 0 ? "up" : "down"}, but it was still inside the overnight range.`);
   if (!(b.wide > 0 && b.avg > 0)) return await no("no range check", "I couldn't check yesterday's range, so I'm skipping it to be safe.");
+  if (ret && ret.day === day2 && ret.tr && ret.tr.d !== f.d) return await no("against the retest", "It broke out against your open retest, and the two would cancel out on Vest. Keep the retest as it is.");
   if (t - f.t > BRK.late) {
     const z = m1.find((x) => x[0] >= f.t + 2) || m1[m1.length - 1], k2 = brkTicket(f.d, z[1], b.avg);
     if (!k2) return await no("no ticket", "I couldn't work out a safe size and stop.");
@@ -3066,7 +3129,7 @@ async function passBreak({ now, b, feed, send, note = () => {
   const p = { d: k.d, e: k.e, stop: k.stop, t, from: t, seen: t - 1, told: 0, late: 0, sig: f.t };
   if (live2) {
     try {
-      await send(brkEnter(k, clock(t + BRK.late, diff)), false, brkButtons(k, now));
+      await send(brkEnter(k, clock(t + BRK.late, diff), otherOn(ret)), false, brkButtons(k, now));
       p.told = 1;
     } catch (e) {
       note(`breakout entry text: ${String(e.message).slice(0, 80)}`);
@@ -3075,6 +3138,147 @@ async function passBreak({ now, b, feed, send, note = () => {
   }
   b.tr = p;
   note(`breakout ${live2 ? "texted" : "tracked"}: ${side4(k.d)} ${k.units} or ${k.big} at ${k.e}, stop ${k.stop}`);
+  return "enter";
+}
+
+// bot/retestpass.js
+/** One minute of the retest half. b is its own state, brk the breakout's (it already holds the wide day check and the average range). */
+async function passRetest({ now, b, brk = {}, feed, send, note = () => {
+}, live: live2 = true }) {
+  const t = nyMin(now), day2 = Math.floor(t / 1440), D0 = day2 * 1440, m = t - D0, dow = new Date(t * 6e4).getUTCDay(), date = new Date(t * 6e4).toISOString().slice(0, 10), diff = t - (Math.floor(now / 6e4) - 360);
+  b.log ||= [];
+  if (dow === 0 || dow === 6) return "weekend";
+  if (b.day !== day2) Object.assign(b, { day: day2, v: null, tr: null, done: null, bad: 0, told: 0, due: b.due || [] });
+  if (SHUT[date] || EARLY[date]) return "closed";
+  const flush = async () => {
+    while (b.due?.length) {
+      await send(b.due[0]);
+      b.due.shift();
+    }
+  };
+  if (live2 && b.due?.length) {
+    try {
+      await flush();
+    } catch (e) {
+      note(`retest close text, will retry: ${String(e.message).slice(0, 80)}`);
+    }
+  }
+  if (b.done && !b.tr) return "nothing due";
+  if (m < RET.or1) return "waiting for the range";
+  const same = brk.day === day2, wide = same ? brk.wide : null, avg = same ? brk.avg : null;
+  if (wide >= BRK.wide && !b.tr) {
+    b.done = "wide";
+    note("retest: no trade today, the day after a wide day");
+    return "wide day";
+  }
+  let m1;
+  try {
+    const ny = (x) => [nyMin(x[0]), ...x.slice(1)];
+    if (!b.v) {
+      b.v = retNight((await feed.bars("15m")).filter((x) => x[0] + 9e5 <= now).map(ny), day2);
+      if (!b.v) throw new Error("the overnight candles are missing");
+    }
+    m1 = (await feed.bars("1m")).filter((x) => x[0] + 6e4 <= now).map(ny).filter((x) => x[0] >= D0 + BRK.or0);
+    if (!m1.length) throw new Error("no 1-minute candles");
+    if (!b.tr && m1[0][0] !== D0 + BRK.or0) throw new Error("1-minute candles don't reach back to 9:30");
+    b.bad = 0;
+  } catch (e) {
+    note(`retest feed: ${String(e.message).slice(0, 90)}`);
+    b.bad++;
+    if (b.bad >= 5 && b.tr && b.tr.told && !b.told && live2) {
+      try {
+        await send(`I can't read Vest's NASDAQ prices right now. Your retest stop still protects you at ${n22(b.tr.stop)}. Close by hand at 3:55 pm New York if I don't text.`, true);
+        b.told = 1;
+      } catch {
+      }
+    }
+    return "feed error";
+  }
+  if (b.tr) {
+    const p2 = b.tr;
+    let end = null, x = 0, at = t;
+    for (const [bt, o, h, l] of m1) {
+      if (bt < p2.from || bt <= p2.seen) continue;
+      p2.seen = bt;
+      if (bt >= D0 + BRK.flat) break;
+      if (p2.d > 0 ? l <= p2.stop : h >= p2.stop) {
+        end = "stop";
+        x = bt > p2.from && (p2.d > 0 ? o < p2.stop : o > p2.stop) ? o : p2.stop;
+        at = bt;
+        break;
+      }
+    }
+    if (!end && m >= BRK.flat) {
+      const z = m1.filter((y) => y[0] < D0 + BRK.flat).pop();
+      if (z) {
+        end = "day end";
+        x = z[4];
+      }
+    }
+    if (end) {
+      const r = Math.round(brkR(p2, x) * 1e3) / 1e3;
+      b.log.push({ day: day2, t0: p2.t, t1: at, d: p2.d, e: p2.e, s: p2.stop, x: qt(x), r, why: end, told: p2.told });
+      if (b.log.length > BRK.keep) b.log.splice(0, b.log.length - BRK.keep);
+      b.tr = null;
+      b.done = end;
+      note(`retest closed (${end}) ${r.toFixed(2)}R${p2.told ? "" : ", tracked only"}`);
+      if (live2 && p2.told) {
+        (b.due ||= []).push(retExit(p2, r, end, b.log, same ? otherOn(brk) : null));
+        try {
+          await flush();
+        } catch (e) {
+          note(`retest close text, will retry: ${String(e.message).slice(0, 80)}`);
+        }
+      }
+      return "closed " + end;
+    }
+    if (live2 && p2.told && !p2.late && t >= p2.t + RET.late) {
+      try {
+        if (t < p2.t + 10) await send(tooLate(p2.d, "retest"));
+        p2.late = 1;
+      } catch (e) {
+        note(`retest text: ${String(e.message).slice(0, 80)}`);
+      }
+    }
+    return "in a trade";
+  }
+  const f = retFirst(b.v, m1, day2), no = (key) => {
+    b.done = key;
+    note(`retest: no trade (${key})`);
+    return "no trade: " + key;
+  };
+  if (!f) return m > RET.last ? no("no retest") : "watching";
+  if (f.none) return no("no retest");
+  if (same && brk.tr && brk.tr.d !== f.d) return no("against the breakout");
+  if (!(wide > 0 && avg > 0)) return t - f.t > RET.late ? no("no range check") : "waiting for the range check";
+  if (t - f.t > RET.late) {
+    const z = m1.find((x) => x[0] >= f.t + 2) || m1[m1.length - 1], k2 = brkTicket(f.d, z[1], avg, RET);
+    if (!k2) return no("no ticket");
+    b.tr = { d: k2.d, e: k2.e, stop: k2.stop, t: z[0], from: z[0], seen: z[0] - 1, told: 0, sig: f.t };
+    note(`retest seen ${t - f.t} minutes late, tracked only: ${side4(k2.d)} ${k2.e}, stop ${k2.stop}`);
+    return "tracked only";
+  }
+  let px;
+  try {
+    px = await feed.price();
+  } catch (e) {
+    note(`retest price: ${String(e.message).slice(0, 80)}`);
+    return "price error";
+  }
+  const k = brkTicket(f.d, px, avg, RET);
+  if (!k) return no("no ticket");
+  const p = { d: k.d, e: k.e, stop: k.stop, t, from: t, seen: t - 1, told: 0, late: 0, sig: f.t };
+  if (live2) {
+    try {
+      await send(retEnter(k, clock(t + RET.late, diff), same ? otherOn(brk) : null), false, retButtons(k, now));
+      p.told = 1;
+    } catch (e) {
+      note(`retest entry text: ${String(e.message).slice(0, 80)}`);
+      return "entry text failed, will retry";
+    }
+  }
+  b.tr = p;
+  note(`retest ${live2 ? "texted" : "tracked"}: ${side4(k.d)} ${k.units} or ${k.big} at ${k.e}, stop ${k.stop}`);
   return "enter";
 }
 
@@ -3526,6 +3730,19 @@ async function main() {
     if (k.v) console.log(`Today: range ${k.v.l} to ${k.v.h}, overnight ${k.v.ol} to ${k.v.oh}, yesterday ${k.wide} times normal. ${k.tr ? `Open ${side4(k.tr.d)} from ${k.tr.e}${k.tr.told ? "" : " (tracked only)"}` : k.done || "watching"}.`);
     return;
   }
+  const rf = "./nq-retest.json", readRet = () => {
+    try {
+      return existsSync(rf) ? JSON.parse(readFileSync(rf, "utf8")) : {};
+    } catch {
+      return {};
+    }
+  }, retLive = !existsSync("./nq-retest-off");
+  if (process.argv[2] === "retest") {
+    const k = readRet();
+    console.log(retTally(k.log || []));
+    if (k.day) console.log(`Last day watched: ${k.tr ? `open ${side4(k.tr.d)} from ${k.tr.e}${k.tr.told ? "" : " (tracked only)"}` : k.done || "watching"}.`);
+    return;
+  }
   if (process.argv[2] === "two") {
     const ny = (b, w) => b.filter((x) => x[0] + w * 6e4 <= now).map((x) => [nyMin(x[0]), ...x.slice(1)]).filter((x) => inSession(x[0])), [h, q2, two2] = await Promise.all([live.bars("1h"), live.bars("15m"), live.second(now)]), V = [ny(h, 60), ny(q2, 15)], S2 = [ny(two2.h1, 60), ny(two2.m15, 15)], a = normal(S2[1]) || normal(V[1]);
     const rows = fadeWalk(...V, a).signals;
@@ -3603,9 +3820,9 @@ async function main() {
       const d = (now - Date.parse(ml.updated)) / 864e5;
       (d <= 9 ? ok : bad).push(d <= 9 ? `Mentor list: ${ml.mentors.length} mentors, audited ${Math.max(0, Math.round(d))} days ago` : `the mentor list is ${Math.round(d)} days old, the Sunday audit did not land`);
     }
-    for (const f of ["./nq-state.json", "./nq-break.json", "./nq-mom.json", "./nq-board.json"]) J(f);
+    for (const f of ["./nq-state.json", "./nq-break.json", "./nq-retest.json", "./nq-mom.json", "./nq-board.json"]) J(f);
     const vs = J("./nq-mentors.json") || {};
-    ok.push(`Breakout ${existsSync("./nq-break-off") ? "off" : "live"}, Trend ${existsSync("./nq-trend-off") ? "off" : existsSync("./nq-trend-practice") ? "practice" : "live"}, fade ${existsSync("./nq-fade-live") ? "live" : "paper"}, mentor alerts ${existsSync("./nq-mentors-off") ? "off" : "on"}`);
+    ok.push(`Breakout ${existsSync("./nq-break-off") ? "off" : "live"}, retest ${existsSync("./nq-retest-off") ? "off" : "live"}, Trend ${existsSync("./nq-trend-off") ? "off" : existsSync("./nq-trend-practice") ? "practice" : "live"}, fade ${existsSync("./nq-fade-live") ? "live" : "paper"}, mentor alerts ${existsSync("./nq-mentors-off") ? "off" : "on"}`);
     ok.push(gateLine(mentorGate(vs.log)));
     console.log([...bad.map((x) => "PROBLEM: " + x), ...ok.map((x) => "ok: " + x)].join("\n"));
     process.exitCode = bad.length ? 1 : 0;
@@ -3614,6 +3831,12 @@ async function main() {
   if (process.argv[2] === "break-test") {
     const px = await live.price(), k = brkTicket(1, px, 680);
     await send("TEST of the breakout text, there is NO trade now\n" + brkEnter(k, "never"), false, brkButtons(k, now, true));
+    console.log("test sent");
+    return;
+  }
+  if (process.argv[2] === "retest-test") {
+    const px = await live.price(), k = brkTicket(1, px, 520, RET);
+    await send("TEST of the retest text, there is NO trade now\n" + retEnter(k, "never"), false, retButtons(k, now, true));
     console.log("test sent");
     return;
   }
@@ -3659,11 +3882,21 @@ async function main() {
   if (process.argv[2] !== "test") {
     try {
       const b = readBreak(), was = JSON.stringify(b);
-      console.log("breakout: " + await passBreak({ now, b, feed: live, send, note, live: breakLive, fadeLive }));
+      console.log("breakout: " + await passBreak({ now, b, feed: live, send, note, live: breakLive, fadeLive, ret: readRet() }));
       if (JSON.stringify(b) !== was) writeFileSync(kf, JSON.stringify(b));
     } catch (e) {
       try {
         note("breakout: " + String(e.message).slice(0, 120));
+      } catch {
+      }
+    }
+    try {
+      const b = readRet(), was = JSON.stringify(b);
+      console.log("retest: " + await passRetest({ now, b, brk: readBreak(), feed: live, send, note, live: retLive }));
+      if (JSON.stringify(b) !== was) writeFileSync(rf, JSON.stringify(b));
+    } catch (e) {
+      try {
+        note("retest: " + String(e.message).slice(0, 120));
       } catch {
       }
     }
@@ -3728,6 +3961,11 @@ export {
   bandOf,
   momTally,
   passBreak,
+  passRetest,
+  retFirst,
+  retNight,
+  RET,
+  BRK,
   brkLevels,
   brkFirst,
   brkTicket,
