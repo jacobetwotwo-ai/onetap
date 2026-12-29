@@ -2817,6 +2817,8 @@ function scanD20(mkt2, cd, px2, now) {
   const started = CORE20.has(mkt2) || closeAt >= D20_NEW_FROM;
   return { ...base, side: sig, P: P2, S, lvl: sig === "LONG" ? hi20 : lo20, str: a > 0 ? Math.abs(close - (sig === "LONG" ? hi20 : lo20)) / a : 0, back, kind: !live ? "watch" : !started ? "before" : "ticket", exp: closeAt + D };
 }
+/** D20 paused (the file ./d20-off in this account's folder): no new entries or ticket texts. Exits still read the levels. */
+var pauseD20 = (scan) => scan && scan.items ? { ...scan, items: scan.items.map((x) => x.sys === "D20" && x.kind === "ticket" ? { ...x, kind: "watch", paused: true } : x) } : scan;
 async function liveScan(hl, now = Date.now()) {
   const jobs = [];
   for (const m of BREAK_MKTS) {
@@ -4128,7 +4130,7 @@ async function main() {
   }
   const AUTO = process.env.AUTO_ENTRY === "1";
   const scanDue = !state.scan || now - state.scan.at >= 5 * 6e4 - 2e4;
-  const [mentors, scan, fills, watch] = await Promise.all([readMentors(hl).catch(() => null), scanDue ? liveScan(hl).catch(() => null) : Promise.resolve(state.scan.data), hl.fills(now - 14 * DAY).catch(() => null), readWatch(hl).catch(() => ({ rows: [], read: 0, of: 0 }))]);
+  const [mentors, scan, fills, watch] = await Promise.all([readMentors(hl).catch(() => null), (scanDue ? liveScan(hl).catch(() => null) : Promise.resolve(state.scan.data)).then((x) => existsSync2("./d20-off") ? pauseD20(x) : x), hl.fills(now - 14 * DAY).catch(() => null), readWatch(hl).catch(() => ({ rows: [], read: 0, of: 0 }))]);
   const rows = mentors ? mentors.rows : [], mentorsRead = !!mentors && mentors.people.every((p) => !p.error);
   if (scanDue && scan) state.scan = { at: now, data: scan };
   if (mentorsRead) {
