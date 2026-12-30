@@ -675,6 +675,7 @@ function brkTicket(d, px, avg, rule = BRK) {
 }
 var brkR = (p, x) => ((x - p.e) * p.d - BRK.cost * p.e) / Math.abs(p.e - p.stop);
 /** One size per text (Dec 29 2026). The Vest account is in its evaluation unless the file ./vest-funded exists (`nq vest funded`). */
+var NEED = /^(TEST|ENTER NOW: (LONG|SHORT) NASDAQ \(|CLOSE NOW: NASDAQ |(RETEST|BREAKOUT) STOPPED OUT|TOO LATE: don't enter the (retest|breakout) |I can't read Vest's NASDAQ prices|NASDAQ alerts can't read Vest's prices)/;
 var vestFunded = () => existsSync("./vest-funded");
 var pick = (k, w) => vestFunded() ? { u: k.units, usd: w.small, acct: "Funded" } : { u: k.big, usd: w.big, acct: "Eval" };
 var twoEnter = (name, otherName, w, k, by, other, out) => {
@@ -3774,7 +3775,17 @@ async function main() {
     console.log(T2.n ? `Momentum on paper: ${T2.n} trades, ${T2.sum >= 0 ? "+" : "-"}${Math.abs(T2.sum).toFixed(1)}R, ${T2.wins} won, average ${T2.avg >= 0 ? "+" : "-"}${Math.abs(T2.avg).toFixed(2)}R a trade. The test averaged +${MOM.test.toFixed(2)}R.${((q2) => q2.length ? ` Skipped after a wide day: ${q2.length}, ${rT(q2.reduce((s, x) => s + x.r, 0))}.` : "")((readMom().log || []).filter((x) => x.sk))}` : "No paper momentum trades yet. It checks every 30 minutes from 10:00 am to 3:30 pm New York.");
     return;
   }
+  // Quiet mode (Dec 29 2026, Jacob: "I don't wanna see anything"): only texts he must act on, or that say something is broken, leave the server.
+  // Everything else is still worked out and logged, just not sent. `nq lean off` (file ./nq-all) sends everything again.
+  const lean = !existsSync("./nq-all");
   const send = async (text, silent = false, buttons = null) => {
+    if (lean && !NEED.test(String(text))) {
+      try {
+        note(`quiet mode, not sent: ${String(text).split("\n")[0].slice(0, 70)}`);
+      } catch {
+      }
+      return;
+    }
     if (!env.TELEGRAM_TOKEN || !env.TELEGRAM_CHAT) throw new Error("Telegram is not set up");
     for (let k = 0; ; k++) {
       try {
@@ -3835,6 +3846,7 @@ async function main() {
     for (const f of ["./nq-state.json", "./nq-break.json", "./nq-retest.json", "./nq-mom.json", "./nq-board.json"]) J(f);
     const vs = J("./nq-mentors.json") || {};
     ok.push(`Breakout ${existsSync("./nq-break-off") ? "off" : "live"}, retest ${existsSync("./nq-retest-off") ? "off" : "live"}, Trend ${existsSync("./nq-trend-off") ? "off" : existsSync("./nq-trend-practice") ? "practice" : "live"}, fade ${existsSync("./nq-fade-live") ? "live" : "paper"}, mentor alerts ${existsSync("./nq-mentors-off") ? "off" : "on"}`);
+    ok.push(existsSync("./nq-all") ? "Quiet mode off: every text is sent" : "Quiet mode on: only ENTER NOW, CLOSE NOW, stop-outs, TOO LATE and broken-feed texts are sent");
     ok.push(`Retest and breakout texts show one size: ${vestFunded() ? `FUNDED, $${RET.two.small}` : `EVAL, $${RET.two.big}`} a trade`);
     ok.push(gateLine(mentorGate(vs.log)));
     console.log([...bad.map((x) => "PROBLEM: " + x), ...ok.map((x) => "ok: " + x)].join("\n"));
