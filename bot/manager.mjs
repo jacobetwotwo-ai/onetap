@@ -2179,7 +2179,7 @@ var HL = class {
     return this.privKey ? addressOf(this.privKey) : null;
   }
   async post(path, body) {
-    const r = await this.fetchFn(this.baseUrl + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await this.fetchFn(this.baseUrl + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(path === "/exchange" ? 2e4 : 12e3) });
     const text = await r.text();
     let j;
     try {
@@ -3442,7 +3442,7 @@ var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function post(b2) {
   for (let a = 0; a < 6; a++) {
     try {
-      const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b2) });
+      const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b2), signal: AbortSignal.timeout(15e3) });
       if (r.status === 429 || r.status >= 500) {
         await sleep(4e3 * (a + 1));
         continue;
@@ -3519,7 +3519,7 @@ async function wallet(addr, now, candleCache) {
   return { equity, month, score, graded: grade(score, { equity, month }) };
 }
 async function candidates(skip, n = 25) {
-  const j = await (await fetch(LB)).json(), W = (r) => Object.fromEntries(r.windowPerformances.map(([k, v]) => [k, { pnl: +v.pnl, roi: +v.roi, vlm: +v.vlm }]));
+  const j = await (await fetch(LB, { signal: AbortSignal.timeout(6e4) })).json(), W = (r) => Object.fromEntries(r.windowPerformances.map(([k, v]) => [k, { pnl: +v.pnl, roi: +v.roi, vlm: +v.vlm }]));
   return j.leaderboardRows.map((r) => ({ a: r.ethAddress.toLowerCase(), name: r.displayName || null, av: +r.accountValue, ...W(r) })).filter((x) => !skip.has(x.a) && x.av >= 2e5 && x.month.pnl > 0 && x.month.roi >= 0.02 && x.month.vlm / x.av <= 40 && (x.allTime.pnl >= 1e6 || x.allTime.pnl >= 3e5 && x.allTime.roi > 0.3) && x.allTime.pnl / Math.max(1, x.allTime.vlm) >= 2e-3).sort((p, q) => q.month.pnl - p.month.pnl).slice(0, n);
 }
 async function runAudit({ state = {}, now = Date.now(), tell = async () => {
@@ -4430,15 +4430,17 @@ async function main() {
   const msg = report.join("\n"), pkey = pushKey(msg);
   if (report.length && (process.env.NTFY_TOPIC || process.env.BARK_KEY || process.env.TELEGRAM_CHAT) && (pkey !== state.lastPushKey || now - (state.lastPushAt || 0) > 6 * 36e5)) {
     const app = process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/", out1 = report.some((x) => x.startsWith("MENTOR OUT")), title = out1 ? "Mentor out" : tix.length ? "Scanner ticket" : alerts.length ? "Mentor copy" : "Trade manager", fresh = app + (app.includes("?") ? "&" : "?") + "t=" + now, click = out1 ? fresh + "#manage" : tix.length ? fresh + "#ticket" : alerts.length ? fresh + alerts[0].hash : fresh;
-    if (process.env.NTFY_TOPIC) await fetch("https://ntfy.sh/" + process.env.NTFY_TOPIC, { method: "POST", body: msg, headers: { Title: title, Click: click, Priority: "high" } }).catch(() => {
+    if (process.env.NTFY_TOPIC) await fetch("https://ntfy.sh/" + process.env.NTFY_TOPIC, { method: "POST", body: msg, headers: { Title: title, Click: click, Priority: "high" }, signal: AbortSignal.timeout(1e4) }).catch(() => {
     });
     if (process.env.BARK_KEY) await fetch("https://api.day.app/" + process.env.BARK_KEY, {
+      signal: AbortSignal.timeout(1e4),
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title, body: msg, url: click, level: "timeSensitive", group: "trading", sound: "minuet" })
     }).catch(() => {
     });
     if (process.env.TELEGRAM_TOKEN && process.env.TELEGRAM_CHAT) await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_TOKEN}/sendMessage`, {
+      signal: AbortSignal.timeout(1e4),
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT, text: `${title}
@@ -4455,6 +4457,7 @@ async function tgTo(chat, text, hash = "#manage") {
   if (!process.env.TELEGRAM_TOKEN || !chat) return;
   const app = process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/";
   await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_TOKEN}/sendMessage`, {
+      signal: AbortSignal.timeout(1e4),
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true, reply_markup: { inline_keyboard: [[{ text: "Open Manage", url: app + "?t=" + Date.now() + hash }]] } })
@@ -4488,6 +4491,7 @@ async function tg(text) {
   if (!process.env.TELEGRAM_TOKEN || !process.env.TELEGRAM_CHAT) return;
   const app = process.env.APP_URL || "https://jacobetwotwo-ai.github.io/onetap/";
   await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_TOKEN}/sendMessage`, {
+      signal: AbortSignal.timeout(1e4),
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT, text, disable_web_page_preview: true, reply_markup: { inline_keyboard: [[{ text: "Open the app", url: app + "?t=" + Date.now() + "#ticket" }]] } })
