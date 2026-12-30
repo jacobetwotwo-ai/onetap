@@ -674,19 +674,48 @@ function brkTicket(d, px, avg, rule = BRK) {
   return units >= 0.02 ? { d, e: qt(px), stop, R, units, big: big2 } : null;
 }
 var brkR = (p, x) => ((x - p.e) * p.d - BRK.cost * p.e) / Math.abs(p.e - p.stop);
-var brkEnter = (k, by, other = null) => [
-  `ENTER NOW: ${side4(k.d)} BREAKOUT on NASDAQ`,
-  `Get in by ${by} or skip it.`,
-  ...other ? ["", `Second half. If you're in the retest ${side4(other.d).toLowerCase()}, keep it and its stop at ${n22(other.stop)}, and add this one.`] : [],
-  "",
-  `1. ${k.d > 0 ? "Long" : "Short"} NAS100-PERP at market`,
-  BZ.lines(k.big, k.units),
-  `2. Stop loss at ${n22(k.stop)}`,
-  "",
-  `No target. Leave it alone until I text you at the end of the day. NASDAQ is near ${n02(k.e)}.`,
-  BZ.risk
-].join("\n");
-var brkButtons = (k, now, test = false) => [BZ.buttons(k.big, k.units), [[`Copy stop ${k.stop}`, { copy: String(k.stop) }]], [[k.big, BRK.two.big], [k.units, BRK.two.small]].map(([u, r]) => [`Fill ticket, $${r}`, { url: openLink({ d: k.d, u, stop: k.stop, e: k.e, r }, BRK.market, now, { kind: "T", fresh: BRK.late, test }) }])];
+/** One size per text (Dec 29 2026). The Vest account is in its evaluation unless the file ./vest-funded exists (`nq vest funded`). */
+var vestFunded = () => existsSync("./vest-funded");
+var pick = (k, w) => vestFunded() ? { u: k.units, usd: w.small, acct: "Funded" } : { u: k.big, usd: w.big, acct: "Eval" };
+var twoEnter = (name, otherName, w, k, by, other, out) => {
+  const z = pick(k, w), S = side4(k.d), s = S.toLowerCase(), tot = other && other.u > 0 ? Math.round((other.u + z.u) * 100) / 100 : 0;
+  return [
+    `ENTER NOW: ${S} NASDAQ (${name})${other ? ", your SECOND trade today" : ""}`,
+    `Get in by ${by} or skip it.`,
+    ...other ? ["", `Already in the ${otherName} ${s}? Keep it, leave its stop alone, and ADD this one.`, `Skipped the ${otherName}? Take this one alone.`] : [],
+    "",
+    `Tap FILL TICKET below (or type it in by hand), check these 3 things, then press ${k.d > 0 ? "Buy/Long" : "Sell/Short"}:`,
+    `1. NAS100-PERP, Market, ${S}. Price near ${n02(k.e)}`,
+    `2. Size ${z.u}${other ? " (this trade only)" : ""}`,
+    `3. Stop loss ${n22(k.stop)} (${Math.round(Math.abs(k.e - k.stop))} points ${k.d > 0 ? "under" : "over"} the price)`,
+    "",
+    `Risk: about $${z.usd} if the stop hits. ${z.acct} account size.`,
+    ...other ? [tot ? `If you took both, Vest should show ${S} ${tot} in total and two stops: ${other.u} at ${n22(other.stop)} and ${z.u} at ${n22(k.stop)}. If you see only one stop, add the missing one by hand.` : `If you took both, Vest should show two stops: ${n22(other.stop)} and ${n22(k.stop)}. If you see only one, add the missing one by hand.`] : [],
+    `After you're in: do nothing. No target. I text you if the stop hits and when to close${out ? `, about ${out}` : ""}.`,
+    ...other ? [] : ["A second ENTER NOW may come later today. It will say what to do."]
+  ].join("\n");
+};
+var twoButtons = (w, k, now, late, test, tag = "") => {
+  const z = pick(k, w);
+  return [[[`FILL TICKET: ${side4(k.d)} ${z.u}`, { url: openLink({ d: k.d, u: z.u, stop: k.stop, e: k.e, r: z.usd }, BRK.market, now, { kind: "T", fresh: late, test }) + tag }]], [[`Copy size ${z.u}`, { copy: String(z.u) }], [`Copy stop ${k.stop}`, { copy: String(k.stop) }]]];
+};
+var twoExit = (name, otherName, w, p, r, why, sum, other) => {
+  const usd = p.usd || (vestFunded() ? w.small : w.big), S = side4(p.d), Name = name[0].toUpperCase() + name.slice(1);
+  const head = why === "stop" ? [
+    `${name.toUpperCase()} STOPPED OUT: about ${cash(r * usd)}`,
+    `NASDAQ should have hit this trade's stop at ${n22(p.stop)}.`,
+    other ? `Your ${otherName} trade stays on. Check Vest still shows ${S}${other.u > 0 ? ` ${other.u}` : ""} with a stop at ${n22(other.stop)}. Do nothing else.` : "Check Vest shows no NAS100 trade and no NAS100 stop. If a trade is still open, close it at market.",
+    "Didn't take it? Nothing to do."
+  ] : [
+    `CLOSE NOW: NASDAQ ${S.toLowerCase()}, end of the day`,
+    "In a trade? Close your whole NAS100 position at market, then cancel every NAS100 stop.",
+    ...other ? ["You had two trades on. One close covers both. A second text like this follows: once you're flat there is nothing more to do."] : [],
+    "Not in, or already flat? Nothing to do."
+  ];
+  return [...head, ...why === "stop" ? [] : [`${Name} result: about ${cash(r * usd)} (${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(1)}R).`], sum].filter(Boolean).join("\n");
+};
+var brkEnter = (k, by, other = null, out = "") => twoEnter("breakout", "retest", BRK.two, k, by, other, out);
+var brkButtons = (k, now, test = false) => twoButtons(BRK.two, k, now, BRK.late, test);
 var brkPlan = (v) => {
   const up = v.h >= v.oh, dn = v.l <= v.ol;
   if (!up && !dn) return `NO BREAKOUT SETUP so far
@@ -694,7 +723,8 @@ The first 30 minutes stayed inside the overnight range (${n02(v.ol)} to ${n02(v.
   return `BREAKOUT LEVELS for NASDAQ
 ${up ? `Long if a 1-minute candle closes above ${n02(v.h)}` : `A close above ${n02(v.h)} doesn't count, it's still under the overnight high`}
 ${dn ? `Short if a 1-minute candle closes below ${n02(v.l)}` : `A close below ${n02(v.l)} doesn't count, it's still over the overnight low`}
-Only the first close outside counts, until noon New York. Wait for my ENTER NOW text.`;
+Only the first close outside counts, until noon New York.
+Nothing to do yet. Do not enter on your own. Wait for my ENTER NOW text.`;
 };
 /** The 5-minute range retest, on closed 1-minute candles from 9:30. Same steps as the test: a close outside the 9:30 to 9:35 range, then a dip back to the edge
  *  that closes outside again. First one that is also past the overnight high or low, by 11:30. t is the signal candle's start. */
@@ -727,30 +757,14 @@ function retNight(m15, day2) {
   const D0 = day2 * 1440, on = m15.filter((x) => x[0] >= D0 - 360 && x[0] < D0 + BRK.or0);
   return on.length < BRK.minOn ? null : { oh: Math.max(...on.map((x) => x[2])), ol: Math.min(...on.map((x) => x[3])) };
 }
-var retEnter = (k, by, other = null) => [
-  `ENTER NOW: ${side4(k.d)} RETEST on NASDAQ`,
-  `Get in by ${by} or skip it.`,
-  ...other ? ["", `Second half. If you're in the breakout ${side4(other.d).toLowerCase()}, keep it and its stop at ${n22(other.stop)}, and add this one.`] : [],
-  "",
-  `1. ${k.d > 0 ? "Long" : "Short"} NAS100-PERP at market`,
-  RZ.lines(k.big, k.units),
-  `2. Stop loss at ${n22(k.stop)}`,
-  "",
-  `${other ? "" : "First half. A breakout text may add the second half later. "}No target. Leave it alone until I text you at the end of the day. NASDAQ is near ${n02(k.e)}.`,
-  RZ.risk
-].join("\n");
-var retButtons = (k, now, test = false) => [RZ.buttons(k.big, k.units), [[`Copy stop ${k.stop}`, { copy: String(k.stop) }]], [[k.big, RET.two.big], [k.units, RET.two.small]].map(([u, r]) => [`Fill ticket, $${r}`, { url: openLink({ d: k.d, u, stop: k.stop, e: k.e, r }, BRK.market, now, { kind: "T", fresh: RET.late, test }) + "&n=R" }])];
+var retEnter = (k, by, other = null, out = "") => twoEnter("retest", "breakout", RET.two, k, by, other, out);
+var retButtons = (k, now, test = false) => twoButtons(RET.two, k, now, RET.late, test, "&n=R");
 var otherOn = (x) => x && x.tr && x.tr.told ? x.tr : null;
-var stopNote = (p, other, name) => other ? `NASDAQ should have hit this half's stop at ${n22(p.stop)}. Your ${name} half stays on with its stop at ${n22(other.stop)}. Check that Vest still shows that size and that stop.` : `NASDAQ should have hit your stop at ${n22(p.stop)}. Check that Vest shows no NAS100 trade. If it's still open, close it.`;
 var retSum = (log) => {
   const a = log.filter((x) => x.told), s = a.reduce((x, y) => x + y.r, 0);
   return a.length ? `Retests texted so far: ${a.length}, ${s >= 0 ? "+" : "-"}${Math.abs(s).toFixed(1)}R, ${a.filter((x) => x.r > 0).length} won.` : "";
 };
-var retExit = (p, r, why, log, other = null) => `${why === "stop" ? `RETEST STOPPED OUT
-${stopNote(p, other, "breakout")}` : `CLOSE RETEST NOW: end of the day
-If you're in, close your whole NAS100 ${side4(p.d).toLowerCase()} at market and cancel every NAS100 stop. That covers both halves.`}
-Result ${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(1)}R, ${RZ.cash(r)}. Not in? Nothing to do.
-${retSum(log)}`.trim();
+var retExit = (p, r, why, log, other = null) => twoExit("retest", "breakout", RET.two, p, r, why, retSum(log), other);
 var retTally = (log) => {
   const f = (a) => `${a.length} trades, ${a.reduce((s, x) => s + x.r, 0).toFixed(1)}R, ${a.filter((x) => x.r > 0).length} won`;
   return log.length ? `Retest texted: ${f(log.filter((x) => x.told))}. Tracked only (late or off): ${f(log.filter((x) => !x.told))}.` : "No retest trades yet. It watches from 9:35 to 11:30 am New York.";
@@ -761,11 +775,7 @@ var brkSum = (log) => {
   const a = log.filter((x) => x.told), s = a.reduce((x, y) => x + y.r, 0);
   return a.length ? `Breakouts texted so far: ${a.length}, ${s >= 0 ? "+" : "-"}${Math.abs(s).toFixed(1)}R, ${a.filter((x) => x.r > 0).length} won.` : "";
 };
-var brkExit = (p, r, why, log, other = null) => `${why === "stop" ? `BREAKOUT STOPPED OUT
-${stopNote(p, other, "retest")}` : `CLOSE BREAKOUT NOW: end of the day
-If you're in, close your whole NAS100 ${side4(p.d).toLowerCase()} at market and cancel every NAS100 stop. That covers both halves.`}
-Result ${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(1)}R, ${BZ.cash(r)}. Not in? Nothing to do.
-${brkSum(log)}`.trim();
+var brkExit = (p, r, why, log, other = null) => twoExit("breakout", "retest", BRK.two, p, r, why, brkSum(log), other);
 var brkTally = (log) => {
   const f = (a) => `${a.length} trades, ${a.reduce((s, x) => s + x.r, 0).toFixed(1)}R, ${a.filter((x) => x.r > 0).length} won`;
   return log.length ? `Breakout texted: ${f(log.filter((x) => x.told))}. Tracked only (late or off): ${f(log.filter((x) => !x.told))}.` : "No breakout trades yet. It watches from 10:00 am to noon New York.";
@@ -3128,10 +3138,10 @@ async function passBreak({ now, b, feed, send, note = () => {
   }
   const k = brkTicket(f.d, px, b.avg);
   if (!k) return await no("no ticket", "I couldn't work out a safe size and stop.");
-  const p = { d: k.d, e: k.e, stop: k.stop, t, from: t, seen: t - 1, told: 0, late: 0, sig: f.t };
+  const p = { d: k.d, e: k.e, stop: k.stop, t, from: t, seen: t - 1, told: 0, late: 0, sig: f.t, ...(({ u, usd }) => ({ u, usd }))(pick(k, BRK.two)) };
   if (live2) {
     try {
-      await send(brkEnter(k, clock(t + BRK.late, diff), otherOn(ret)), false, brkButtons(k, now));
+      await send(brkEnter(k, clock(t + BRK.late, diff), otherOn(ret), clock(D0 + BRK.flat, diff)), false, brkButtons(k, now));
       p.told = 1;
     } catch (e) {
       note(`breakout entry text: ${String(e.message).slice(0, 80)}`);
@@ -3269,10 +3279,10 @@ async function passRetest({ now, b, brk = {}, feed, send, note = () => {
   }
   const k = brkTicket(f.d, px, avg, RET);
   if (!k) return no("no ticket");
-  const p = { d: k.d, e: k.e, stop: k.stop, t, from: t, seen: t - 1, told: 0, late: 0, sig: f.t };
+  const p = { d: k.d, e: k.e, stop: k.stop, t, from: t, seen: t - 1, told: 0, late: 0, sig: f.t, ...(({ u, usd }) => ({ u, usd }))(pick(k, RET.two)) };
   if (live2) {
     try {
-      await send(retEnter(k, clock(t + RET.late, diff), same ? otherOn(brk) : null), false, retButtons(k, now));
+      await send(retEnter(k, clock(t + RET.late, diff), same ? otherOn(brk) : null, clock(D0 + BRK.flat, diff)), false, retButtons(k, now));
       p.told = 1;
     } catch (e) {
       note(`retest entry text: ${String(e.message).slice(0, 80)}`);
@@ -3825,6 +3835,7 @@ async function main() {
     for (const f of ["./nq-state.json", "./nq-break.json", "./nq-retest.json", "./nq-mom.json", "./nq-board.json"]) J(f);
     const vs = J("./nq-mentors.json") || {};
     ok.push(`Breakout ${existsSync("./nq-break-off") ? "off" : "live"}, retest ${existsSync("./nq-retest-off") ? "off" : "live"}, Trend ${existsSync("./nq-trend-off") ? "off" : existsSync("./nq-trend-practice") ? "practice" : "live"}, fade ${existsSync("./nq-fade-live") ? "live" : "paper"}, mentor alerts ${existsSync("./nq-mentors-off") ? "off" : "on"}`);
+    ok.push(`Retest and breakout texts show one size: ${vestFunded() ? `FUNDED, $${RET.two.small}` : `EVAL, $${RET.two.big}`} a trade`);
     ok.push(gateLine(mentorGate(vs.log)));
     console.log([...bad.map((x) => "PROBLEM: " + x), ...ok.map((x) => "ok: " + x)].join("\n"));
     process.exitCode = bad.length ? 1 : 0;
