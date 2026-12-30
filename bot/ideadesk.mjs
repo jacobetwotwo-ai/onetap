@@ -540,6 +540,215 @@ function watchReport({ rows: rows2, levels = [], price = null, now, done = false
   return { lines, msg: `NASDAQ watch: ${short}. Next levels: ${up.length ? "short " + up.slice(-2).join(", ") : "no shorts near"}; ${dn.length ? "long " + dn.slice(0, 2).join(", ") : "no longs near"}.`, flag: null };
 }
 
+// Sweep with a .5 entry: paper scoring only, no texts. Rules fixed Dec 29 2026 (re-coded from the Dec 28 write-up). Do not tune.
+var SWP = { A0: 360, from: 570, to: 690, disp: 60, live: 90, flat: 955, body: 1.5, leg: 2.5, atr: 20, piv: 2, at: 0.5, off: 1e-4, half: 1, tgt: 4, tol: 2e-4, futCost: 6e-5, first: Date.UTC(2026, 11, 29) / 864e5, verdict: 30 };
+var SWSHUT = ["2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24"];
+var swOpen = (D) => {
+  const w = new Date(D * 864e5).getUTCDay();
+  return w >= 1 && w <= 5 && !SWSHUT.includes(new Date(D * 864e5).toISOString().slice(0, 10));
+};
+function sweepCore(x, pd, P = SWP) {
+  const A = P.A0, H = (m) => x.h[A + m], L = (m) => x.l[A + m], O = (m) => x.o[A + m], C = (m) => x.c[A + m];
+  const rng = (a, b) => {
+    let h = -1e18, l = 1e18;
+    for (let m = a; m < b; m++) {
+      const u = H(m), v = L(m);
+      if (u > 0 && v > 0) {
+        if (u > h) h = u;
+        if (v < l) l = v;
+      }
+    }
+    return [h, l];
+  };
+  const on = rng(-360, 570), as = rng(-240, 0), lon = rng(120, 300), aft = rng(0, 570), aftL = rng(300, 570), px = C(569);
+  if (!(px > 0) || !(on[0] > 0) || !pd) return null;
+  const lv = [];
+  const add = (p, s) => {
+    if (p > 0 && p < 1e17 && !lv.some((y) => y.s === s && Math.abs(y.p - p) <= P.tol * px)) lv.push({ p, s });
+  };
+  add(on[0], 1);
+  add(on[1], -1);
+  if (on[0] < pd[0]) add(pd[0], 1);
+  if (on[1] > pd[1]) add(pd[1], -1);
+  if (as[0] > 0 && aft[0] < as[0]) add(as[0], 1);
+  if (as[1] < 1e17 && aft[1] > as[1]) add(as[1], -1);
+  if (lon[0] > 0 && aftL[0] < lon[0]) add(lon[0], 1);
+  if (lon[1] < 1e17 && aftL[1] > lon[1]) add(lon[1], -1);
+  const F0 = 420, F = [];
+  for (let a = F0; a + 5 <= P.flat; a += 5) {
+    let h = -1e18, l = 1e18;
+    for (let m = a; m < a + 5; m++) {
+      if (H(m) > h) h = H(m);
+      if (L(m) < l) l = L(m);
+    }
+    F.push({ a, o: O(a), h, l, c: C(a + 4) });
+  }
+  const atr = (j) => {
+    let s = 0, n = 0;
+    for (let k = Math.max(1, j - P.atr); k < j; k++) {
+      s += Math.max(F[k].h - F[k].l, Math.abs(F[k].h - F[k - 1].c), Math.abs(F[k].l - F[k - 1].c));
+      n++;
+    }
+    return n ? s / n : 0;
+  };
+  const swing = (j, s) => {
+    for (let k = j - 1 - P.piv; k >= P.piv; k--) {
+      let ok = 1;
+      for (let q = 1; q <= P.piv; q++) if (s > 0 ? !(F[k].l < F[k - q].l && F[k].l < F[k + q].l) : !(F[k].h > F[k - q].h && F[k].h > F[k + q].h)) {
+        ok = 0;
+        break;
+      }
+      if (ok) return s > 0 ? F[k].l : F[k].h;
+    }
+    return null;
+  };
+  let S = null;
+  for (let m = P.from; m < P.to + P.disp && m < P.flat; m++) {
+    if (!S && m < P.to) for (const y of lv) {
+      if (y.used) continue;
+      if (y.s > 0 ? H(m) > y.p : L(m) < y.p) {
+        y.used = 1;
+        S = { s: y.s, p: y.p, t0: m, ext: y.s > 0 ? H(m) : L(m) };
+        break;
+      }
+    }
+    if (!S) continue;
+    if (S.s > 0 ? H(m) > S.ext : L(m) < S.ext) S.ext = S.s > 0 ? H(m) : L(m);
+    if (m - S.t0 > P.disp) {
+      S = null;
+      continue;
+    }
+    if ((m + 1) % 5) continue;
+    const j = (m + 1 - 5 - F0) / 5, f = F[j];
+    if (!f || f.a < S.t0 - 4) continue;
+    const a = atr(j), sw = swing(j, S.s), d = -S.s;
+    const body = (f.c - f.o) * d, leg = S.s > 0 ? S.ext - f.l : f.h - S.ext, back = S.s > 0 ? f.c < S.p : f.c > S.p, thru = sw !== null && (S.s > 0 ? f.c < sw : f.c > sw);
+    if (!(a > 0 && back && thru && body >= P.body * a && leg >= P.leg * a)) continue;
+    const td = m + 1, stop = S.ext + S.s * P.off * px;
+    let far = S.s > 0 ? f.l : f.h;
+    for (let t = td; t < td + P.live && t < P.flat; t++) {
+      const e = far + (S.ext - far) * P.at;
+      if (S.s > 0 ? H(t) > S.ext : L(t) < S.ext) return { fill: 0, t: td, d };
+      if (S.s > 0 ? H(t) > e : L(t) < e) {
+        const R = Math.abs(stop - e);
+        let g = 0, q = 1, st = stop, end = "close";
+        for (let u = t; u < P.flat; u++) {
+          const adv = S.s > 0 ? H(u) : L(u), fav = S.s > 0 ? L(u) : H(u);
+          if (S.s > 0 ? adv >= st : adv <= st) {
+            g += q * (st === stop ? -1 : 0);
+            end = st === stop ? "stop" : "even";
+            q = 0;
+            break;
+          }
+          if (q === 1 && (S.s > 0 ? fav <= e - P.half * R : fav >= e + P.half * R)) {
+            g += 0.5 * P.half;
+            q = 0.5;
+            st = e;
+            continue;
+          }
+          if (q < 1 && (S.s > 0 ? fav <= e - P.tgt * R : fav >= e + P.tgt * R)) {
+            g += q * P.tgt;
+            q = 0;
+            end = "target";
+            break;
+          }
+        }
+        const hf = end === "even" || end === "target" || q === 0.5 ? 1 : 0;
+        if (q > 0) g += q * (e - C(P.flat - 1)) * S.s / R;
+        return { fill: 1, t, d, e, stop, R, g, x: end, hf };
+      }
+      if (S.s > 0 ? L(t) < far : H(t) > far) far = S.s > 0 ? L(t) : H(t);
+    }
+    return { fill: 0, t: td, d };
+  }
+  return null;
+}
+// q1, q5: [ms, o, h, l, c] candles. One entry per New York trading day the 1-minute candles cover in full (6 pm the evening before to 3:55 pm).
+function sweepDays(q1, q5) {
+  const M = /* @__PURE__ */ new Map(), C5 = /* @__PURE__ */ new Map();
+  let e0 = Infinity, e1 = -Infinity;
+  for (const y of q1) {
+    const e = nyMin(y[0]);
+    M.set(e, y);
+    if (e < e0) e0 = e;
+    if (e > e1) e1 = e;
+  }
+  for (const y of q5) {
+    const e = nyMin(y[0]), D = Math.floor(e / 1440), m = e - D * 1440;
+    if (m >= 570 && m < 960) {
+      const c = C5.get(D) || [-1e18, 1e18, 0];
+      c[0] = Math.max(c[0], y[2]);
+      c[1] = Math.min(c[1], y[3]);
+      c[2]++;
+      C5.set(D, c);
+    }
+  }
+  const out = [];
+  for (let D = Math.ceil((e0 + SWP.A0) / 1440); D * 1440 + SWP.flat - 1 <= e1; D++) {
+    if (D < SWP.first || !swOpen(D)) continue;
+    let Pd = D - 1;
+    while (!swOpen(Pd) && Pd > D - 8) Pd--;
+    const c = C5.get(Pd), x = { o: [], h: [], l: [], c: [] };
+    let last = 0, gaps = 0;
+    for (let i = 0; i < SWP.A0 + 1020; i++) {
+      const y = M.get(D * 1440 - SWP.A0 + i);
+      if (y) {
+        x.o.push(y[1]);
+        x.h.push(y[2]);
+        x.l.push(y[3]);
+        x.c.push(y[4]);
+        last = y[4];
+      } else {
+        if (i < SWP.A0 + SWP.flat) gaps++;
+        x.o.push(last);
+        x.h.push(last);
+        x.l.push(last);
+        x.c.push(last);
+      }
+    }
+    if (!c || c[2] < 60 || gaps > 240) out.push({ D, bad: 1 });
+    else out.push({ D, r: sweepCore(x, [c[0], c[1]]) });
+  }
+  return out;
+}
+var swFresh = () => ({ rows: [], last: SWP.first - 1, n: 0, unf: 0, miss: 0 });
+function sweepUpdate(sw, days2) {
+  const fresh = days2.filter((z) => z.D > sw.last);
+  if (!fresh.length) return sw;
+  const top = fresh[fresh.length - 1].D;
+  for (let D = sw.last + 1; D <= top; D++) {
+    if (D < SWP.first || !swOpen(D)) continue;
+    const z = fresh.find((q) => q.D === D);
+    if (!z || z.bad) {
+      sw.miss++;
+      continue;
+    }
+    sw.n++;
+    if (z.r && !z.r.fill) sw.unf++;
+    if (z.r && z.r.fill) sw.rows.push({ t: D * 1440 + z.r.t, d: z.r.d, e: +z.r.e.toFixed(1), R: +z.r.R.toFixed(1), g: +z.r.g.toFixed(2), x: z.r.x, ...z.r.hf ? { hf: 1 } : {} });
+  }
+  sw.last = top;
+  return sw;
+}
+function sweepReport(sw) {
+  const fut = (x) => x.g - SWP.futCost * x.e / x.R, hl = (x) => x.g - (WATCH.hlFee * x.e + 1) / x.R, a = sw.rows, mean2 = (f) => a.reduce((s, x) => s + f(x), 0) / a.length, avg = (f) => a.length ? sgn(mean2(f)) : "-";
+  const how = (x) => x.x === "target" ? "half off at 1R, rest hit 4R" : x.x === "even" ? "half off at 1R, rest out at entry" : x.x === "stop" ? "stopped" : x.hf ? "half off at 1R, rest closed at day end" : "closed at day end";
+  const lines = ["### Sweep with a .5 entry", `Paper only, no money, no texts. New York mornings on Hyperliquid's NASDAQ prices. Rules fixed Dec 29, 2026 and not changed. Verdict at ${SWP.verdict} trades.`, "", "| Trades | Won | Avg at futures cost | Avg at Hyperliquid cost | Days scored | Setups not filled | Days missed |", "|---|---|---|---|---|---|---|", `| ${a.length} | ${a.filter((x) => fut(x) > 0).length} | ${avg(fut)} | ${avg(hl)} | ${sw.n} | ${sw.unf} | ${sw.miss} |`];
+  if (a.length) {
+    lines.push("");
+    for (const x of a) {
+      const w = new Date(x.t * 6e4).toISOString();
+      lines.push(`- ${w.slice(5, 10)} ${w.slice(11, 16)} New York: ${x.d > 0 ? "long" : "short"} at ${num(x.e)}, stop ${x.R} points, ${how(x)}, ${sgn(fut(x))}.`);
+    }
+  }
+  let flag = null;
+  if (a.length >= SWP.verdict && !sw.told) {
+    sw.told = 1;
+    flag = `The sweep paper test reached ${a.length} trades: ${avg(fut)} a trade at futures cost, ${avg(hl)} at Hyperliquid cost. ${mean2(hl) > 0 ? "Positive so far. Say if you want it tried with small money." : "Not positive. Say the word and I drop it."}`;
+  }
+  return { lines, flag };
+}
+
 // src/ideadesk.js
 var D3 = 864e5;
 var mean = (a) => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
@@ -677,7 +886,7 @@ function foldOld(state2, rows2, now) {
 }
 var coinName = (c) => String(c).replace(/^[a-z0-9]+:/i, "");
 var sideWord = (d) => d === 1 || d === "LONG" ? "long" : "short";
-function buildReport({ state: state2, now, rows: rows2, open: open2, tickets: tickets2, deck, breakNow: breakNow2, shared, notes: notes2 = [], paper: paper2 = null, nq: nq2 = null }) {
+function buildReport({ state: state2, now, rows: rows2, open: open2, tickets: tickets2, deck, breakNow: breakNow2, shared, notes: notes2 = [], paper: paper2 = null, nq: nq2 = null, sw: sw2 = null }) {
   const L = [], P = (s = "") => L.push(s), today = dayStr(now), flags = [];
   const names = Object.entries(state2.tracked).filter(([, t]) => t.role !== "gone").sort((a, b) => (a[1].role === "mentor" ? 0 : 1) - (b[1].role === "mentor" ? 0 : 1));
   const table = [];
@@ -697,6 +906,7 @@ function buildReport({ state: state2, now, rows: rows2, open: open2, tickets: ti
   }
   if (paper2 && paper2.flag) flags.push(paper2.flag);
   if (nq2 && nq2.flag) flags.push(nq2.flag);
+  if (sw2 && sw2.flag) flags.push(sw2.flag);
   P(`# Idea desk`);
   P(`Updated ${today} by the scheduled task "Daily idea desk". It scores every call on trades made after the source was picked (forward only), lists today's ideas, and flags changes worth making. It changes nothing itself. Runner: bot/ideadesk.mjs in the app's repo. Rules are fixed in src/ideadesk.js (RULES).`);
   P("");
@@ -722,6 +932,10 @@ function buildReport({ state: state2, now, rows: rows2, open: open2, tickets: ti
   if (nq2) {
     P("");
     for (const l of nq2.lines) P(l);
+  }
+  if (sw2) {
+    P("");
+    for (const l of sw2.lines) P(l);
   }
   P("");
   P("### Ideas right now");
@@ -1049,7 +1263,22 @@ try {
 } catch (e) {
   notes.push("The NASDAQ paper watch could not be scored today. It catches up on the next run.");
 }
-var { doc, message } = buildReport({ state, now: NOW, rows, open, tickets, deck: onDeck(d20Now), breakNow, shared: sharedIdeas(holds), notes, paper, nq });
+var sw = null;
+try {
+  const get = async (iv, w, d) => {
+    const x = (await post({ type: "candleSnapshot", req: { coin: WATCH.coin, interval: iv, startTime: NOW - d * D4, endTime: NOW } }) || []).filter((y) => y.t + w <= NOW).map((y) => [y.t, +y.o, +y.h, +y.l, +y.c]);
+    await sleep(250);
+    return x;
+  };
+  const s5 = await get("5m", 3e5, 9), s1 = await get("1m", 6e4, 3.4);
+  if (s5.length < 500 || s1.length < 2e3) throw new Error("candles missing");
+  state.sw = sweepUpdate(state.sw || swFresh(), sweepDays(s1, s5));
+  sw = sweepReport(state.sw);
+} catch (e) {
+  notes.push("The sweep paper test could not be scored today. It catches up on the next run.");
+  if (state.sw) sw = sweepReport(state.sw);
+}
+var { doc, message } = buildReport({ state, now: NOW, rows, open, tickets, deck: onDeck(d20Now), breakNow, shared: sharedIdeas(holds), notes, paper, nq, sw });
 if (/0x[0-9a-fA-F]{40}/.test(doc + message)) throw new Error("an address reached the report; nothing written");
 writeFileSync(outF, doc);
 console.log(message);
