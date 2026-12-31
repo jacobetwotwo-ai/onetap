@@ -40,7 +40,7 @@ AccuracySec=1s
 [Install]
 WantedBy=timers.target
 EOF
-cat > /usr/local/bin/ftmo <<'EOF'
+cat > /usr/local/bin/ftmo.new <<'EOF'
 #!/usr/bin/env bash
 # ftmo status | check | log | keys | account LOGIN SIZE trial|1|2|funded | practice | on | off | risk 1 | daily 5 | test | update
 cd /var/lib/ftmo || exit 1
@@ -59,7 +59,7 @@ case "${1:-status}" in
   *) sed -n 2p "$0" ;;
 esac
 EOF
-chmod 755 /usr/local/bin/ftmo; chmod 644 /etc/systemd/system/ftmo.service /etc/systemd/system/ftmo.timer
+chmod 755 /usr/local/bin/ftmo.new; mv /usr/local/bin/ftmo.new /usr/local/bin/ftmo; chmod 644 /etc/systemd/system/ftmo.service /etc/systemd/system/ftmo.timer
 touch /var/lib/ftmo/beat; chown ftmo:ftmo /var/lib/ftmo/beat
 systemctl daemon-reload
 systemctl enable --now ftmo.timer >/dev/null 2>&1
