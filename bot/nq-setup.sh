@@ -133,6 +133,7 @@ a=$(age nq-mentors-beat); if [ "$a" -gt 16 ]; then add "mentor alerts have not h
 if systemctl is-enabled --quiet trade-manager.timer 2>/dev/null; then systemctl is-active --quiet trade-manager.timer || add "the trade manager timer is stopped"; a=$(age tm-beat); if [ "$a" -gt 10 ]; then add "the trade manager has not had a clean run for $(long "$a"). Check open trades by hand"; fi; fi
 if systemctl is-enabled --quiet trade-manager-gf.timer 2>/dev/null; then systemctl is-active --quiet trade-manager-gf.timer || add "her trade manager timer is stopped"; a=$(age /opt/manager-gf/tm-beat); if [ "$a" -gt 10 ]; then add "her trade manager has not had a clean run for $(long "$a"). Check her open trades by hand"; fi; fi
 if systemctl is-enabled --quiet ftmo.timer 2>/dev/null && [ "$insession" = 1 ] && [ "$hm" -ge 920 ]; then a=$(age /var/lib/ftmo/beat); if [ "$a" -gt 12 ]; then add "the FTMO bot has not had a clean run for $(long "$a")"; fi; fi
+if systemctl is-enabled --quiet propr.timer 2>/dev/null && [ "$insession" = 1 ] && [ "$hm" -ge 920 ]; then a=$(age /var/lib/propr/beat); if [ "$a" -gt 12 ]; then add "the Propr bot has not had a clean run for $(long "$a")"; fi; fi
 use=$(df --output=pcent "$D" 2>/dev/null | tail -1 | tr -dc 0-9); if [ -n "$use" ] && [ "$use" -ge 92 ]; then add "the disk is ${use}% full"; fi
 if [ "$insession" = 1 ] && [ -f nqalert.mjs ]; then
   out=$(timeout 90 /usr/bin/node nqalert.mjs doctor 2>/dev/null)
