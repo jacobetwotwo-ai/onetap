@@ -3,7 +3,7 @@
 // logs and Hyperliquid's public fills. Texts only on drift, on missed trades, or at each 30 trades. The account address is never printed.
 //   node nqscore.mjs        weekly run        node nqscore.mjs show   print only, send nothing, save nothing
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
-export const SC = { coin: "xyz:XYZ100", start: Date.UTC(2026, 11, 30) / 864e5, early: 1, late: 8, gapDays: 6, gap: -0.1, missOf: 5, miss: 2, verdict: 30, bar: 0.15 };
+export const SC = { coin: "xyz:XYZ100", start: Date.UTC(2026, 11, 30) / 864e5, early: 1, late: 8, gapDays: 6, gap: -0.1, missOf: 5, miss: 2, verdict: 30, bar: 0.15, stop: 20 };
 const FM = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" });
 export const nyMin = (ms) => {
   const p = {};
@@ -60,6 +60,17 @@ export function judge(R, st = {}) {
   }
   return { n, live, test, gap: gm, se, days: g.length, missed, flags, mark };
 }
+/** The stop rule (tested Dec 30 2026): every signal's own result, added up. 20R below the best point means the edge has probably faded.
+ *  With the edge intact that happens in 6 to 9 of 100 years; with no edge it takes about 10 months. */
+export function dip(sig, old = {}) {
+  const z = { c: 0, p: 0, n: 0, last: 0, ...old };
+  for (const x of sig) if (x.day > z.last && Number.isFinite(x.r)) { z.c += x.r; z.n++; z.p = Math.max(z.p, z.c); z.new = x.day; }
+  if (z.new) { z.last = z.new; delete z.new; }
+  z.c = +z.c.toFixed(3); z.p = +z.p.toFixed(3);
+  const down = +(z.p - z.c).toFixed(2), hit = down >= SC.stop && !z.hit;
+  if (hit) z.hit = 1; else if (down < SC.stop / 2) delete z.hit;
+  return { z, down, hit };
+}
 export function lines(R, J) {
   const T = [`NASDAQ live against the plan: ${J.n} trades on ${J.days} days. Live ${sgn(J.live)}, plan ${sgn(J.test)}, gap ${sgn(J.gap)} a day. Missed lately: ${J.missed}.`];
   for (const x of R.slice(-12)) T.push(`${new Date(x.day * 864e5).toISOString().slice(0, 10)}: ${x.mixed ? "another NASDAQ trade was mixed in, left out" : !x.got ? `no trade taken (${x.n} signals)` : x.open ? "still open, left out" : `live ${sgn(x.act)}, plan ${sgn(x.exp)}, ${x.got} of ${x.n} taken, ${x.lag} min after the text`}`);
@@ -94,13 +105,14 @@ async function main() {
     }
     fresh = rows(sig, [...all.values()].filter((x) => x.coin === SC.coin).sort((a, b) => a.time - b.time));
   }
-  const R = [...old, ...fresh].slice(-400), J = judge(R, st);
-  console.log(lines(R, J) + (J.flags.length ? "\nFlag: " + J.flags.join(" ") : "\nNothing to flag."));
+  const R = [...old, ...fresh].slice(-400), J = judge(R, st), K = dip(sig, st.dip);
+  if (K.hit) J.flags.unshift(`STOP TRADING THE NASDAQ PAIR. It is ${K.down.toFixed(0)}R below its best point after ${K.z.n} trades, which is our line for a faded edge. On the server type: nq hl off, nq hl her off, ftmo off, propr off. Skip the Vest texts too.`);
+  console.log(lines(R, J) + `\nStop rule: ${K.down.toFixed(1)}R below the best point, stop at ${SC.stop}R (${K.z.n} trades counted).` + (J.flags.length ? "\nFlag: " + J.flags.join(" ") : "\nNothing to flag."));
   if (show) return;
   if (J.flags.length) {
     const r = await fetch(`https://api.telegram.org/bot${env("TELEGRAM_TOKEN")}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: env("TELEGRAM_CHAT"), text: `NASDAQ CHECK: ${J.flags.join("\n")}\nTell your trading coach chat.` }), signal: AbortSignal.timeout(15e3) });
     if (!r.ok) throw new Error("text not sent");
   }
-  writeFileSync("./nq-score.json", JSON.stringify({ ...st, ...J.mark, rows: R }));
+  writeFileSync("./nq-score.json", JSON.stringify({ ...st, ...J.mark, dip: K.z, rows: R }));
 }
 if (process.argv[1] && /nqscore\.mjs$/.test(process.argv[1])) main().catch((e) => { console.error("score: " + String(e.message || e).replace(/0x[0-9a-fA-F]{6,}|bot\d+:[\w-]+/g, "[hidden]")); process.exit(1); });
