@@ -3888,8 +3888,8 @@ function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct
       skip("already traded on this signal");
       continue;
     }
-    if (x.sys === "D20" && d20Count(held, x.side) >= D20_SAME_DIR) {
-      skip(`correlation cap: ${D20_SAME_DIR} D20 ${x.side.toLowerCase()}s open`);
+    if (x.sys === "D20" && d20Count(held, x.side) + d20Waiting(orders, held, x.side) >= D20_SAME_DIR) {
+      skip(`correlation cap: ${D20_SAME_DIR} D20 ${x.side.toLowerCase()}s open or waiting`);
       continue;
     }
     if (heat + riskPct > heatCap + 1e-9) {
@@ -3902,6 +3902,10 @@ function pickEntries({ items, positions, openRiskPct, fills, state, now, riskPct
     if (x.sys === "BREAK") state.breakDay = today;
   }
   return { entries: out, skipped };
+}
+/** Coins with a D20 entry limit still waiting on this side. They take a slot like an open trade, as in the test. */
+function d20Waiting(orders, held, side) {
+  return new Set((orders || []).filter((o) => !o.ro && !o.trig && cloidTag(o.cloid) === "D20" && (o.side === "B" ? "LONG" : "SHORT") === side && !held.some((p) => p.coin === o.coin)).map((o) => o.coin)).size;
 }
 function pendingEntry(orders, coin) {
   return (orders || []).some((o) => o.coin === coin && !o.ro && !o.trig);
@@ -3998,6 +4002,12 @@ function followStops(state, positions, rows, mentorsRead, stopFor, { equity, mid
 function staleCopyLimits(orders, now, maxH = 4) {
   const by = {};
   for (const o of orders || []) if (!o.ro && !o.trig && o.ts && now - o.ts > maxH * 36e5 && cloidTag(o.cloid) === "COPY") (by[o.coin] ||= []).push(o.oid);
+  return Object.entries(by).map(([coin, oids]) => ({ coin, oids }));
+}
+/** D20 limits left from an earlier daily close: the ticket is over, so the order goes too (Dec 30 2026, d20-back-on-2026-12-30). */
+function staleD20Limits(orders, now) {
+  const day = Math.floor(now / 864e5) * 864e5, by = {};
+  for (const o of orders || []) if (!o.ro && !o.trig && o.ts && o.ts < day && cloidTag(o.cloid) === "D20") (by[o.coin] ||= []).push(o.oid);
   return Object.entries(by).map(([coin, oids]) => ({ coin, oids }));
 }
 function ticketMatch(ticketed, coin, side, openedAt) {
@@ -4282,6 +4292,14 @@ async function main() {
       (LIVE ? report : quiet).push(`${LIVE ? "" : "[dry] "}${x.coin.replace(/^xyz:/, "")}: copy limit didn't fill in 4 hours \u2192 cancelled`);
     } catch (e) {
       (LIVE ? report : quiet).push(`${x.coin.replace(/^xyz:/, "")}: copy limit cancel \u2192 NOT DONE: ${String(e.message || e).slice(0, 120)}`);
+    }
+  }
+  for (const x of staleD20Limits(snap.orders, now)) {
+    try {
+      await cancelOrders(hl, { coin: x.coin, oids: x.oids }, { dryRun: !LIVE });
+      (LIVE ? report : quiet).push(`${LIVE ? "" : "[dry] "}${x.coin}: daily breakout limit from an earlier close never filled \u2192 cancelled`);
+    } catch (e) {
+      (LIVE ? report : quiet).push(`${x.coin}: daily breakout limit cancel \u2192 NOT DONE: ${String(e.message || e).slice(0, 120)}`);
     }
   }
   if (AUTO && process.env.AUTO_COPY !== "0" && mentors && mentorsRead) {
@@ -4592,6 +4610,8 @@ export {
   pushKey,
   recordPositions,
   staleCopyLimits,
+  staleD20Limits,
+  d20Waiting,
   ticketAlerts,
   rankTickets,
   orbPass,
