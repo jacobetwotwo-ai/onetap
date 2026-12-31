@@ -8,7 +8,7 @@ export const F = {
     breakout: { file: "/opt/manager/nq-break.json", tag: "B", from: 600, to: 730 }
   },
   names: ["US100.cash", "US100.Cash", "US100", "USTEC", "NAS100", "US TECH 100"],
-  fresh: 5, flat: 955, last: 970, ready: 560, look: 5, slip: 1.1, room: 0.0025, max: 0.1, target: { 1: 0.1, 2: 0.05 }, riskCap: 1.5,
+  fresh: 5, flat: 955, last: 970, ready: 560, look: 5, slip: 1.1, room: 0.0025, max: 0.1, shrink: 4, least: 0.05, target: { 1: 0.1, 2: 0.05 }, riskCap: 1.5,
   // Funded Standard accounts: flat before these 2 pm New York Fed releases (decisions from federalreserve.gov, minutes three weeks later). Extra days do no harm.
   fed: ["2027-01-27", "2027-02-17", "2027-03-17", "2027-04-07", "2027-04-28", "2027-05-19", "2027-06-09", "2027-06-30", "2027-07-28", "2027-08-18", "2027-09-15", "2027-10-06", "2027-10-27", "2027-11-17", "2027-12-08", "2027-12-29"], fedFlat: 830,
   // US stock market holidays and half days: index markets shut early, so no new trades
@@ -68,7 +68,7 @@ export class CT {
     this.beat = setInterval(() => { try { this.ws.send(JSON.stringify({ payloadType: 51, payload: {} })); } catch {} }, 1e4);
     this.beat.unref?.();
   }
-  req(type, payload, ms = 12e3) {
+  req(type, payload, ms = 8e3) {
     const id = `f${Date.now()}-${++this.n}`;
     return new Promise((ok, no) => {
       const t = setTimeout(() => { this.wait.delete(id); no(new Error("no answer in time")); }, ms), done = (f) => (v) => { clearTimeout(t); f(v); };
@@ -85,11 +85,12 @@ export async function login(cfg, host) {
   await c.open();
   try {
     await c.req(T.app, { clientId: cfg.clientId, clientSecret: cfg.secret });
+    if (cfg.known && String(cfg.known.login) === String(cfg.login)) { c.id = cfg.known.id; if (cfg.known.live) { c.end(); c = new CT(host(true)); await c.open(); await c.req(T.app, { clientId: cfg.clientId, clientSecret: cfg.secret }); c.id = cfg.known.id; } c.known = cfg.known; await c.req(T.acc, { ctidTraderAccountId: c.id, accessToken: cfg.access }); return c; }
     const r = await c.req(T.accts, { accessToken: cfg.access }), a = (r.ctidTraderAccount || []).find((x) => String(x.traderLogin) === String(cfg.login));
-    if (!a) throw new Error(`account ${cfg.login} is not in this cTrader login (it has ${(r.ctidTraderAccount || []).map((x) => x.traderLogin).join(", ") || "none"})`);
-    if (is(r.permissionScope, 0, "SCOPE_VIEW")) throw new Error("the access key is view only. Make one with trading allowed");
+    if (!a) throw Object.assign(new Error(`account ${cfg.login} is not in this cTrader login (it has ${(r.ctidTraderAccount || []).map((x) => x.traderLogin).join(", ") || "none"})`), { refused: 1 });
+    if (is(r.permissionScope, 0, "SCOPE_VIEW")) throw Object.assign(new Error("the access key is view only. Make one with trading allowed"), { refused: 1 });
     if (a.isLive) { c.end(); c = new CT(host(true)); await c.open(); await c.req(T.app, { clientId: cfg.clientId, clientSecret: cfg.secret }); }
-    c.id = N(a.ctidTraderAccountId);
+    c.id = N(a.ctidTraderAccountId); c.known = { login: String(cfg.login), id: c.id, live: !!a.isLive };
     await c.req(T.acc, { ctidTraderAccountId: c.id, accessToken: cfg.access });
     return c;
   } catch (e) { c.end(); throw e; }
@@ -99,15 +100,17 @@ export async function book(c) {
   const pos = (r.position || []).filter((p) => !is(p.positionStatus, 2, "POSITION_STATUS_CLOSED") && N(p.tradeData?.volume) > 0).map((p) => ({ id: N(p.positionId), sym: N(p.tradeData.symbolId), vol: N(p.tradeData.volume), d: is(p.tradeData.tradeSide, 1, "BUY") ? 1 : -1, label: p.tradeData.label || "", e: N(p.price), stop: p.stopLoss ? N(p.stopLoss) : null }));
   return { balance: N(t.trader.balance) / k, asset: N(t.trader.depositAssetId), hedged: is(t.trader.accountType ?? 0, 0, "HEDGED"), pos, orders: (r.order || []).filter((o) => !o.closingOrder && !is(o.orderType, 4, "STOP_LOSS_TAKE_PROFIT")).length };
 }
-export async function market(c, S) {
+export async function market(c, S, day = 0) {
   const A = { ctidTraderAccountId: c.id };
   if (!S.sym || S.symFor !== c.id) {
     const l = (await c.req(T.syms, A)).symbol || [], f = F.names.map((n) => l.find((x) => (x.symbolName || "").toLowerCase() === n.toLowerCase())).find(Boolean);
-    if (!f) throw new Error("no NASDAQ market found on this account");
+    if (!f) throw Object.assign(new Error("no NASDAQ market found on this account"), { refused: 1 });
     S.sym = N(f.symbolId); S.symName = f.symbolName; S.quote = N(f.quoteAssetId); S.symFor = c.id;
   }
+  if (day && S.det?.day === day && S.det.s) return { ...S.det.s, name: S.symName, quote: S.quote };
   const s = ((await c.req(T.sym, { ...A, symbolId: [S.sym] })).symbol || [])[0];
   if (!s) throw new Error("the NASDAQ market has no details");
+  S.det = { day, s: { digits: s.digits, minVolume: s.minVolume, maxVolume: s.maxVolume, stepVolume: s.stepVolume } };
   return { ...s, name: S.symName, quote: S.quote };
 }
 export async function price(c, sym) {
@@ -124,7 +127,13 @@ async function closed(c, from, to) {
 /** Dollars that may still be lost today before FTMO's daily or total limit, if every open stop is hit. */
 export function roomLeft({ balance, today, pos, set }) {
   const start = set.size, floor = Math.max(balance - today - start * set.daily / 100, start * (1 - F.max)), open = pos.reduce((s, p) => s + (p.stop === null ? -Infinity : Math.min(0, (p.stop - p.e) * p.d * p.vol / 100) * F.slip), 0);
-  return { floor, room: balance + open - floor - start * F.room };
+  return { floor, open, room: balance + open - floor - start * F.room };
+}
+
+/** Risk for one half in dollars: the set percent, less once the account is within 4% of the total loss floor, and never more than the room left today. */
+export function riskFor(set, R, balance, open) {
+  const pc = (balance + open - set.size * (1 - F.max)) / set.size * 100, want = Math.min(set.risk, F.riskCap, pc / F.shrink), fits = R.room / F.slip / set.size * 100, risk = Math.min(want, fits);
+  return risk >= F.least ? risk / 100 * set.size : 0;
 }
 
 // ---- one pass, once a minute
@@ -145,25 +154,27 @@ export async function pass({ now, S, set, connect, read, save, say, note }) {
     return null;
   };
   const sig = next(), due = () => S.open && (t >= S.open.day * 1440 + flat || S.open.day !== day), ready = !o && !sig && !S.pend && S.ready !== day && m >= F.ready && m < 720;
-  if (!sig && !due() && !ready && !S.pend && !(o && now - (o.look || 0) >= (o.near ? 1 : F.look) * 6e4 - 2e4)) return o ? "holding" : "nothing due";
+  if (!sig && !due() && !ready && !S.pend && !(o && now - (o.look || 0) >= (o.near || Object.values(o.legs).some((l) => !l.had && !l.out) ? 1 : F.look) * 6e4 - 2e4)) return o ? "holding" : "nothing due";
   if (!o && !S.pend && m >= F.last) return "closed for the day";
+  // Text only when it stays broken: the last minute of a signal, the second minute of a close, a refused login, or shortly before the open.
+  const lasting = (e) => (due() && (m > flat || S.open.day !== day)) || (sig && (e.refused || t - sig.sig >= F.fresh - 1)) || (S.pend && t - nyMin(S.pend.at) >= 2) || (ready && m >= 568);
   let c;
-  try { c = await connect(); } catch (e) {
+  try { c = await connect().catch(async (e) => { if (e.refused || !(sig || due() || S.pend || o)) throw e; await new Promise((r) => setTimeout(r, 2000)); return connect(); }); } catch (e) {
     note("connect: " + e.message);
-    if ((sig || due() || S.pend || (ready && m >= 568)) && S.warn !== `${day}${due() ? "d" : ""}`) { S.warn = `${day}${due() ? "d" : ""}`; save(); await say(due() ? `FTMO: I can't reach cTrader to close the NASDAQ trade. Close it by hand now. I keep trying. (${e.message})` : `FTMO bot can't log in: ${e.message}. No FTMO trades until this is fixed.`); }
+    if (lasting(e) && S.warn !== `${day}${due() ? "d" : ""}`) { S.warn = `${day}${due() ? "d" : ""}`; save(); await say(due() ? `FTMO: I can't reach cTrader to close the NASDAQ trade. Close it by hand now. I keep trying. (${e.message})` : `FTMO bot can't log in: ${e.message}. No FTMO trades until this is fixed.`); }
     return "no connection";
   }
   try {
-    const M = await market(c, S);
+    const M = await market(c, S, day);
     let b = await book(c);
-    if (b.asset !== M.quote) throw new Error("the account is not in US dollars. This bot needs a USD account");
-    const deals = await closed(c, Math.min(midnightCE(now), o ? o.at - 6e4 : Infinity), now), today = deals.filter((d) => d.at >= midnightCE(now)).reduce((s, d) => s + d.net, 0);
+    if (b.asset !== M.quote) throw Object.assign(new Error("the account is not in US dollars. This bot needs a USD account"), { refused: 1 });
+    const deals = await closed(c, Math.max(now - 6 * 864e5, Math.min(midnightCE(now), o ? o.at - 6e4 : Infinity)), now), today = deals.filter((d) => d.at >= midnightCE(now)).reduce((s, d) => s + d.net, 0);
     const mine = () => b.pos.filter((p) => p.sym === S.sym && p.label.startsWith("NQ-")), goal = F.target[set.phase] ? set.size * (1 + F.target[set.phase]) : null, left = () => goal ? (b.balance >= goal ? " Target reached." : ` ${usd(goal - b.balance)} to the target.`) : "";
     S.last = { at: now, balance: b.balance };
     if (S.pend) {
       // An order went out and the answer was lost. The account is the truth: take the trade over, or forget it.
       const w = S.pend, p = b.pos.find((x) => x.label === w.label);
-      if (p) { const stop = N((p.e - w.d * w.dist).toFixed(N(M.digits ?? 2))); S.open ||= { d: w.d, day: w.day, at: w.at, look: 0, legs: {} }; S.open.legs[w.k] = { id: p.id, vol: p.vol, e: p.e, stop }; o = S.open; note(`took over ${w.k} after a lost answer`); await say(`FTMO: the ${w.k} trade is on after all. I have it, with its stop. Nothing to do.`); }
+      if (p) { const stop = N((p.e - w.d * w.dist).toFixed(N(M.digits ?? 2))); S.open ||= { d: w.d, day: w.day, at: w.at, look: 0, legs: {} }; S.open.legs[w.k] = { id: p.id, vol: p.vol, e: p.e, stop, had: p.stop !== null ? 1 : 0 }; S.days = [...new Set([...(S.days || []), w.day])]; o = S.open; note(`took over ${w.k} after a lost answer`); await say(`FTMO: the ${w.k} trade is on after all. I have it, with its stop. Nothing to do.`); }
       else { note(`${w.k}: nothing open after a lost answer`); await say(`FTMO: the ${w.k} trade did not go through. Nothing is open from it.`); }
       delete S.pend; save();
     }
@@ -174,6 +185,8 @@ export async function pass({ now, S, set, connect, read, save, say, note }) {
       b = await book(c);
       return mine().length ? bad || "still open" : null;
     };
+    /** Put the stop on, up to three tries. True when the account shows it. */
+    const guard = async (p, l) => { for (let i = 0; i < 3; i++) { if (i) await new Promise((r) => setTimeout(r, 1000)); const ok = await c.req(T.amend, { ctidTraderAccountId: c.id, positionId: p.id, stopLoss: l.stop }).then(() => 1).catch((e) => { note("stop repair: " + e.message); return 0; }); if (ok) { l.had = 1; return true; } } return false; };
     const result = async () => { const ids = Object.values(o.legs).map((l) => l.id), z = await closed(c, o.at - 6e4, Date.now() > now ? Date.now() : now + 6e4).catch(() => deals); return z.filter((d) => ids.includes(d.id)).reduce((s, d) => s + d.net, 0); };
     if (o) {
       o.look = now;
@@ -181,21 +194,23 @@ export async function pass({ now, S, set, connect, read, save, say, note }) {
       for (const [k, l] of Object.entries(o.legs)) if (!l.out && !P.some((p) => p.id === l.id)) { l.out = 1; const z = deals.filter((d) => d.id === l.id).reduce((s, d) => s + d.net, 0); note(`${k} is out, ${usd(z)}`); if (!due()) await say(`FTMO: ${k} is out (its stop, or by hand). Result ${usd(z)}.${P.length ? " The other half stays on." : ""}`); }
       if (!P.length) { const r = await result(), wasDue = due(); delete S.open; save(); note(`day done ${usd(r)}, balance ${usd(b.balance)}`); if (wasDue) await say(`FTMO: closed for the day. Result ${usd(r)}. Balance ${usd(b.balance)}.${left()}`); if (!sig) return "closed"; }
       else {
-        for (const p of P) if (p.stop === null) { const l = Object.values(o.legs).find((x) => x.id === p.id); if (l) await c.req(T.amend, { ctidTraderAccountId: c.id, positionId: p.id, stopLoss: l.stop }).catch((e) => note("stop repair: " + e.message)); await say("FTMO: a trade had no stop. I put it back. Check it in cTrader."); }
+        for (const p of P) { const l = Object.values(o.legs).find((x) => x.id === p.id); if (!l) continue; if (p.stop !== null) l.had = 1; else if (l.had) { if (!l.told) { l.told = 1; await say("FTMO WARNING: the stop on the NASDAQ trade was taken off. I leave it as you set it. A big move could break FTMO's loss limit."); } } else if (await guard(p, l)) await say("FTMO: a trade had no stop, so I put it on. Nothing to do."); else { const bad = await shut([p]); if (!bad || !b.pos.some((x) => x.id === p.id)) await say("FTMO: a trade had no stop and would not take one, so I closed it."); else if (!l.told) { l.told = 1; await say("FTMO: a trade has NO STOP and did not close. I try again every minute. Close it by hand if you can."); } } }
         let win = 0;
-        if (goal && !due()) { const q = await price(c, S.sym), eq = b.balance + P.reduce((s, p) => s + ((p.d > 0 ? q.bid : q.ask) - p.e) * p.d * p.vol / 100, 0); o.near = eq >= goal - set.size * 0.015 ? 1 : 0; win = eq >= goal + set.size * 0.001; }
+        if (goal && !due()) { const q = await price(c, S.sym), eq = b.balance + P.reduce((s, p) => s + ((p.d > 0 ? q.bid : q.ask) - p.e) * p.d * p.vol / 100, 0); o.near = eq >= goal - set.size * 0.015 ? 1 : 0; S.eq = Math.round(eq); win = eq >= goal + set.size * 0.001; }
         if (due() || win) {
           const bad = await shut(P);
           if (bad) { note("close failed: " + bad); if (!o.warned) { o.warned = 1; await say(`FTMO: the NASDAQ trade did not close (${bad}). I try again every minute. If it's still open in 3 minutes, close it by hand.`); } save(); return "close failed"; }
           const r = await result();
           delete S.open; save();
-          await say(win ? `FTMO: TARGET REACHED. I closed the trade. Balance ${usd(b.balance)}. Check that FTMO shows 4 trading days, then tell your trading coach chat.` : `FTMO: closed for the day. Result ${usd(r)}. Balance ${usd(b.balance)}.${left()}`);
+          const nd = (S.days || []).length;
+          await say(win && b.balance >= goal ? `FTMO: TARGET REACHED. I closed the trade. Balance ${usd(b.balance)}. ${nd >= 4 ? `${nd} trading days done, FTMO asks for 4.` : `Only ${nd} of FTMO's 4 trading days are done, so you still need ${4 - nd} more.`} Tell your trading coach chat.` : `FTMO: closed for the day. Result ${usd(r)}. Balance ${usd(b.balance)}.${left()}`);
           return "closed";
         }
       }
       save();
       if (!sig) return "holding";
     }
+    if (!sig) return "checked";
     // ---- an entry
     const skip = async (why, quiet) => { S.did[sig.k] = day; save(); note(`skipped ${sig.k}: ${why}`); if (!quiet) await say(`FTMO: ${sig.k} ${sig.d > 0 ? "long" : "short"} not taken, ${why}.`); return "skipped"; };
     const P = mine();
@@ -208,10 +223,10 @@ export async function pass({ now, S, set, connect, read, save, say, note }) {
     const q = await price(c, S.sym), px = sig.d > 0 ? q.ask : q.bid, dist = N((sig.frac * px).toFixed(N(M.digits ?? 2)));
     if (Math.abs(px / sig.e - 1) > 0.015) return skip(`its price ${px} is too far from the signal's ${sig.e}`);
     if (q.ask - q.bid > dist * 0.1) return skip(`the spread is too wide (${(q.ask - q.bid).toFixed(1)} points)`);
-    const Z = sizeFor(set.size * Math.min(set.risk, F.riskCap) / 100, dist, M);
+    const R = roomLeft({ balance: b.balance, today, pos: b.pos, set }), risk = riskFor(set, R, b.balance, R.open);
+    if (!risk) return skip(`only ${usd(Math.max(0, R.room))} of loss room is left`);
+    const Z = sizeFor(risk, dist, M);
     if (Z.bad) return skip(Z.bad);
-    const R = roomLeft({ balance: b.balance, today, pos: b.pos, set });
-    if (Z.risk * F.slip > R.room) return skip(`only ${usd(Math.max(0, R.room))} of loss room is left today`);
     const label = `NQ-${sig.tag}-${iso(day).replaceAll("-", "")}`, what = `${sig.k} ${sig.d > 0 ? "long" : "short"} ${Z.units} at about ${px}, stop ${dist} points away, risk ${usd(Z.risk)}`;
     if (!live) { S.did[sig.k] = day; save(); note("PRACTICE, nothing sent: " + what); return "practice"; }
     if (m > F.legs[sig.k].to || t - sig.sig > F.fresh) return skip("too late");
@@ -226,19 +241,23 @@ export async function pass({ now, S, set, connect, read, save, say, note }) {
     if (!p) { note(`entry: ${err || "not filled"}`); await say(seen ? `FTMO: ${sig.k} was not filled (${err || "no reason given"}). Nothing is open from it.` : `FTMO: I sent the ${sig.k} trade but lost the connection before the answer. I check again in a minute. Look at cTrader if you can.`); return "not filled"; }
     const want = N((p.e - sig.d * dist).toFixed(N(M.digits ?? 2)));
     S.open ||= { d: sig.d, day, at: now, look: now, legs: {} };
-    S.open.legs[sig.k] = { id: p.id, vol: p.vol, e: p.e, stop: want };
+    S.open.legs[sig.k] = { id: p.id, vol: p.vol, e: p.e, stop: want, had: p.stop !== null ? 1 : 0 };
+    S.days = [...new Set([...(S.days || []), day])];
     save();
-    if (p.stop === null) {
-      await c.req(T.amend, { ctidTraderAccountId: c.id, positionId: p.id, stopLoss: want }).catch((e) => { err = e.message; });
-      b = await book(c); p = b.pos.find((x) => x.id === p.id);
-      if (p && p.stop === null) { const bad = await shut([p]); S.open.legs[sig.k].out = 1; if (!mine().length) delete S.open; save(); await say(bad ? `FTMO: the ${sig.k} trade has NO STOP and did not close. Close it by hand NOW.` : `FTMO: the ${sig.k} trade got no stop, so I closed it right away.`); return "no stop"; }
+    if (p.stop === null && !(await guard(p, S.open.legs[sig.k]))) {
+      const bad = await shut([p]), still = b.pos.some((x) => x.id === p.id);
+      if (!still) { S.open.legs[sig.k].out = 1; if (!mine().length) delete S.open; } else S.open.legs[sig.k].told = 1;
+      save();
+      await say(still ? `FTMO: the ${sig.k} trade has NO STOP and did not close (${bad}). I try again every minute. Close it by hand if you can.` : `FTMO: the ${sig.k} trade got no stop, so I closed it right away.`);
+      return "no stop";
     }
+    if (p.stop === null) p = { ...p, stop: want };
     note(`ENTERED ${sig.k} ${sig.d > 0 ? "long" : "short"} ${p.vol / 100} at ${p.e}, stop ${p.stop}, risk ${usd(Math.abs(p.e - p.stop) * p.vol / 100)}, ${t - sig.sig} min after the signal`);
     return "entered";
   } catch (e) {
     note("error: " + e.message);
-    if (due() && !S.open.warned) { S.open.warned = 1; save(); await say(`FTMO: I could not close the NASDAQ trade (${e.message}). Close it by hand now. I keep trying.`); }
-    else if ((sig || ready) && S.warn !== day) { S.warn = day; save(); await say(`FTMO bot problem: ${e.message}. No FTMO trades until this is fixed.`); }
+    if (due() && lasting(e) && !S.open.warned) { S.open.warned = 1; save(); await say(`FTMO: I could not close the NASDAQ trade (${e.message}). Close it by hand now. I keep trying.`); }
+    else if (!due() && lasting(e) && S.warn !== `${day}`) { S.warn = `${day}`; save(); await say(`FTMO bot problem: ${e.message}. No FTMO trades until this is fixed.`); }
     return "error";
   } finally { c.end(); }
 }
@@ -252,16 +271,17 @@ async function main() {
   const connect = async () => {
     if (!K) throw new Error("no cTrader keys yet. Type: ftmo keys");
     if (!set.login) throw new Error("no account chosen yet. Type: ftmo account LOGIN SIZE PHASE");
-    const c = await login({ ...K, login: set.login }, HOST);
-    if (Date.now() - (K.at || 0) > 15 * 864e5 && !S.open) try { const r = await c.req(T.refresh, { refreshToken: K.refresh }); Object.assign(K, { access: r.accessToken, refresh: r.refreshToken, at: Date.now() }); W("./keys.json", K); c.end(); note("cTrader key renewed"); return await login({ ...K, login: set.login }, HOST); } catch (x) { note("key renewal: " + x.message); if (Date.now() - (K.at || 0) > 25 * 864e5) await say("FTMO: the cTrader key could not be renewed and runs out within days. Type ftmo keys on the server."); if (c.ws.readyState !== 1) throw x; }
+    const c = await login({ ...K, login: set.login, known: S.acct }, HOST).catch((x) => { if (cmd === "run") delete S.acct; throw x; });
+    if (cmd === "run") S.acct = c.known;
+    if (cmd === "run" && Date.now() - (K.at || 0) > 15 * 864e5 && !S.open && !S.pend) try { const r = await c.req(T.refresh, { refreshToken: K.refresh }); Object.assign(K, { access: r.accessToken, refresh: r.refreshToken, at: Date.now() }); W("./keys.json", K); c.end(); note("cTrader key renewed"); return await login({ ...K, login: set.login }, HOST); } catch (x) { note("key renewal: " + x.message); if (Date.now() - (K.at || 0) > 25 * 864e5) await say("FTMO: the cTrader key could not be renewed and runs out within days. Type ftmo keys on the server."); if (c.ws.readyState !== 1) throw x; }
     return c;
   };
   if (cmd === "run") { const r = await pass({ now: Date.now(), S, set, connect, read: (f) => JSON.parse(readFileSync(f, "utf8")), save, say, note }); if (!["off", "nothing due", "holding", "closed for the day"].includes(r)) note(r); save(); return; }
   if (cmd === "keys") { const v = readFileSync(0, "utf8").split("\n").map((x) => x.trim()).filter(Boolean); if (v.length !== 4) throw new Error("I need all four: client ID, client secret, access token, refresh token. Nothing saved"); W("./keys.json", { clientId: v[0], secret: v[1], access: v[2], refresh: v[3], at: Date.now() }); console.log("Keys saved on the server. Next: ftmo account LOGIN SIZE PHASE"); return; }
-  if (cmd === "account") { if (S.open) throw new Error("a bot trade is open. Wait until it closes"); if (!/^\d+$/.test(a || "") || !(N(d) >= 5e3 && N(d) <= 4e5) || !["1", "2", "funded"].includes(e)) throw new Error("type it like this: ftmo account 1234567 100000 1   (1 = challenge, 2 = verification, funded)"); W("./settings.json", { ...set, login: a, size: N(d), phase: e === "funded" ? 3 : N(e), mode: "practice" }); W("./state.json", {}); console.log(`Account ${a}, ${usd(N(d))}, ${e === "1" ? "challenge" : e === "2" ? "verification" : "funded"}. Set to PRACTICE. Next: ftmo check`); return; }
+  if (cmd === "account") { if (S.open) throw new Error("a bot trade is open. Wait until it closes"); if (!/^\d+$/.test(a || "") || !(N(d) >= 5e3 && N(d) <= 4e5) || !["1", "2", "trial", "funded"].includes(e)) throw new Error("type it like this: ftmo account 1234567 100000 1   (1 = challenge, 2 = verification, trial, funded)"); W("./settings.json", { ...set, login: a, size: N(d), phase: e === "funded" ? 3 : e === "trial" ? 2 : N(e), mode: "practice" }); W("./state.json", {}); console.log(`Account ${a}, ${usd(N(d))}, ${e === "1" ? "challenge" : e === "2" ? "verification (5% target)" : e === "trial" ? "free trial (5% target)" : "funded"}. Set to PRACTICE. Next: ftmo check`); return; }
   if (cmd === "mode") { if (a !== "off" && !set.login) throw new Error("choose the account first: ftmo account LOGIN SIZE PHASE"); if (a === "on") { const c = await connect(); c.end(); } W("./settings.json", { ...set, mode: a }); console.log(a === "on" ? `ON. The bot now trades account ${set.login} by itself, ${set.risk}% (${usd(set.size * set.risk / 100)}) a half.` : a === "practice" ? "PRACTICE. It logs what it would do and sends no orders." : "OFF. No new trades. An open bot trade is still closed at the end of the day."); return; }
   if (cmd === "risk" || cmd === "daily") { const v = N(a); if (cmd === "risk" ? !(v >= 0.1 && v <= F.riskCap) : ![3, 5].includes(v)) throw new Error(cmd === "risk" ? "risk a half must be 0.1 to 1.5 (percent)" : "daily must be 3 or 5, as FTMO's checkout shows"); W("./settings.json", { ...set, [cmd]: v }); console.log(cmd === "risk" ? `Risk is ${v}% a half (${usd(set.size * v / 100)}).` : `Daily limit set to ${v}%.`); return; }
-  if (cmd === "check") { const c = await connect(); try { const M = await market(c, S), b = await book(c), z = await closed(c, midnightCE(Date.now()), Date.now()), q = await price(c, S.sym).catch(() => null), R = roomLeft({ balance: b.balance, today: z.reduce((s, x) => s + x.net, 0), pos: b.pos, set }), px = q ? q.ask : 27000, dist = px * 0.0047, Z = sizeFor(set.size * set.risk / 100, dist, M); console.log([`Account ${set.login}: balance ${usd(b.balance)}, ${b.asset === M.quote ? "US dollars, good" : "NOT US DOLLARS, the bot will refuse"}`, `Two halves at once: ${b.hedged ? "yes" : "NO"}`, `Market: ${M.name}${q ? `, ${q.bid} / ${q.ask}, spread ${(q.ask - q.bid).toFixed(2)}` : ", no price now (market closed?)"}`, `Example: stop ${dist.toFixed(0)} points gives ${Z.bad || `${Z.units} units, risk ${usd(Z.risk)}`}`, `Loss room today: ${usd(R.room)} (floor ${usd(R.floor)})`, `Open now: ${b.pos.length} trades, ${b.orders} waiting orders`, `Mode: ${set.mode.toUpperCase()}, ${set.risk}% a half`].join("\n")); } finally { c.end(); } return; }
+  if (cmd === "check") { const c = await connect(); try { const M = await market(c, S), b = await book(c), z = await closed(c, midnightCE(Date.now()), Date.now()), q = await price(c, S.sym).catch(() => null), R = roomLeft({ balance: b.balance, today: z.reduce((s, x) => s + x.net, 0), pos: b.pos, set }), px = q ? q.ask : 27000, dist = px * 0.0047, risk = riskFor(set, R, b.balance, R.open), Z = risk ? sizeFor(risk, dist, M) : { bad: "no trade, too little loss room" }; console.log([`Account ${set.login}: balance ${usd(b.balance)}, ${b.asset === M.quote ? "US dollars, good" : "NOT US DOLLARS, the bot will refuse"}`, `Two halves at once: ${b.hedged ? "yes" : "NO"}`, `Market: ${M.name}${q ? `, ${q.bid} / ${q.ask}, spread ${(q.ask - q.bid).toFixed(2)}` : ", no price now (market closed?)"}`, `Example: stop ${dist.toFixed(0)} points gives ${Z.bad || `${Z.units} units, risk ${usd(Z.risk)}`}`, `Loss room today: ${usd(R.room)} (floor ${usd(R.floor)})`, `Open now: ${b.pos.length} trades, ${b.orders} waiting orders`, `Mode: ${set.mode.toUpperCase()}, ${set.risk}% a half`].join("\n")); } finally { c.end(); } return; }
   if (cmd === "status") { console.log(`Mode ${set.mode.toUpperCase()}, account ${set.login || "none"}, ${usd(set.size)}, ${["", "challenge", "verification", "funded"][set.phase]}, ${set.risk}% a half, daily limit ${set.daily}%. ${S.open ? `Open: ${Object.keys(S.open.legs).join(" + ")} ${S.open.d > 0 ? "long" : "short"}.` : "Nothing open."}${S.last ? ` Last seen ${usd(S.last.balance)} at ${cal(S.last.at)}.` : ""}${K ? "" : " No keys yet."}`); return; }
   if (cmd === "test") { await say("TEST from the FTMO bot. Nothing to do."); return; }
   throw new Error("unknown command");

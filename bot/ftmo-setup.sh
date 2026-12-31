@@ -42,7 +42,7 @@ WantedBy=timers.target
 EOF
 cat > /usr/local/bin/ftmo <<'EOF'
 #!/usr/bin/env bash
-# ftmo status | check | log | keys | account LOGIN SIZE PHASE | practice | on | off | risk 1 | daily 5 | test | update
+# ftmo status | check | log | keys | account LOGIN SIZE trial|1|2|funded | practice | on | off | risk 1 | daily 5 | test | update
 cd /var/lib/ftmo || exit 1
 run() { runuser -u ftmo -- /usr/bin/node /opt/ftmo/ftmo.mjs "$@"; }
 case "${1:-status}" in
